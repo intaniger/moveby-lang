@@ -254,7 +254,7 @@ The vocabulary is thirteen registrations. A case it cannot express stays out of 
 | NA-11 | credentials, tenancy, persistence, audit, money, stored files, time zones | n/a: the language has none of these |
 | GAP-01 | `draw` with too many state values shifts the static inputs. **Defect D8** | gap P1: the draw step sends exactly the declared fields. No test in the tree |
 | GAP-02 | a compile that throws spoils the next compile. **Defect D10** | gap P1: the throwing step ends the scenario. No test in the tree |
-| GAP-03 | parse time doubles and more with each level of nested calls. **Defect D13** | gap P1: no sentence states a time. No test in the tree |
+| GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |
 | GAP-04 | a static value of the wrong type, such as `null` or a string | gap P3: the TypeScript types forbid it, and `init` does not check it |
 | GAP-05 | the `at` of a diagnostic | gap P3: no sentence reads it |
 | GAP-06 | a parse error beside a semantic fault: which is reported | gap P3 |
