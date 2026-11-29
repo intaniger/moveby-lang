@@ -88,10 +88,16 @@ export interface ObjectPropertyLeaf {
     func: number;
 }
 
+/** The kind of an object, as the output table carries it. */
+export type ObjectKind =
+    | { type: 'name'; /** The static input's wire slot; its value is `$kind` in every frame. */ slot: number }
+    | { type: 'call'; /** The call's name; it is `$kind` in every frame. */ name: string; /** The literal arguments, as the author wrote them. */ args: (number | string)[] };
+
 /** One object output: a named record of properties, one leaf per property. */
 export interface ObjectOutput {
     name: string;
     type: 'object';
+    kind: ObjectKind;
     properties: ObjectPropertyLeaf[];
 }
 
@@ -548,6 +554,18 @@ export function compile(ast: AstProgram): CompileResult {
                     : {
                           name: d.name,
                           type: 'object' as const,
+                          kind: isNameKind(d.kind)
+                              ? {
+                                    type: 'name' as const,
+                                    // The wire slot: after the state fields.
+                                    slot: stateFields.length + staticInputs.indexOf(d.kind.name),
+                                }
+                              : {
+                                    type: 'call' as const,
+                                    name: d.kind.name,
+                                    // A STRING terminal's value arrives without its quotes.
+                                    args: d.kind.args.map((a) => a.value),
+                                },
                           properties: d.properties.map((p) => ({
                               name: p.name,
                               func: funcIndex.get(`${d.name}.${p.name}`)!,

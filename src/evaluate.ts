@@ -19,8 +19,11 @@ const f32 = Math.fround;
 
 export class EvaluateError extends Error {}
 
-/** One object's record in a frame result: its properties under their names. */
-export type ObjectRecord = Record<string, number>;
+/**
+ * One object's record in a frame result: its properties under their names, and its `$kind` —
+ * with `$args` beside it for a call kind.
+ */
+export type ObjectRecord = Record<string, number | string | Array<number | string>>;
 
 /** One frame's result: fields and objects at the top level, under their own names. */
 export type DrawResult = Record<string, number | ObjectRecord>;
@@ -90,6 +93,18 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
             result[out.name] = runLeaf(bytecode, bytecode.funcs[out.func].entry, input);
         } else {
             const record: ObjectRecord = {};
+            // The kind entry: a name kind reads the static value the input record already
+            // carries; a call kind copies the call name and its literal arguments. No
+            // function and no instruction produce these — the language cannot read them,
+            // because no identifier can spell a `$`.
+            if (out.kind.type === 'name') {
+                record.$kind = f32(input[out.kind.slot]);
+            } else {
+                record.$kind = out.kind.name;
+                record.$args = out.kind.args.map((a) =>
+                    typeof a === 'number' ? f32(a) : a,
+                );
+            }
             for (const p of out.properties) {
                 record[p.name] = runLeaf(bytecode, bytecode.funcs[p.func].entry, input);
             }

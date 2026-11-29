@@ -139,12 +139,14 @@ describe('objects', () => {
             object tree_1 = tree { x = 1, y = 2, scale = 3 }
             out field base = 0
         `);
-        expect(run(b, [17])).toEqual({ base: 0, tree_1: { x: 1, y: 2, scale: 3 } });
+        // Every object carries $kind: the static input's value, in every frame.
+        expect(run(b, [17])).toEqual({ base: 0, tree_1: { $kind: 17, x: 1, y: 2, scale: 3 } });
         // One leaf per property, named `object.property`, laid out in declaration order.
         expect(b.outputs).toEqual([
             {
                 name: 'tree_1',
                 type: 'object',
+                kind: { type: 'name', slot: 0 },
                 properties: [
                     { name: 'x', func: 0 },
                     { name: 'y', func: 1 },
@@ -173,7 +175,7 @@ describe('objects', () => {
             static input { tree, road_width }
             object tree_1 = tree { x = road_width / 2, y = position + 1 }
         `);
-        expect(run(b, [10, 1, 8]).tree_1).toEqual({ x: 4, y: 11 });
+        expect(run(b, [10, 1, 8]).tree_1).toEqual({ $kind: 1, x: 4, y: 11 });
     });
 
     test('a bare kind must be a declared static input', async () => {
@@ -186,9 +188,9 @@ describe('objects', () => {
         // `text` is declared nowhere: the language knows no call name. The arguments stay
         // literals, a NUMBER or a STRING.
         const b = await build('object hello = text("HELLO") { x = 0, y = 6 }');
-        expect(run(b, []).hello).toEqual({ x: 0, y: 6 });
+        expect(run(b, []).hello).toEqual({ $kind: 'text', $args: ['HELLO'], x: 0, y: 6 });
         const numeric = await build('object marker = cell(17) { x = 1 }');
-        expect(run(numeric, []).marker).toEqual({ x: 1 });
+        expect(run(numeric, []).marker).toEqual({ $kind: 'cell', $args: [17], x: 1 });
     });
 
     test('a duplicate property is rejected', async () => {
@@ -216,7 +218,7 @@ describe('objects', () => {
             object tree_1 = tree { z = tree_1_z() }
         `);
         expect(b.funcs.map((f) => f.name)).toEqual(['tree_1.z', 'tree_1_z']);
-        expect(run(b, [1]).tree_1).toEqual({ z: 5 });
+        expect(run(b, [1]).tree_1).toEqual({ $kind: 1, z: 5 });
     });
 });
 
@@ -229,8 +231,8 @@ describe('reads', () => {
             object tree_1 = tree { z = 20 }
             object hello = text("HELLO") { z = tree_1.z + 30 }
         `);
-        expect(run(b, [1]).tree_1).toEqual({ z: 20 });
-        expect(run(b, [1]).hello).toEqual({ z: 50 });
+        expect(run(b, [1]).tree_1).toEqual({ $kind: 1, z: 20 });
+        expect(run(b, [1]).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
         // The read is a plain call to the other leaf.
         const call = b.code.find((o) => o.op === 'Call');
         expect(call).toEqual({
@@ -256,7 +258,7 @@ describe('reads', () => {
             let spot_z = 20
             object hello = text("HELLO") { z = spot_z + 30 }
         `);
-        expect(run(b, []).hello).toEqual({ z: 50 });
+        expect(run(b, []).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
     });
 
     test('a zero-parameter let can still be called', async () => {
@@ -264,7 +266,7 @@ describe('reads', () => {
             let spot_z = 20
             object hello = text("HELLO") { z = spot_z() + 30 }
         `);
-        expect(run(b, []).hello).toEqual({ z: 50 });
+        expect(run(b, []).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
     });
 
     test('a read of an unknown property names the object and the property', async () => {
@@ -302,7 +304,7 @@ describe('reads', () => {
             object t = tree { x = 3, y = x + 1 }
         `);
         // `x` inside the block is the sibling, not the state field.
-        expect(run(b, [99, 1]).t).toEqual({ x: 3, y: 4 });
+        expect(run(b, [99, 1]).t).toEqual({ $kind: 1, x: 3, y: 4 });
     });
 
     test('a sibling shadows a top-level let of the same name', async () => {
@@ -312,7 +314,7 @@ describe('reads', () => {
             object t = tree { height = 1, y = height, z = height() }
         `);
         // The bare read takes the sibling; the call still names the function.
-        expect(run(b, [1]).t).toEqual({ height: 1, y: 1, z: 10 });
+        expect(run(b, [1]).t).toEqual({ $kind: 1, height: 1, y: 1, z: 10 });
     });
 
     test('a local let binding shadows a sibling', async () => {
@@ -321,7 +323,7 @@ describe('reads', () => {
             static input { tree }
             object t = tree { x = 2, y = let x = 5 in x }
         `);
-        expect(run(b, [1]).t).toEqual({ x: 2, y: 5 });
+        expect(run(b, [1]).t).toEqual({ $kind: 1, x: 2, y: 5 });
     });
 });
 
@@ -616,7 +618,59 @@ describe('manifest', () => {
             },
         ]);
         // The quotes are the STRING terminal's, not the argument's.
-        expect((m.outputs[0].kind as { args: unknown[] }).args[0]).toBe('HELLO');
+        const hello = m.outputs[0] as Extract<typeof m.outputs[0], { type: 'object' }>;
+        expect(hello.kind.args?.[0]).toBe('HELLO');
+    });
+});
+
+// ── the kind entry ──────────────────────────────────────────────────────────────
+
+describe('kind entry', () => {
+    test('a name kind\'s $kind is its static input\'s value in every frame', async () => {
+        const b = await build(`
+            state { position }
+            static input { kind_id }
+            object t = kind_id { x = 1 }
+        `);
+        expect(run(b, [0, 17]).t.$kind).toBe(17);
+        expect(run(b, [50, 42]).t.$kind).toBe(42);
+    });
+
+    test('a call kind\'s $kind is the call name as a string', async () => {
+        const b = await build('object hello = text("HELLO") { x = 0 }');
+        const frame = run(b, []);
+        expect(frame.hello.$kind).toBe('text');
+        // And it is in every frame, not just the first.
+        expect(run(b, []).hello.$kind).toBe('text');
+    });
+
+    test('a call kind\'s $args holds its literal arguments in every frame', async () => {
+        const b = await build(`
+            object hello = text("HELLO") { x = 0 }
+            object marker = cell(0.1, 17) { x = 0 }
+        `);
+        expect(run(b, []).hello.$args).toEqual(['HELLO']);
+        // A number there is rounded to f32.
+        expect(run(b, []).marker.$args).toEqual([Math.fround(0.1), 17]);
+        expect(run(b, []).marker.$args).not.toEqual([0.1, 17]);
+    });
+
+    test('a name kind has no $args', async () => {
+        const b = await build(`
+            static input { tree }
+            object t = tree { x = 1 }
+        `);
+        expect('$args' in run(b, [1]).t).toBe(false);
+    });
+
+    test('$kind as a property name is a parse error', async () => {
+        const errors = await errorsOf('static input { tree }\nobject t = tree { $kind = 1 }');
+        expect(errors.length).toBeGreaterThan(0);
+    });
+
+    test('$args as a property name is a parse error', async () => {
+        const errors = await errorsOf('static input { tree }\nobject t = tree { $args = 1 }');
+        expect(errors.length).toBeGreaterThan(0);
     });
 });
 
