@@ -7,7 +7,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 
 | plan | status | priority | phase | deps | writes | debt `D` |
 |------|--------|----------|-------|------|--------|----------|
-| [state-to-outputs](state-to-outputs.md) | `in-progress:8` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7: where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
+| [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7: where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
 | [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 5 | state-to-outputs | `W` `F` `T`; ph4 regen `D`; ph5 also `CLAUDE.md` §10 + `README.md` | — |
 
 `state-to-outputs`: written 2026-11-29 from `.claude/docs/moveby-lang-redesign-20261129.md` §7.
@@ -18,9 +18,13 @@ folded (T2): `$args` in the result · bare name in `WHEN` = top-level. OQ = ∅.
 
 **Executive order 2026-11-29 (R8):** the owner compressed T3+T4 into one event and granted a
 standing deferral over every phase. The board went `proposed → in-progress:1` on it. Each phase
-still runs its test gate (`npm run check`, never deferrable); each phase's comprehension question
-is posed at the boundary and booked into debt `D` above. The plan cannot reach `approved` until
-the owner answers every booked question and approves (T9).
+still ran its test gate (`npm run check`, never deferrable); each phase's comprehension question
+was posed at the boundary and is booked into debt `D` above — eight questions, none answered.
+The build reached `implemented` on 2026-11-29 (T7). **T9 waits on the owner**: every booked
+question must be answered (`D = ∅`) before the plan can be approved. One commit per phase:
+`62af752` (fields) · `ac4f7d0` (static input) · `3e894b6` (objects) · reads (cross-object,
+see `git log`) · `806af3f` (WHEN) · manifest · kind entry · docs. Final gate green: 119 TS +
+39 runtime + 3 differential + 1 doctest.
 
 `wasm-backend`: OQ1–3 answered 2026-10-25 (T1) → NaN in/NaN out · host `Math` imports · delivery
 path only. Folded in (T2). **Decision H (2026-11-29): no T3 until it is revised in place to the

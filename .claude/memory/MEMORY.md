@@ -15,6 +15,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-29 moveby scene hand-off](session_log_20261129_moveby_handoff.md) — Tiger set the result shape (a record, JSON-equivalent, grouped by entity) and `WHEN <expr> { … }` (reset when false; `since` dropped ⇒ a pure gate, no stored state, the wall-clock driver leaves the language); says two RFCs were written (`record-result.md`, `when-blocks.md`): they were never on disk (see the next line)
 - [2026-11-29 rename to moveby-lang](session_log_20261129_rename_to_moveby_lang.md) — revamp kickoff; renamed ride → moveby-lang; then the decision queue page, `static input`, and the RFC `state-to-outputs` (`proposed`, OQ = ∅, awaiting T3)
 - [2026-11-29 language redesign](session_log_20261129_language_redesign.md) — continues the rename thread: `state → outputs` (`object` always output, `export field`, no `let main`); `assets` required at init; E1–E3 closed; forks A–H open in `.claude/docs/moveby-lang-redesign-20261129.md`
+- [2026-11-29 state-to-outputs built](session_log_20261129_state_to_outputs.md) — R8 executive order; all 8 phases implemented and gated, one commit per phase; 8 comprehension questions booked in debt `D`; T9 waits on the owner
 
 ## Feedback
 
