@@ -741,6 +741,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 | `g` | generated parser | `src/generated/**` — machine-written; never hand-edit |
 | `C` | compiler | `src/compile.ts` — the five stages: collect, check, acyclic, emit, link |
 | `F` | front-end API | `src/index.ts`, `src/evaluate.ts` |
+| `W` | wasm backend | `src/wasm.ts` — bytecode to one WebAssembly module per program, and its loader |
 | `R` | runtime: ops | `runtime/src/op.rs` — the instruction set |
 | `V` | runtime: proofs | `runtime/src/verify.rs` — Proof A and Proof B |
 | `E` | runtime: evaluator | `runtime/src/eval.rs` — the dispatch loop |
