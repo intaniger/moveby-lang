@@ -1,4 +1,4 @@
-*ride Handbook · Part 8 of 9 — Recipes*
+*moveby-lang Handbook · Part 8 of 9 — Recipes*
 
 # Add an instruction
 
@@ -35,7 +35,7 @@ order matters, because step 2 is what tells you steps 3 and 4 are still owed.
     7  src/evaluate.ts          — the reference arm                     ← NO compiler help
     8  runtime/tests/runtime.rs — pin the published meaning
     9  test/compile.test.ts     — pin the surface and the emitted bytecode
-   10  examples/*.ride          — use it, so the differential harness sweeps it
+   10  examples/*.moveby          — use it, so the differential harness sweeps it
    11  npm run check            — the gate
 ```
 
@@ -94,7 +94,7 @@ error[E0004]: non-exhaustive patterns: `Op::Floor` not covered
   --> src/eval.rs:94:15
 error[E0004]: non-exhaustive patterns: `Op::Floor` not covered
   --> src/verify.rs:229:15
-error: could not compile `ride-runtime` (lib) due to 2 previous errors
+error: could not compile `moveby-lang-runtime` (lib) due to 2 previous errors
 ```
 
 **Two errors. That is the to-do list for the Rust half.** Do not add a `_` arm to silence them.

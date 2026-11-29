@@ -1,4 +1,4 @@
-*ride Handbook · Part 7 of 9 — Testing*
+*moveby-lang Handbook · Part 7 of 9 — Testing*
 
 # The gate
 
@@ -26,7 +26,7 @@ present any change.
 
 ```bash
 npm install
-npm run langium:generate     # REQUIRED after any edit to src/ride.langium
+npm run langium:generate     # REQUIRED after any edit to src/moveby-lang.langium
 npm run check                # the gate: both suites
 ```
 
@@ -49,7 +49,7 @@ network. `runtime/Cargo.toml:12`
 > `src/generated/**` holds the parser and the AST types. It is **committed**, and it is written by
 > `npm run langium:generate`.
 >
-> Edit `src/ride.langium` without that command and every test still passes — against the **old**
+> Edit `src/moveby-lang.langium` without that command and every test still passes — against the **old**
 > grammar. The grammar file is then no longer the source of truth, and the failure appears later,
 > in a place that has nothing to do with the edit.
 >
@@ -62,7 +62,7 @@ network. `runtime/Cargo.toml:12`
 
 ```mermaid
 flowchart TD
-  G["src/ride.langium"] --> FT
+  G["src/moveby-lang.langium"] --> FT
   C["src/compile.ts"] --> FT["<b>test/compile.test.ts</b><br/>69 tests<br/><i>surface → bytecode</i>"]
   EVT["src/evaluate.ts"] --> FT
 
@@ -72,7 +72,7 @@ flowchart TD
 
   EVT --> DH["<b>scripts/differential.mjs</b><br/>→ runtime/tests/differential.rs<br/>2 tests, 802 samples"]
   RUN --> DH
-  EX["examples/*.ride"] --> DH
+  EX["examples/*.moveby"] --> DH
 ```
 
 **Fig 1** The differential harness is the only test that reads both evaluators. It is what protects
@@ -96,7 +96,7 @@ There are two implementations of one instruction set. Two implementations of any
 
 ```mermaid
 flowchart LR
-  EX["examples/*.ride"] --> CMP["compileSource<br/><i>the real front end</i>"]
+  EX["examples/*.moveby"] --> CMP["compileSource<br/><i>the real front end</i>"]
   CMP --> BC(["Bytecode"])
   BC --> TSE["src/evaluate.ts<br/>sweep 401 samples"]
   TSE --> GEN["write Rust literals<br/>f32::from_bits(0x…)"]
@@ -130,7 +130,7 @@ The generated file is **git-ignored**. `.gitignore` lists it, because it is deri
 An inverted `JumpIfFalse` in the Rust evaluator produces this:
 
 ```
-ramp.ride: at state 0 the runtime gave -161.181, the reference gave 350.1
+ramp.moveby: at state 0 the runtime gave -161.181, the reference gave 350.1
 ```
 
 That message is the harness earning its place. It names the example, the input, and both answers.
@@ -199,7 +199,7 @@ testing, not by reading.
 >
 > Changing the `step` boundary in `runtime/src/eval.rs:186` left both differential tests passing.
 >
-> The reason is simple. `examples/ramp.ride` and `examples/projectile.ride` use `cos`, `sqrt`,
+> The reason is simple. `examples/ramp.moveby` and `examples/projectile.moveby` use `cos`, `sqrt`,
 > `clamp` and arithmetic. Neither calls `step`. So the harness had nothing to compare.
 >
 > The unit tests did catch it. The protection was real, and it came from a test that pins the

@@ -1,8 +1,8 @@
-*ride Handbook · Part 1 of 9 — Overview*
+*moveby-lang Handbook · Part 1 of 9 — Overview*
 
 # The map
 
-**Everything that `ride` is, and the one seam between its two halves.** This part gives the shape
+**Everything that `moveby-lang` is, and the one seam between its two halves.** This part gives the shape
 of the system. It makes no claim that a later part does not prove.
 
 [Index](README.md) · **1 Overview** · [2 Language](02-language.md) ·
@@ -26,9 +26,9 @@ of the system. It makes no claim that a later part does not prove.
 
 ## 01 · What the language computes
 
-A `ride` program is a mathematical function. It takes a record of numbers and returns one number.
+A `moveby-lang` program is a mathematical function. It takes a record of numbers and returns one number.
 
-```ride
+```moveby-lang
 state { s }                              // the record the host supplies
 
 let phase x = 0.6133x - 220.788          // a named function
@@ -54,7 +54,7 @@ The project has two halves in two languages. One artifact passes between them: *
 
 ```mermaid
 flowchart LR
-  SRC["source.ride"]:::ts
+  SRC["source.moveby"]:::ts
   FE["front end<br/>TypeScript + Langium<br/>src/"]:::ts
   BC(["bytecode<br/>code · funcs · state_arity"]):::seam
   RT["runtime<br/>Rust, no dependencies<br/>runtime/"]:::rs
@@ -154,7 +154,7 @@ serves.
 
 > ### Why implicit multiplication is legal here and not in most ML languages
 >
-> `ride` accepts `15exp(-x)` and `4.9(u^2)`. A number next to a term means multiplication.
+> `moveby-lang` accepts `15exp(-x)` and `4.9(u^2)`. A number next to a term means multiplication.
 >
 > In a normal ML this is ambiguous, because `f x` applies `f` to `x`. So `15 exp(x)` would read as
 > an application of `15`.
@@ -164,7 +164,7 @@ serves.
 > meaning, and the grammar reads it as multiplication.
 >
 > Curried application is the feature that would break this. Do not add it. The grammar header says
-> so at `src/ride.langium:26`.
+> so at `src/moveby-lang.langium:26`.
 
 ---
 
@@ -204,7 +204,7 @@ is the worst trap for a reader who traces by hand, so every duplicate is listed 
 ```mermaid
 flowchart TD
   subgraph TS["TypeScript — the front end"]
-    G["src/ride.langium<br/>grammar + invariants"]
+    G["src/moveby-lang.langium<br/>grammar + invariants"]
     GEN["src/generated/**<br/>parser + AST<br/><i>machine-written</i>"]
     CMP["src/compile.ts<br/>the five stages"]
     IDX["src/index.ts<br/>parse + compileSource"]
@@ -235,12 +235,12 @@ flowchart TD
 ```
 
 **Fig 3** `src/generated/**` is written by `npm run langium:generate` and is committed. An edit to
-`src/ride.langium` without that command leaves the tests passing against a grammar that is no
+`src/moveby-lang.langium` without that command leaves the tests passing against a grammar that is no
 longer the source of truth. `langium-config.json:8` · `package.json:18`
 
 | File | Lines | Inputs | What it produces |
 |------|-------|--------|------------------|
-| `src/ride.langium` | 114 | — | The grammar. Its header states the four invariants. |
+| `src/moveby-lang.langium` | 114 | — | The grammar. Its header states the four invariants. |
 | `src/compile.ts` | 465 | AST | `Bytecode`, or a list of `Diagnostic` |
 | `src/index.ts` | 75 | source text | `CompileResult`. The only call a host needs. |
 | `src/evaluate.ts` | 173 | `Bytecode` + state | One number. A reference, not the shipped path. |
@@ -253,7 +253,7 @@ longer the source of truth. `langium-config.json:8` · `package.json:18`
 ## 07 · The one open decision
 
 **The language has one number type.** The grammar declares one numeric terminal at
-`src/ride.langium:112`. The runtime uses `f32` throughout.
+`src/moveby-lang.langium:112`. The runtime uses `f32` throughout.
 
 A separate `int` type is **not** a small addition. It is a one-way door, and the owner decides it.
 
@@ -278,7 +278,7 @@ upgrade path stays open.
 
 ---
 
-> Sources read for this part: `src/ride.langium`, `src/compile.ts`, `src/index.ts`,
+> Sources read for this part: `src/moveby-lang.langium`, `src/compile.ts`, `src/index.ts`,
 > `src/evaluate.ts`, `runtime/src/op.rs`, `runtime/src/verify.rs`, `runtime/src/eval.rs`,
 > `runtime/tests/runtime.rs`, `langium-config.json`, `package.json`, and `CLAUDE.md` §10. The
 > `step` mutation result in §05 was produced by changing `runtime/src/eval.rs:186` and running

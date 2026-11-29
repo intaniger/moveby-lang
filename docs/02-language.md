@@ -1,4 +1,4 @@
-*ride Handbook · Part 2 of 9 — The language*
+*moveby-lang Handbook · Part 2 of 9 — The language*
 
 # Grammar and surface syntax
 
@@ -30,8 +30,8 @@ describes the surface only. Part 3 describes what the compiler does with it.
 Every program has one `state` declaration and one function named `main`. `main` takes no
 parameters, because its input is the STATE record.
 
-```ride
-// examples/projectile.ride
+```moveby-lang
+// examples/projectile.moveby
 
 state { t }
 
@@ -52,17 +52,17 @@ and is called with three arguments. `let u = … in` binds a value once, and the
 
 ## 02 · Declarations
 
-Three forms appear at the top level. `src/ride.langium:40`
+Three forms appear at the top level. `src/moveby-lang.langium:40`
 
 ### `state { … }`
 
-```ride
+```moveby-lang
 state { s, t, clock }
 ```
 
 The record the host supplies. **Field order is the wire order.** The host writes the fields in
 this order, and the instruction `LoadState(i)` reads the i-th one.
-`src/ride.langium:45`
+`src/moveby-lang.langium:45`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
@@ -73,12 +73,12 @@ A program with no `state` declaration is legal. It is then a constant function.
 
 ### `let <name> <params…> = <expr>`
 
-```ride
+```moveby-lang
 let phase x = 0.6133x - 220.788
 let main = phase(10)
 ```
 
-A named function. Parameters are written bare and juxtaposed. `src/ride.langium:60`
+A named function. Parameters are written bare and juxtaposed. `src/moveby-lang.langium:60`
 
 **The declaration syntax does not make the language curried.** A call site always uses
 parentheses. §06 explains why that distinction carries the implicit-multiplication rule.
@@ -92,11 +92,11 @@ parentheses. §06 explains why that distinction carries the implicit-multiplicat
 
 ### `import { … } from "<path>"`
 
-```ride
-import { spring, lerp } from './lib/fn.ride'
+```moveby-lang
+import { spring, lerp } from './lib/fn.moveby'
 ```
 
-The grammar accepts this form. `src/ride.langium:53`
+The grammar accepts this form. `src/moveby-lang.langium:53`
 
 **The compiler does not follow it.** See §08.
 
@@ -119,16 +119,16 @@ flowchart TD
 
 **Fig 1** The chain is the precedence ladder, loosest at the top. Each rule delegates to the next,
 so a `let` body can hold anything and a `Primary` can hold a parenthesised `let`.
-`src/ride.langium:66-106`
+`src/moveby-lang.langium:66-106`
 
 ### `let … in` — a local binding
 
-```ride
+```moveby-lang
 let u = (s - 570) / 3 in
 2 + 25.7u - 4.9(u^2)
 ```
 
-The binding is scoped to the body. `src/ride.langium:71`
+The binding is scoped to the body. `src/moveby-lang.langium:71`
 
 Two reasons to use it, and the first is the stronger one.
 
@@ -142,11 +142,11 @@ A local shadows a state field of the same name. `src/compile.ts:255`
 
 ### `if … then … else …`
 
-```ride
+```moveby-lang
 if s < 345 then 350.1 else 1.2933s - 161.181
 ```
 
-**The `else` is mandatory.** `src/ride.langium:76`
+**The `else` is mandatory.** `src/moveby-lang.langium:76`
 
 A branch with no `else` could produce no value. Part 5 §02 shows the proof that this requirement
 serves: both arms must leave the operand stack at the same height, and an arm that produces
@@ -154,7 +154,7 @@ nothing has a different height.
 
 Chain the form for more arms:
 
-```ride
+```moveby-lang
 if s < 345 then 350.1
 else if s < 360 then 0.9267s + 30.3885
 else if s < 570 then s + 5 - cos(phase(s))
@@ -163,22 +163,22 @@ else 1.2933s - 161.181
 
 ### `f(a, b)` — a call
 
-```ride
+```moveby-lang
 arc(2, launch_speed_to_peak(20), u)
 ```
 
 Parentheses are required. This is the only application form in the language.
-`src/ride.langium:103`
+`src/moveby-lang.langium:103`
 
 ### Implicit multiplication
 
-```ride
+```moveby-lang
 15exp(-1.2 t)      // 15 * exp(-1.2 * t)
 4.9(u^2)           // 4.9 * (u ^ 2)
 19.6 peak          // 19.6 * peak
 ```
 
-A term next to a term means multiplication. `src/ride.langium:99`
+A term next to a term means multiplication. `src/moveby-lang.langium:99`
 
 ---
 
@@ -188,19 +188,19 @@ Loosest first. Every row cites the grammar rule that sets it.
 
 | Level | Operators | Associativity | Grammar |
 |-------|-----------|---------------|---------|
-| 1 | `let … in` | — | `src/ride.langium:71` |
-| 2 | `if … then … else` | — | `src/ride.langium:76` |
-| 3 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/ride.langium:81` |
-| 4 | `+` `-` | Left | `src/ride.langium:84` |
-| 5 | `*` `/` | Left | `src/ride.langium:87` |
-| 6 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/ride.langium:91` |
-| 7 | unary `-` | Prefix | `src/ride.langium:94` |
-| 8 | juxtaposition | Left | `src/ride.langium:99` |
-| 9 | call · number · name · `( … )` | — | `src/ride.langium:102` |
+| 1 | `let … in` | — | `src/moveby-lang.langium:71` |
+| 2 | `if … then … else` | — | `src/moveby-lang.langium:76` |
+| 3 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/moveby-lang.langium:81` |
+| 4 | `+` `-` | Left | `src/moveby-lang.langium:84` |
+| 5 | `*` `/` | Left | `src/moveby-lang.langium:87` |
+| 6 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:91` |
+| 7 | unary `-` | Prefix | `src/moveby-lang.langium:94` |
+| 8 | juxtaposition | Left | `src/moveby-lang.langium:99` |
+| 9 | call · number · name · `( … )` | — | `src/moveby-lang.langium:102` |
 
 > ### Comparison is not chainable, and that is deliberate
 >
-> `src/ride.langium:81` uses `?` and not `*`. So the rule accepts **at most one** comparison
+> `src/moveby-lang.langium:81` uses `?` and not `*`. So the rule accepts **at most one** comparison
 > operator.
 >
 > `1 < 2 < 3` is therefore a syntax error, not a silently grouped expression. In a language that
@@ -254,7 +254,7 @@ real branch evaluates one arm.
 ## 06 · Where the invariants live in the grammar
 
 Part 1 §04 names four invariants. Each one is a specific absence or a specific requirement in
-`src/ride.langium`.
+`src/moveby-lang.langium`.
 
 | Invariant | Where in the grammar | What enforces it |
 |-----------|----------------------|------------------|
@@ -269,7 +269,7 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 > shape. Neither property is a shape.
 >
 > Strictness is a property of the evaluator. Recursion is a property of the whole call graph, and
-> a rule in `src/ride.langium` can see only one declaration at a time.
+> a rule in `src/moveby-lang.langium` can see only one declaration at a time.
 >
 > So both live where they can be checked. This is why `src/compile.ts:417` exists, and why
 > `runtime/src/verify.rs:344` exists even though the compiler already checked. Part 1 §02 gives
@@ -280,13 +280,13 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 ## 07 · Terminals and comments
 
 ```
-hidden terminal WS:         /\s+/              src/ride.langium:108
-hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\// src/ride.langium:109
-hidden terminal SL_COMMENT: /\/\/[^\n\r]*/     src/ride.langium:110
+hidden terminal WS:         /\s+/              src/moveby-lang.langium:108
+hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\// src/moveby-lang.langium:109
+hidden terminal SL_COMMENT: /\/\/[^\n\r]*/     src/moveby-lang.langium:110
 
-terminal NUMBER:            /[0-9]+(\.[0-9]+)?/  src/ride.langium:112
-terminal ID:                /[_a-zA-Z][\w_]*/    src/ride.langium:113
-terminal STRING:            /"[^"]*"|'[^']*'/    src/ride.langium:114
+terminal NUMBER:            /[0-9]+(\.[0-9]+)?/  src/moveby-lang.langium:112
+terminal ID:                /[_a-zA-Z][\w_]*/    src/moveby-lang.langium:113
+terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:114
 ```
 
 | Terminal | What it accepts | What it rejects, and the consequence |
@@ -297,7 +297,7 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/ride.langium:114
 
 > ### `1e6` parses, and it does not mean a million
 >
-> `src/ride.langium:112` accepts digits and one optional decimal point. There is no exponent
+> `src/moveby-lang.langium:112` accepts digits and one optional decimal point. There is no exponent
 > form.
 >
 > The interesting part is that `1e6` **does not fail at the lexer**. `NUMBER` matches `1`, `ID`
@@ -312,7 +312,7 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/ride.langium:114
 > `e6` gets a different error again — the first-order rule, because `e6` is then a function:
 >
 > ```
-> `e6` is a function, so it cannot be used as a value. ride is first-order: write `e6(…)` to call it.
+> `e6` is a function, so it cannot be used as a value. moveby-lang is first-order: write `e6(…)` to call it.
 > ```
 >
 > **This is the cost of implicit multiplication, and it is a real cost.** Write large constants
@@ -323,11 +323,11 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/ride.langium:114
 
 One form parses and then does nothing.
 
-```ride
-import { spring, lerp } from './lib/fn.ride'    // parses. Has no effect.
+```moveby-lang
+import { spring, lerp } from './lib/fn.moveby'    // parses. Has no effect.
 ```
 
-`src/ride.langium:53` defines `ImportDecl`. `src/compile.ts:120` never reads it. The declaration
+`src/moveby-lang.langium:53` defines `ImportDecl`. `src/compile.ts:120` never reads it. The declaration
 list is filtered for `StateDecl` at `:124` and for `FunDecl` at `:134`, and `ImportDecl` is not
 collected at all.
 
@@ -344,9 +344,9 @@ Part 9 lists multi-file resolution as a to-do item with its design question atta
 
 ---
 
-> Sources read for this part: `src/ride.langium` in full, `src/compile.ts` lines 84–160 and
+> Sources read for this part: `src/moveby-lang.langium` in full, `src/compile.ts` lines 84–160 and
 > 225–400, `runtime/src/eval.rs` lines 149–221, `runtime/tests/runtime.rs`, and
-> `examples/projectile.ride`. The precedence table in §04 was derived from the delegation chain
+> `examples/projectile.moveby`. The precedence table in §04 was derived from the delegation chain
 > in the grammar, not from a comment. The `import` behaviour in §08 was checked by reading which
 > declaration types `src/compile.ts:120` filters for. Line references point at the source as read
 > on **2026-10-03**. **Names and rules are stable. Line numbers move.**

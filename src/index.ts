@@ -13,7 +13,7 @@ import {
     type LangiumCoreServices,
     type LangiumSharedCoreServices,
 } from 'langium';
-import { RideGeneratedModule, RideGeneratedSharedModule } from './generated/module.js';
+import { MovebyLangGeneratedModule, MovebyLangGeneratedSharedModule } from './generated/module.js';
 import type { Program as AstProgram } from './generated/ast.js';
 import { compile, type CompileResult, type Diagnostic } from './compile.js';
 
@@ -21,30 +21,30 @@ export * from './compile.js';
 export { evaluate } from './evaluate.js';
 
 /** Build the language services. One set is enough for a whole process. */
-export function createRideServices(): {
+export function createMovebyLangServices(): {
     shared: LangiumSharedCoreServices;
-    Ride: LangiumCoreServices;
+    MovebyLang: LangiumCoreServices;
 } {
     const shared = inject(
         createDefaultSharedCoreModule(EmptyFileSystem),
-        RideGeneratedSharedModule,
+        MovebyLangGeneratedSharedModule,
     );
-    const Ride = inject(createDefaultCoreModule({ shared }), RideGeneratedModule);
-    shared.ServiceRegistry.register(Ride);
-    return { shared, Ride };
+    const MovebyLang = inject(createDefaultCoreModule({ shared }), MovebyLangGeneratedModule);
+    shared.ServiceRegistry.register(MovebyLang);
+    return { shared, MovebyLang };
 }
 
-let cached: ReturnType<typeof createRideServices> | undefined;
+let cached: ReturnType<typeof createMovebyLangServices> | undefined;
 
-function services(): ReturnType<typeof createRideServices> {
-    if (!cached) cached = createRideServices();
+function services(): ReturnType<typeof createMovebyLangServices> {
+    if (!cached) cached = createMovebyLangServices();
     return cached;
 }
 
 /** Parse one source string. Syntax errors come back as diagnostics, never as a throw. */
 export async function parse(
     text: string,
-    uri = 'file:///input.ride',
+    uri = 'file:///input.moveby',
 ): Promise<{ ok: true; ast: AstProgram } | { ok: false; errors: Diagnostic[] }> {
     const { shared } = services();
     const doc = shared.workspace.LangiumDocumentFactory.fromString<AstProgram>(

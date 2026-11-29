@@ -1,4 +1,4 @@
-*ride Handbook · Part 6 of 9 — The runtime*
+*moveby-lang Handbook · Part 6 of 9 — The runtime*
 
 # The evaluate band
 
@@ -103,7 +103,7 @@ for instr in &program.instrs {
     match *instr { … }
 }
 
-// What ride needs — `pc` is assignable, so a jump is possible:
+// What moveby-lang needs — `pc` is assignable, so a jump is possible:
 let mut pc = p.funcs[0].entry as usize;
 loop {
     match p.code[pc] {

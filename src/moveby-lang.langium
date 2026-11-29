@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// ride — a small pure functional language over numbers.
+// moveby-lang — a small pure functional language over numbers.
 //
 // A program declares a STATE record and a set of functions. Evaluating the entry
 // function against one STATE record yields one number. There is nothing else: no
@@ -32,7 +32,7 @@
 // break every program that relies on the shorthand. Do not add it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-grammar Ride
+grammar MovebyLang
 
 entry Program:
     (declarations+=Declaration)*;

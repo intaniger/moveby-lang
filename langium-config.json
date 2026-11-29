@@ -1,10 +1,10 @@
 {
-    "projectName": "Ride",
+    "projectName": "MovebyLang",
     "languages": [
         {
-            "id": "ride",
-            "grammar": "src/ride.langium",
-            "fileExtensions": [".ride"]
+            "id": "moveby-lang",
+            "grammar": "src/moveby-lang.langium",
+            "fileExtensions": [".moveby"]
         }
     ],
     "out": "src/generated"

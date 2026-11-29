@@ -13,3 +13,6 @@ runtime/tests/differential.rs
 
 node_modules/
 .DS_Store
+
+# Cargo build output under experiments
+experiments/**/target/

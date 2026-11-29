@@ -6,7 +6,7 @@
 //!   3. the two proofs REJECT malformed programs — the group that matters most, because the
 //!      evaluator indexes its arrays with no run-time guard.
 
-use ride_runtime::{EvalError, Func, Op, Program, Verified, VerifyError};
+use moveby_lang_runtime::{EvalError, Func, Op, Program, Verified, VerifyError};
 
 /// A single-function program over `state_arity` fields.
 fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {

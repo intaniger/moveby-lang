@@ -1,5 +1,5 @@
 {
-    "name": "ride",
+    "name": "moveby-lang",
     "version": "0.1.0",
     "description": "A small pure functional language: a STATE record of numbers in, one number out",
     "type": "module",

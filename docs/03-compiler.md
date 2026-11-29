@@ -1,4 +1,4 @@
-*ride Handbook · Part 3 of 9 — The compiler*
+*moveby-lang Handbook · Part 3 of 9 — The compiler*
 
 # The compile band
 
@@ -129,7 +129,7 @@ functions that call each other have no frame bound at all.
 The message names the cycle:
 
 ```
-`f` is recursive (f → f). ride forbids recursion: an acyclic call graph is what
+`f` is recursive (f → f). moveby-lang forbids recursion: an acyclic call graph is what
 makes the frame bound provable at compile time.
 ```
 
@@ -175,8 +175,8 @@ The two first-order diagnostics read differently on purpose:
 
 | Source | Message | Line |
 |--------|---------|------|
-| `let g x = x` then `g + 1` | ``\`g\` is a function, so it cannot be used as a value. ride is first-order: write `g(…)` to call it.`` | `src/compile.ts:271` |
-| `let apply f = f(1)` | ``\`f\` is a number, not a function. ride is first-order, so only a declared function can be called.`` | `src/compile.ts:360` |
+| `let g x = x` then `g + 1` | ``\`g\` is a function, so it cannot be used as a value. moveby-lang is first-order: write `g(…)` to call it.`` | `src/compile.ts:271` |
+| `let apply f = f(1)` | ``\`f\` is a number, not a function. moveby-lang is first-order, so only a declared function can be called.`` | `src/compile.ts:360` |
 
 Both name the rule, not only the fault. A reader who hits either one learns the invariant.
 
@@ -293,7 +293,7 @@ stage 4.
 
 Source:
 
-```ride
+```moveby-lang
 state { s }
 let main = if s < 10 then 1 else 2
 ```

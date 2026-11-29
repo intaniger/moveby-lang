@@ -6,11 +6,11 @@
 import type { Grammar } from 'langium';
 import { loadGrammarFromJson } from 'langium';
 
-let loadedRideGrammar: Grammar | undefined;
-export const RideGrammar = (): Grammar => loadedRideGrammar ?? (loadedRideGrammar = loadGrammarFromJson(`{
+let loadedMovebyLangGrammar: Grammar | undefined;
+export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (loadedMovebyLangGrammar = loadGrammarFromJson(`{
   "$type": "Grammar",
   "isDeclared": true,
-  "name": "Ride",
+  "name": "MovebyLang",
   "rules": [
     {
       "$type": "ParserRule",

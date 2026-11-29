@@ -1,4 +1,4 @@
-// The compiler: a `ride` source file becomes bytecode the Rust runtime can verify and run.
+// The compiler: a `moveby-lang` source file becomes bytecode the Rust runtime can verify and run.
 //
 // Five stages. Each one names what it rejects, because every error in this language is a
 // compile-time error — the runtime's only run-time fault is a STATE record that is too short.
@@ -157,7 +157,7 @@ export function compile(ast: AstProgram): CompileResult {
             errors.push({
                 message:
                     `\`${f.name}\` is recursive (${cycle.join(' → ')}). ` +
-                    'ride forbids recursion: an acyclic call graph is what makes the ' +
+                    'moveby-lang forbids recursion: an acyclic call graph is what makes the ' +
                     'frame bound provable at compile time.',
                 at: f.name,
             });
@@ -269,7 +269,7 @@ function emitFunction(
                 errors.push({
                     message:
                         `\`${e.name}\` is a function, so it cannot be used as a value. ` +
-                        'ride is first-order: write `' + e.name + '(…)` to call it.',
+                        'moveby-lang is first-order: write `' + e.name + '(…)` to call it.',
                     at: e.name,
                 });
                 code.push({ op: 'Push', value: 0 }); // keep the stack shape for later checks
@@ -358,7 +358,7 @@ function emitFunction(
                     errors.push({
                         message:
                             `\`${e.callee}\` is a number, not a function. ` +
-                            'ride is first-order, so only a declared function can be called.',
+                            'moveby-lang is first-order, so only a declared function can be called.',
                         at: e.callee,
                     });
                 } else {

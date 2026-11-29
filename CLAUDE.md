@@ -611,11 +611,11 @@ or mark a plan `approved`. An absent owner is not a silent yes.
 
 ---
 
-## 10. Project section — ride
+## 10. Project section — moveby-lang
 
 Everything above is the method, copied unchanged. Everything here is this project.
 
-### What ride is
+### What moveby-lang is
 
 A small pure functional language over numbers. A program declares a STATE record and a set of
 functions. Evaluating the entry function against one STATE record yields **one number**.
@@ -651,7 +651,7 @@ Test (runtime):     npm run test:runtime     # cargo test, runtime/
 Test (both):        npm run check            # the gate; run this before any `verified`
 Differential:       node scripts/differential.mjs && npm run test:runtime
 Typecheck:          npx tsc --noEmit
-Codegen:            npm run langium:generate # after ANY edit to src/ride.langium
+Codegen:            npm run langium:generate # after ANY edit to src/moveby-lang.langium
 Build (TS):         npm run build
 Build (wasm):       npm run build:wasm
 ```
@@ -659,7 +659,7 @@ Build (wasm):       npm run build:wasm
 `npm run check` is the gate the lifecycle depends on. It must be green at every phase. The
 runtime half needs no network and no npm: `cargo test` runs against an empty dependency graph.
 
-**After editing `src/ride.langium` you must run `npm run langium:generate`.** The generated
+**After editing `src/moveby-lang.langium` you must run `npm run langium:generate`.** The generated
 parser and AST in `src/generated/` are committed, and a stale generated directory makes the tests
 pass against a grammar that is no longer the source of truth.
 
@@ -718,7 +718,7 @@ them for simpler code, name the trade-off and let the owner decide.
 
 ### The open decision — do not settle this by implementation
 
-**The language has one number type.** `terminal NUMBER` in `src/ride.langium`, and `f32`
+**The language has one number type.** `terminal NUMBER` in `src/moveby-lang.langium`, and `f32`
 throughout the runtime.
 
 Adding a separate `int` is **a one-way door**, and it is the owner's decision:
@@ -737,7 +737,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 
 | id | surface | files |
 |----|---------|-------|
-| `G` | grammar | `src/ride.langium` — **requires `npm run langium:generate` after any edit** |
+| `G` | grammar | `src/moveby-lang.langium` — **requires `npm run langium:generate` after any edit** |
 | `g` | generated parser | `src/generated/**` — machine-written; never hand-edit |
 | `C` | compiler | `src/compile.ts` — the five stages: collect, check, acyclic, emit, link |
 | `F` | front-end API | `src/index.ts`, `src/evaluate.ts` |
@@ -746,7 +746,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 | `E` | runtime: evaluator | `runtime/src/eval.rs` — the dispatch loop |
 | `T` | tests | `test/**`, `runtime/tests/**` |
 | `D` | differential | `scripts/differential.mjs`, `runtime/tests/differential.rs` (generated) |
-| `X` | examples | `examples/*.ride` — the differential harness sweeps these |
+| `X` | examples | `examples/*.moveby` — the differential harness sweeps these |
 
 **The coupling that matters most:** adding an instruction touches `R`, `V` and `E` together.
 A new variant in `op.rs` is a compile error in `verify.rs` by design — the matches there are
@@ -784,7 +784,7 @@ npm run build && node scripts/differential.mjs && npm run test:runtime
 
 * The compiler returns diagnostics; it never throws on bad input. A throw means a compiler bug.
 * A diagnostic says what is wrong **and** what the rule is. `` `g` is a function, so it cannot
-  be used as a value. ride is first-order: write `g(…)` to call it. `` is the standard to match.
+  be used as a value. moveby-lang is first-order: write `g(…)` to call it. `` is the standard to match.
 * `src/evaluate.ts` rounds every arithmetic result through `Math.fround`, because the runtime
   works in `f32`. Without it the two evaluators drift.
 

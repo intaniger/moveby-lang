@@ -1,4 +1,4 @@
-# ride
+# moveby-lang
 
 A small pure functional language over numbers.
 
@@ -6,7 +6,7 @@ A program declares a STATE record and a set of functions. Evaluating the entry f
 one STATE record yields **one number**. There is nothing else in the language: no strings, no
 collections, no effects, and no state carried between calls.
 
-```ride
+```moveby-lang
 state { s }
 
 // Shared by more than one arm, so it is named once rather than written twice.
@@ -56,7 +56,7 @@ Breaking any of them invalidates a proof in `runtime/src/verify.rs`.
 
 ```
 src/                     the compiler — Langium front end, TypeScript
-  ride.langium           the grammar; the header states the invariants
+  moveby-lang.langium           the grammar; the header states the invariants
   compile.ts             five stages: collect, check, acyclic, emit, link
   evaluate.ts            a reference evaluator, for tests and differential checking
   index.ts               parse + compile; the only call a host needs
@@ -96,7 +96,7 @@ the longest one.
 
 ```bash
 npm install
-npm run langium:generate     # after any edit to src/ride.langium
+npm run langium:generate     # after any edit to src/moveby-lang.langium
 npm run check                # both test suites — the gate
 ```
 
@@ -152,7 +152,7 @@ Three things follow from that, in order:
    already what `Verified::new` requires.
 2. **The `#[wasm_bindgen]` surface**: load bytes, run both proofs, evaluate against a STATE
    record written into linear memory once per call.
-3. **A CLI** to compile a `.ride` file to that format.
+3. **A CLI** to compile a `.moveby` file to that format.
 
 Not started, and not needed to evaluate the design: no language server, no editor extension,
 no `import` resolution across files (the grammar parses `import`, the compiler does not yet

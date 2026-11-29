@@ -1,10 +1,10 @@
-//! `ride` — the runtime.
+//! `moveby-lang` — the runtime.
 //!
-//! A `ride` program is a pure function from a STATE record of numbers to one number. This crate
+//! A `moveby-lang` program is a pure function from a STATE record of numbers to one number. This crate
 //! verifies compiled bytecode and evaluates it.
 //!
 //! ```
-//! use ride_runtime::{Func, Op, Program, Verified};
+//! use moveby_lang_runtime::{Func, Op, Program, Verified};
 //!
 //! // let main = if s < 10.0 then 1.0 else 2.0        (s is state field 0)
 //! let program = Program {

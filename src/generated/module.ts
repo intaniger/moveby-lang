@@ -4,22 +4,22 @@
  ******************************************************************************/
 
 import type { LangiumSharedCoreServices, LangiumCoreServices, LangiumGeneratedCoreServices, LangiumGeneratedSharedCoreServices, LanguageMetaData, Module } from 'langium';
-import { RideAstReflection } from './ast.js';
-import { RideGrammar } from './grammar.js';
+import { MovebyLangAstReflection } from './ast.js';
+import { MovebyLangGrammar } from './grammar.js';
 
-export const RideLanguageMetaData = {
-    languageId: 'ride',
-    fileExtensions: ['.ride'],
+export const MovebyLangLanguageMetaData = {
+    languageId: 'moveby-lang',
+    fileExtensions: ['.moveby'],
     caseInsensitive: false,
     mode: 'development'
 } as const satisfies LanguageMetaData;
 
-export const RideGeneratedSharedModule: Module<LangiumSharedCoreServices, LangiumGeneratedSharedCoreServices> = {
-    AstReflection: () => new RideAstReflection()
+export const MovebyLangGeneratedSharedModule: Module<LangiumSharedCoreServices, LangiumGeneratedSharedCoreServices> = {
+    AstReflection: () => new MovebyLangAstReflection()
 };
 
-export const RideGeneratedModule: Module<LangiumCoreServices, LangiumGeneratedCoreServices> = {
-    Grammar: () => RideGrammar(),
-    LanguageMetaData: () => RideLanguageMetaData,
+export const MovebyLangGeneratedModule: Module<LangiumCoreServices, LangiumGeneratedCoreServices> = {
+    Grammar: () => MovebyLangGrammar(),
+    LanguageMetaData: () => MovebyLangLanguageMetaData,
     parser: {}
 };

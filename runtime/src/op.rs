@@ -1,6 +1,6 @@
 //! The instruction set.
 //!
-//! A `ride` program is postfix bytecode for a stack machine. It takes a STATE record of numbers
+//! A `moveby-lang` program is postfix bytecode for a stack machine. It takes a STATE record of numbers
 //! and returns one number. There is no heap, no allocation per call, and no garbage collector.
 //!
 //! Three properties of the language shape this set:

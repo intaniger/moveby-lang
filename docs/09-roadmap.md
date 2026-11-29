@@ -1,4 +1,4 @@
-*ride Handbook · Part 9 of 9 — Roadmap*
+*moveby-lang Handbook · Part 9 of 9 — Roadmap*
 
 # Done, missing, and next
 
@@ -112,12 +112,12 @@ A full version is not a bigger language. It is the same language with the surrou
 ```mermaid
 flowchart TD
   subgraph now["today"]
-    S1["source.ride"] --> C1["compiler"] --> O1(["a TypeScript object"])
+    S1["source.moveby"] --> C1["compiler"] --> O1(["a TypeScript object"])
     O1 --> X1(["dead end"])
   end
 
   subgraph full["a full version"]
-    S2["source.ride"] --> CLI2["CLI"] --> C2["compiler"]
+    S2["source.moveby"] --> CLI2["CLI"] --> C2["compiler"]
     C2 --> B2(["bytecode FILE"])
     B2 --> R2["wasm runtime<br/>reader + both proofs"]
     ST2(["STATE record<br/>written to linear memory"]) --> R2
@@ -145,7 +145,7 @@ the boxes is the order to build them. `package.json:25`
 
 | Area | What works | Where |
 |------|-----------|-------|
-| Grammar | `state`, `let f a =`, `let … in`, `if/then/else`, 5 comparisons, implicit multiplication, comments | `src/ride.langium` |
+| Grammar | `state`, `let f a =`, `let … in`, `if/then/else`, 5 comparisons, implicit multiplication, comments | `src/moveby-lang.langium` |
 | Compiler stages | collect, check, acyclic, emit, link | `src/compile.ts:120` |
 | Diagnostics | 14 distinct messages, 15 `errors.push` sites | `src/compile.ts` |
 | First-order rule | Two messages: a function used as a value, and a number called | `src/compile.ts:271` and `:360` |
@@ -191,11 +191,11 @@ the one error this surface can produce at call time.
 
 ### 3 · A CLI
 
-`ride compile foo.ride -o foo.rbc`. One command, reading `src/index.ts:71`.
+`moveby-lang compile foo.moveby -o foo.rbc`. One command, reading `src/index.ts:71`.
 
 ### 4 · Multi-file `import`
 
-The grammar accepts `import { a } from "./lib.ride"`. The compiler ignores it, so the names come
+The grammar accepts `import { a } from "./lib.moveby"`. The compiler ignores it, so the names come
 back as unknown. Part 2 §08 shows the message.
 
 | Decision owed | Options | Recommendation |
@@ -205,7 +205,7 @@ back as unknown. Part 2 §08 shows the message.
 
 ### 5 · An exponent form for numbers
 
-`src/ride.langium:112` accepts no exponent. `1e6` parses as `1 * e6` and produces a confusing
+`src/moveby-lang.langium:112` accepts no exponent. `1e6` parses as `1 * e6` and produces a confusing
 error. Part 2 §07 has the full behaviour.
 
 This is a small grammar change with one risk: `1e6` currently has a meaning, so the change is not
@@ -240,9 +240,9 @@ program hits the limit, and not before.
 
 | Limit | Cause | Workaround today |
 |-------|-------|------------------|
-| No exponent in a number | `src/ride.langium:112` | Write `1000000` in full |
+| No exponent in a number | `src/moveby-lang.langium:112` | Write `1000000` in full |
 | `import` is ignored | `src/compile.ts:120` never reads `ImportDecl` | Put every function in one file |
-| No comparison chaining | `src/ride.langium:81` uses `?`, deliberately | Write `a < b` and `b < c` with no joining operator — there is no `and`, so this needs `min`/`max` arithmetic |
+| No comparison chaining | `src/moveby-lang.langium:81` uses `?`, deliberately | Write `a < b` and `b < c` with no joining operator — there is no `and`, so this needs `min`/`max` arithmetic |
 | No boolean operators | Not in the grammar | A truth value is `1.0` or `0.0`, so `min(a, b)` is `and` and `max(a, b)` is `or` |
 | No recursion | Proof B's premise. Part 5 §03. | Unroll by hand, or restructure as a closed form |
 | One number type | Part 1 §07, undecided | `1/3` is `0.333…`, never `0` |
@@ -255,7 +255,7 @@ program hits the limit, and not before.
 >
 > A comparison returns `1.0` or `0.0` (Part 4 §06). So `min` and `max` already do the work:
 >
-> ```ride
+> ```moveby-lang
 > let both  a b = min(a, b)     // and
 > let either a b = max(a, b)    // or
 > let negate a = 1 - a          // not
@@ -326,14 +326,14 @@ Each row is a thing a reader might expect, with the reason it is absent.
 
 ---
 
-> Sources read for this part: `package.json`, `runtime/Cargo.toml`, `src/ride.langium`,
+> Sources read for this part: `package.json`, `runtime/Cargo.toml`, `src/moveby-lang.langium`,
 > `src/compile.ts`, `src/evaluate.ts`, `src/index.ts`, `runtime/src/op.rs`,
 > `runtime/src/verify.rs`, `runtime/src/eval.rs`, `scripts/differential.mjs`, `.gitignore`,
 > `.claude/tasks/_index.md`, and `CLAUDE.md` §10.
 >
 > The test counts in §01 come from a full `npm run check` run on **2026-10-03**. The 362-byte
 > figure and the zero-export finding in §02 come from running `npm run build:wasm` and inspecting
-> `dist/ride_runtime.js` on the same date. The boolean-arithmetic forms in §06 were derived from
+> `dist/moveby_lang_runtime.js` on the same date. The boolean-arithmetic forms in §06 were derived from
 > the comparison semantics in `runtime/src/eval.rs:223-248`.
 >
 > Line references point at the source as read on **2026-10-03**.

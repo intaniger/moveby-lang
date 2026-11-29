@@ -1,4 +1,4 @@
-*ride Handbook · Part 4 of 9 — The bytecode*
+*moveby-lang Handbook · Part 4 of 9 — The bytecode*
 
 # Instruction reference
 

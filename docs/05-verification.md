@@ -1,4 +1,4 @@
-*ride Handbook · Part 5 of 9 — Verification*
+*moveby-lang Handbook · Part 5 of 9 — Verification*
 
 # The verify band
 

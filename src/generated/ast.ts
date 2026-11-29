@@ -6,7 +6,7 @@
 /* eslint-disable */
 import * as langium from 'langium';
 
-export const RideTerminals = {
+export const MovebyLangTerminals = {
     WS: /\s+/,
     ML_COMMENT: /\/\*[\s\S]*?\*\//,
     SL_COMMENT: /\/\/[^\n\r]*/,
@@ -15,9 +15,9 @@ export const RideTerminals = {
     STRING: /"[^"]*"|'[^']*'/,
 };
 
-export type RideTerminalNames = keyof typeof RideTerminals;
+export type MovebyLangTerminalNames = keyof typeof MovebyLangTerminals;
 
-export type RideKeywordNames =
+export type MovebyLangKeywordNames =
     | "("
     | ")"
     | "*"
@@ -43,7 +43,7 @@ export type RideKeywordNames =
     | "{"
     | "}";
 
-export type RideTokenNames = RideTerminalNames | RideKeywordNames;
+export type MovebyLangTokenNames = MovebyLangTerminalNames | MovebyLangKeywordNames;
 
 export interface Binary extends langium.AstNode {
     readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
@@ -296,7 +296,7 @@ export function isStateField(item: unknown): item is StateField {
     return reflection.isInstance(item, StateField.$type);
 }
 
-export type RideAstType = {
+export type MovebyLangAstType = {
     Binary: Binary
     Call: Call
     Declaration: Declaration
@@ -315,7 +315,7 @@ export type RideAstType = {
     StateField: StateField
 }
 
-export class RideAstReflection extends langium.AbstractAstReflection {
+export class MovebyLangAstReflection extends langium.AbstractAstReflection {
     override readonly types = {
         Binary: {
             name: Binary.$type,
@@ -499,4 +499,4 @@ export class RideAstReflection extends langium.AbstractAstReflection {
     } as const satisfies langium.AstMetaData
 }
 
-export const reflection = new RideAstReflection();
+export const reflection = new MovebyLangAstReflection();

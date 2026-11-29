@@ -1,4 +1,4 @@
-# ride — Handbook
+# moveby-lang — Handbook
 
 **Start here.** This set of documents takes a reader with no prior context and ends with enough
 detail to change the language safely.
@@ -13,7 +13,7 @@ recipe, and the roadmap.
 
 | Part | Document | Scope |
 |------|----------|-------|
-| 1 | [Overview](01-overview.md) | What `ride` is. The three lifecycle bands, and the one seam between the two halves. |
+| 1 | [Overview](01-overview.md) | What `moveby-lang` is. The three lifecycle bands, and the one seam between the two halves. |
 | 2 | [The language](02-language.md) | Grammar and surface syntax. Every form, and the four invariants that shape them. |
 | 3 | [The compiler](03-compiler.md) | **Compile band** — everything that happens once per source file. Five stages. |
 | 4 | [The bytecode](04-bytecode.md) | Reference. All 31 instructions, each with its stack effect and its two obligations. |
@@ -27,7 +27,7 @@ recipe, and the roadmap.
 
 ## In one paragraph
 
-`ride` is a small pure functional language over numbers. A program declares a STATE record and a
+`moveby-lang` is a small pure functional language over numbers. A program declares a STATE record and a
 set of functions. Evaluation of the entry function against one STATE record gives **one number**.
 The language has no strings, no collections, no effects, and no state between calls.
 
@@ -65,7 +65,7 @@ nothing per call.
 
 ---
 
-> Sources read for this handbook: `src/ride.langium`, `src/compile.ts`, `src/evaluate.ts`,
+> Sources read for this handbook: `src/moveby-lang.langium`, `src/compile.ts`, `src/evaluate.ts`,
 > `src/index.ts`, `runtime/src/op.rs`, `runtime/src/verify.rs`, `runtime/src/eval.rs`,
 > `runtime/tests/runtime.rs`, `test/compile.test.ts`, `scripts/differential.mjs`,
 > `package.json`, `runtime/Cargo.toml`, and `CLAUDE.md`. Line references point at the source as

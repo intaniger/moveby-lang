@@ -55,7 +55,7 @@ None known.
 ## 7. Next Steps
 
 1. Decide whether `-2^2 = 4` is the intended meaning. `test/compile.test.ts` now pins it.
-   Unary minus binds tighter than `^` in `src/ride.langium`, while the usual maths
+   Unary minus binds tighter than `^` in `src/moveby-lang.langium`, while the usual maths
    convention gives -4.
 2. Remove the worktree with `git worktree remove ../ride-tests`, the branch `with-tests`, and
    the local tag `before-tests` once nothing needs the old tip.
