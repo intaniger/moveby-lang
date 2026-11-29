@@ -17,7 +17,9 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-29 language redesign](session_log_20261129_language_redesign.md) — continues the rename thread: `state → outputs` (`object` always output, `export field`, no `let main`); `assets` required at init; E1–E3 closed; forks A–H open in `.claude/docs/moveby-lang-redesign-20261129.md`
 - [2026-11-29 state-to-outputs built](session_log_20261129_state_to_outputs.md) — R8 executive order; all 8 phases implemented and gated, one commit per phase; 8 comprehension questions booked in debt `D`; T9 waits on the owner
 - [2026-11-29 cucumber e2e plan](session_log_20261129_cucumber_e2e_plan.md) — RFC `cucumber-e2e` (`proposed`, OQ1–7 folded, awaiting T3): 11 single-purpose step sentences, 5 world slots, generated vocabulary; begins after `state-to-outputs` T9
+- [2026-11-29 interpolate syntax](session_log_20261129_interpolate_syntax.md) — one form for beat EXPR/RANGE + SPRING; picks I1–I5 + OQ1–2 folded into RFC `interpolate` (`proposed`, OQ = ∅, awaiting T3); I5 was already D1
 - [2026-11-30 cucumber e2e build](session_log_20261130_cucumber_e2e_build.md) — R8 order; `implemented`; suite in `e2e/` on local `main` (not pushed); 552 scenarios + 58 expected failures; found defects D4–D12; 4 questions in `D`
+- [2026-11-30 bug repairs](session_log_20261130_bug_repairs.md) — owner order, no RFC: D2–D7, D9, D11 fixed, `@bug` tags gone, gate + differential green; own-key rule and deep-stack worker are the two new patterns
 
 ## Feedback
 

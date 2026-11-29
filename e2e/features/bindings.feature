@@ -27,10 +27,8 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | (let a = 1 in a) + (let b = 2 in b)         | 3     |
       | let a = x in let b = a in let c = b in c    | 10    |
 
-  @LET-02 @bug @D3
+  @LET-02
   Scenario: a binding ends where its body ends
-    Fails with: y is 2
-
     Given the program:
       """
       state { x }
@@ -42,10 +40,8 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | x | 10 |
     Then in frame "f", y is 11
 
-  @LET-03 @bug @D3
+  @LET-03
   Scenario: a bound name is unknown after its body
-    Fails with: compilation did not fail
-
     Given the program:
       """
       out field y = (let a = 1 in a) + a
@@ -175,10 +171,8 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | let g = 1 out field y = g(1)              | `g` takes 0 argument(s), got 1 |
       | let g a b = a out field y = g(1)          | `g` takes 2 argument(s), got 1 |
 
-  @FN-07 @bug @D7
+  @FN-07
   Scenario Outline: a function with the name of an object built-in can be called
-    Fails with: takes undefined argument(s)
-
     Given the program:
       """
       let <name> = 1
@@ -197,10 +191,8 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | hasOwnProperty |
       | __proto__      |
 
-  @FN-08 @bug @D7
+  @FN-08
   Scenario Outline: a call of an undeclared object built-in name is an unknown function
-    Fails with: takes undefined argument(s)
-
     Given the program:
       """
       out field y = <name>()

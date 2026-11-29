@@ -186,6 +186,14 @@ const COMPARISONS: Record<string, Nullary> = {
     '==': 'Eq',
 };
 
+/**
+ * The builtin a call names, or `undefined`. An own-key check: a plain `BUILTINS[name]` would
+ * find `constructor` and `toString` on `Object.prototype` and treat them as builtins.
+ */
+function builtinOf(name: string): { arity: number; op: Nullary } | undefined {
+    return Object.hasOwn(BUILTINS, name) ? BUILTINS[name] : undefined;
+}
+
 const ARITHMETIC: Record<string, Nullary> = {
     '+': 'Add',
     '-': 'Sub',
@@ -307,6 +315,18 @@ export function compile(ast: AstProgram): CompileResult {
     duplicates(funcs.map((f) => f.name)).forEach((n) =>
         errors.push({ message: `duplicate function \`${n}\``, at: n }),
     );
+    // Owner ruling, 2026-10-04: a function may not take the name of a builtin. The twelve
+    // builtins keep their names, and no declaration can shadow one.
+    for (const f of funcs) {
+        if (Object.hasOwn(BUILTINS, f.name)) {
+            errors.push({
+                message:
+                    `\`${f.name}\` is a builtin, so it cannot name a function. ` +
+                    'moveby-lang has no overloading: the twelve builtins keep their names.',
+                at: f.name,
+            });
+        }
+    }
 
     const whens = ast.declarations.filter(isWhenDecl) as WhenDecl[];
 
@@ -726,13 +746,16 @@ function resolveUnit(
 
         if (isLetIn(e)) {
             resolveExpr(e.value, s);
-            let slot = s.slots.get(e.name);
-            if (slot === undefined) {
-                slot = s.frame.n++;
-            }
+            // A fresh slot per binding. Reusing a shadowed name's slot would overwrite the
+            // value the outer body still reads after the inner body ends.
+            const slot = s.frame.n++;
+            const outer = s.slots.get(e.name);
             s.slots.set(e.name, slot);
             targets.set(e, { kind: 'local', slot });
             resolveExpr(e.body, s);
+            // The binding ends where its body ends: restore what the body's scope shadowed.
+            if (outer === undefined) s.slots.delete(e.name);
+            else s.slots.set(e.name, outer);
             return;
         }
 
@@ -744,7 +767,7 @@ function resolveUnit(
         }
 
         if (isCall(e)) {
-            const builtin = BUILTINS[e.callee];
+            const builtin = builtinOf(e.callee);
             if (builtin) {
                 if (e.args.length !== builtin.arity) {
                     errors.push({
@@ -945,7 +968,7 @@ function emitFunction(
         }
 
         if (isCall(e)) {
-            const builtin = BUILTINS[e.callee];
+            const builtin = builtinOf(e.callee);
             if (builtin) {
                 e.args.forEach(walk);
                 code.push({ op: builtin.op });

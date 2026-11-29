@@ -60,9 +60,10 @@ export interface Instance {
  */
 export function init(bytecode: Bytecode, statics: StaticValues): Instance {
     const tail: number[] = bytecode.staticInputs.map((name) => {
-        const value = statics[name];
-        if (value === undefined) throw new InitError(name);
-        return f32(value);
+        // An own key only. `constructor` and `toString` sit on `Object.prototype`, and a
+        // read through the chain would find them and hide the fault.
+        if (!Object.hasOwn(statics, name)) throw new InitError(name);
+        return f32(statics[name]);
     });
     return {
         draw(state: readonly number[]): DrawResult {
@@ -78,7 +79,10 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
  * inputs. `Bytecode.stateArity` records the width the program needs.
  *
  * Each output runs from its own leaf function. A read of one output by another is a plain
- * call, so leaves re-run when they are read — nothing caches a value inside a frame.
+ * call. Zero-argument calls — the leaves, and zero-parameter functions — are computed once
+ * per frame and then remembered, so a legal fan-out of reads costs one pass, not one pass
+ * per reader. The frame is pure (`e2e/features/purity.feature` pins that), so a remembered
+ * value cannot go stale. A call with arguments never memoizes: its value depends on them.
  */
 export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResult {
     if (input.length < bytecode.stateArity) {
@@ -87,10 +91,11 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
         );
     }
 
+    const memo = new Map<number, number>();
     const result: DrawResult = {};
     for (const out of bytecode.outputs) {
         if (out.type === 'field') {
-            result[out.name] = runLeaf(bytecode, bytecode.funcs[out.func].entry, input);
+            setKey(result, out.name, runLeaf(bytecode, bytecode.funcs[out.func].entry, input, memo));
         } else {
             const record: ObjectRecord = {};
             // The kind entry: a name kind reads the static value the input record already
@@ -106,12 +111,26 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
                 );
             }
             for (const p of out.properties) {
-                record[p.name] = runLeaf(bytecode, bytecode.funcs[p.func].entry, input);
+                setKey(record, p.name, runLeaf(bytecode, bytecode.funcs[p.func].entry, input, memo));
             }
-            result[out.name] = record;
+            setKey(result, out.name, record);
         }
     }
     return result;
+}
+
+/**
+ * Write one own data property. A plain assignment runs an inherited setter for one name a
+ * program may choose: `frame.__proto__ = 1` would set the prototype, and the value would
+ * never appear. `defineProperty` makes the key an own property under any name.
+ */
+function setKey(target: object, key: string, value: unknown): void {
+    Object.defineProperty(target, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+    });
 }
 
 /**
@@ -120,7 +139,12 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
  * The loop is driven by an explicit `pc` rather than by iterating the instruction slice,
  * because an iterator cannot jump. That single change is what the branch instructions need.
  */
-function runLeaf(bytecode: Bytecode, entry: number, state: readonly number[]): number {
+function runLeaf(
+    bytecode: Bytecode,
+    entry: number,
+    state: readonly number[],
+    memo: Map<number, number>,
+): number {
     const code = bytecode.code;
     const stack: number[] = [];
     const frame: number[] = [];
@@ -186,7 +210,9 @@ function runLeaf(bytecode: Bytecode, entry: number, state: readonly number[]): n
                 const t = stack.pop()!;
                 const b = stack.pop()!;
                 const a = stack.pop()!;
-                stack.push(f32(f32((1 - t) * a) + f32(t * b)));
+                // Every step rounds, also `1 - t`: this mirrors the runtime, which computes
+                // `(1.0 - t) * a + t * b` in `f32` throughout.
+                stack.push(f32(f32(f32(1 - t) * a) + f32(t * b)));
                 pc++;
                 break;
             }
@@ -222,6 +248,15 @@ function runLeaf(bytecode: Bytecode, entry: number, state: readonly number[]): n
                 break;
 
             case 'Call': {
+                // A zero-argument call that this frame already computed costs one read.
+                if (instr.arity === 0) {
+                    const hit = memo.get(instr.target);
+                    if (hit !== undefined) {
+                        stack.push(hit);
+                        pc++;
+                        break;
+                    }
+                }
                 const args = stack.splice(stack.length - instr.arity, instr.arity);
                 calls.push({ pc: pc + 1, fp });
                 fp += instr.fpDelta;
@@ -234,6 +269,12 @@ function runLeaf(bytecode: Bytecode, entry: number, state: readonly number[]): n
                 if (!back) return stack[0];
                 pc = back.pc;
                 fp = back.fp;
+                // The call that resumes here may be a zero-argument one. Remember the value
+                // it produced, so a second reader of the same function does not re-run it.
+                const site = code[back.pc - 1];
+                if (site.op === 'Call' && site.arity === 0) {
+                    memo.set(site.target, stack[stack.length - 1]);
+                }
                 break;
             }
 

@@ -13,6 +13,7 @@ import {
     type LangiumCoreServices,
     type LangiumSharedCoreServices,
 } from 'langium';
+import { Worker } from 'node:worker_threads';
 import { MovebyLangGeneratedModule, MovebyLangGeneratedSharedModule } from './generated/module.js';
 import type { Program as AstProgram } from './generated/ast.js';
 import { compile, type CompileResult, type Diagnostic } from './compile.js';
@@ -76,7 +77,51 @@ export async function parse(
 
 /** Parse, then compile. The one call a host needs. */
 export async function compileSource(text: string, uri?: string): Promise<CompileResult> {
-    const parsed = await parse(text, uri);
-    if (!parsed.ok) return { ok: false, errors: parsed.errors };
-    return compile(parsed.ast);
+    try {
+        const parsed = await parse(text, uri);
+        if (!parsed.ok) return { ok: false, errors: parsed.errors };
+        return compile(parsed.ast);
+    } catch (error) {
+        // A legal program can nest deeper than one thread's stack: the parser descends per
+        // `(`, and roughly fifty parenthesised groups exhaust the default stack. Re-run the
+        // whole front end on a thread whose stack is sized for it, and rebuild the services
+        // first — an unwind this deep leaves the shared parser reading a dead state.
+        if (!(error instanceof RangeError)) throw error;
+        cached = undefined;
+        return compileOnDeepStack(text, uri);
+    }
+}
+
+/** The worker's stack, in MB. 128 holds nesting the grammar accepts many times over. */
+const DEEP_STACK_MB = 128;
+
+/**
+ * Parse and compile on a worker thread with a deep stack. The thread returns the same
+ * `CompileResult`. If even it cannot run — a host without the worker file, or a program that
+ * exhausts this stack too — the depth comes back as a diagnostic, never as a throw.
+ */
+function compileOnDeepStack(text: string, uri?: string): Promise<CompileResult> {
+    return new Promise((resolve) => {
+        const worker = new Worker(new URL('./parse-worker.mjs', import.meta.url), {
+            resourceLimits: { stackSizeMb: DEEP_STACK_MB },
+        });
+        const finish = (result: CompileResult): void => {
+            void worker.terminate();
+            resolve(result);
+        };
+        worker.once('message', finish);
+        worker.once('error', (error: Error) =>
+            finish({
+                ok: false,
+                errors: [
+                    {
+                        message:
+                            `the expression nests deeper than the compiler can read ` +
+                            `(${error.message})`,
+                    },
+                ],
+            }),
+        );
+        worker.postMessage({ text, uri });
+    });
 }

@@ -163,10 +163,8 @@ Feature: Builtins — the twelve functions of the language
       | 2 |
       | 5 |
 
-  @BIF-07 @bug @D2
+  @BIF-07
   Scenario: mix rounds every step to f32, also (1 - t)
-    Fails with: y is 999.1031494140625
-
     Given the program:
       """
       out field y = mix(1000.1, 3.3, 0.001)
@@ -212,12 +210,9 @@ Feature: Builtins — the twelve functions of the language
       | select(1, 2, 3)      | `select` takes 4 argument(s), got 3 |
       | select(1, 2, 3, 4, 5) | `select` takes 4 argument(s), got 5 |
 
-  # Owner ruling, 2026-10-04: a function with the name of a builtin is a compile error. The
-  # compiler does not do this yet, and every call goes to the builtin.
-  @BIF-09 @bug @D4
+  # Owner ruling, 2026-10-04: a function may not take the name of a builtin.
+  @BIF-09
   Scenario Outline: a function may not take the name of a builtin
-    Fails with: compilation did not fail
-
     Given the program:
       """
       let <name> a = 42

@@ -27,8 +27,8 @@ The last column holds one of:
 | OUT-06 | `$kind` and `$args` on a field | absent | outputs.feature |
 | OUT-07 | names a plain object inherits | absent from the frame | outputs.feature |
 | OUT-08 | an output named like an object built-in | present with its value | outputs.feature |
-| OUT-09 | an output named `__proto__` | present with its value. **Defect D5** | outputs.feature |
-| OUT-10 | a property named `__proto__` | present with its value. **Defect D5** | outputs.feature |
+| OUT-09 | an output named `__proto__` | present with its value | outputs.feature |
+| OUT-10 | a property named `__proto__` | present with its value | outputs.feature |
 | OUT-11 | names that start like a keyword, and lowercase `when` | ordinary names | outputs.feature |
 | OBJ-01 | a call kind | `$kind` is the call name, `$args` the literals, numbers as `f32` | outputs.feature |
 | OBJ-02 | quotes, commas, comment marks, non-ASCII, spaces in a kind string | carried unchanged | outputs.feature |
@@ -87,7 +87,7 @@ The last column holds one of:
 | IN-09 | a second init | new values, old frames unchanged | inputs.feature |
 | IN-10 | a state field named like an object built-in | read | inputs.feature |
 | IN-11 | a supplied static input named like an object built-in | read | inputs.feature |
-| IN-12 | a missing static input named like an object built-in | `static_input_missing`. **Defect D6** | inputs.feature |
+| IN-12 | a missing static input named like an object built-in | `static_input_missing` | inputs.feature |
 | IN-13 | an empty or malformed input declaration | a parse diagnostic | inputs.feature |
 
 ## Numbers
@@ -128,9 +128,9 @@ The last column holds one of:
 | BIF-04 | `NaN` into `max`, `min`, `clamp` | `NaN` (owner ruling) | builtins.feature |
 | BIF-05 | `NaN` into `step` and `select` | the comparison is false | builtins.feature |
 | BIF-06 | `clamp` with `lo > hi` | **pinned**: `hi` | builtins.feature |
-| BIF-07 | `mix` rounding of `1 - t` | per-step `f32`. **Defect D2** | builtins.feature |
+| BIF-07 | `mix` rounding of `1 - t` | per-step `f32` | builtins.feature |
 | BIF-08 | one argument too few or too many, all twelve | an arity diagnostic | builtins.feature |
-| BIF-09 | a function with the name of a builtin | a compile error (owner ruling). **Defect D4** | builtins.feature |
+| BIF-09 | a function with the name of a builtin | a compile error (owner ruling) | builtins.feature |
 | BIF-10 | a number name that repeats a builtin | legal | builtins.feature |
 | BIF-11 | a builtin read as a value | unknown name | builtins.feature |
 
@@ -149,8 +149,8 @@ The last column holds one of:
 | id | case | expected | covered by |
 |----|------|----------|------------|
 | LET-01 | binding, reuse, nesting, shadowing, a value that reads the outer name | the value | bindings.feature |
-| LET-02 | a read after a binding's body | the outer value. **Defect D3** | bindings.feature |
-| LET-03 | a bound name after its body | unknown name. **Defect D3** | bindings.feature |
+| LET-02 | a read after a binding's body | the outer value | bindings.feature |
+| LET-03 | a bound name after its body | unknown name | bindings.feature |
 | LET-04 | a binding named in another output | unknown name | bindings.feature |
 | FN-01 | arguments by position, nested calls, calls from bodies with locals | the value | bindings.feature |
 | FN-02 | a parameter with the name of an input or output | the parameter wins | bindings.feature |
@@ -158,8 +158,8 @@ The last column holds one of:
 | FN-04 | a function mentioned without a call | the first-order error | bindings.feature |
 | FN-05 | a call of something that is not a function | a diagnostic that names what it is | bindings.feature |
 | FN-06 | a user call with a wrong argument count | an arity diagnostic | bindings.feature |
-| FN-07 | a function named like an object built-in | callable. **Defect D7** | bindings.feature |
-| FN-08 | a call of an undeclared object built-in name | unknown function. **Defect D7** | bindings.feature |
+| FN-07 | a function named like an object built-in | callable | bindings.feature |
+| FN-08 | a call of an undeclared object built-in name | unknown function | bindings.feature |
 | FN-09 | a zero-parameter one read by name | its value | bindings.feature |
 | FN-10 | a lambda or a curried form | a parse diagnostic | bindings.feature |
 
@@ -203,9 +203,9 @@ The last column holds one of:
 | EX-05 | `scene`, both objects and the read between them | the source formula | examples.feature |
 | LIM-01 | a chain of twenty-one functions | runs | limits.feature |
 | LIM-02 | a read fan-out of sixteen levels | runs | limits.feature |
-| LIM-03 | a read fan-out of twenty levels | runs. **Defect D11** | limits.feature |
+| LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |
 | LIM-04 | parentheses twenty deep | compiles | limits.feature |
-| LIM-05 | parentheses two hundred deep | compiles. **Defect D9** | limits.feature |
+| LIM-05 | parentheses two hundred deep | compiles, and never throws | limits.feature |
 
 ## The harness itself
 
@@ -233,7 +233,9 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-18 | a compile failure with another message | fails | harness.feature |
 | HARN-19 | an init failure with another code | fails | harness.feature |
 
-A `draw` that throws also fails its step: LIM-03 shows it.
+A `draw` that throws also fails its step. The step ceiling is the one fault a draw can still
+raise, and it is covered by a unit test, not a scenario:
+`test/compile.test.ts`, `the step ceiling stops bytecode that did not come from the compiler`.
 
 ## Not reached by this suite
 

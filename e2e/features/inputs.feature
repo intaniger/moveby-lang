@@ -183,10 +183,8 @@ Feature: Inputs — the state of each frame, and the static inputs of init
       | toString    |
       | __proto__   |
 
-  @IN-12 @bug @D6
+  @IN-12
   Scenario Outline: a missing static input with the name of an object built-in is reported
-    Fails with: initialisation did not fail
-
     Given the program:
       """
       static input { <name> }

@@ -41,23 +41,29 @@ The plan stands on these facts about WebAssembly:
 - An exported function's `length` is its parameter count [JS-API]. A missing argument arrives as
   `undefined`, which converts to NaN [JS-API]. Both were measured on Node 22.18.
 
-Three defects exist today. All three were measured on 2026-10-25, on Node 22.18:
+One defect remains today. It was measured on 2026-10-25, on Node 22.18:
 
 | id | defect | where | effect |
 |----|--------|-------|--------|
 | D1 | `max`, `min`, `clamp` disagree on a NaN | `src/evaluate.ts:87-108` against `runtime/src/eval.rs:176-208` | `max(sqrt(-1), 1)` gives NaN in `evaluate` and 1 in the Rust runtime. `clamp(sqrt(-1), 0, 1)` gives NaN and 0. |
-| D2 | `mix` computes `1 - t` in `f64` and does not round it | `src/evaluate.ts:100` | The result differs from per-step `f32` on 24,902 of 1,000,000 samples with `t` in `[0, 0.5)`. |
-| D3 | a `let` binding stays visible after its body | `src/compile.ts:315` | With `state { x }` and x = 10, `(let x = 1 in x) + x` gives 2, not 11. A read of a slot that no path wrote gives `undefined`. |
 
-The differential harness misses all three. No example produces a NaN, calls `mix`, or reads a
+Two further defects existed when this plan was written. Both were fixed on 2026-11-30, outside
+this plan, on an owner order with no RFC:
+
+- D2 — `mix` computed `1 - t` in `f64`. Now fixed: `src/evaluate.ts` rounds `1 - t` to `f32`
+  before the product.
+- D3 — a `let` binding stayed visible after its body. Now fixed: `src/compile.ts` gives every
+  binding a fresh slot and restores the outer name after the body.
+
+The differential harness misses all of these. No example produces a NaN, calls `mix`, or reads a
 binding outside its body.
 
 ## Decision
 
 Add `toWasm(bytecode): Uint8Array` and `loadWasm(bytes)` in a new file, `src/wasm.ts`. `toWasm`
 translates the bytecode one instruction at a time, with no dependency. The tests compare each wasm
-result with `evaluate`, bit for bit. This plan also fixes D2, because that comparison needs a
-correct reference.
+result with `evaluate`, bit for bit. (D2, which this plan used to owe, was already fixed on
+2026-11-30 — see Context.)
 
 The owner closed three forks on 2026-10-25 (Architecture › The forks the owner closed):
 
@@ -264,8 +270,8 @@ Comprehension gate topic: how a frame slot becomes a wasm local, and why `fpDelt
 
 ### Phase 4 — the builtins that wasm can express
 
-Build: `Abs`, `Sqrt`, `Max`, `Min`, `Clamp`, `Sign`, `Step`, `Mix`, `Select`. Fix D2:
-`src/evaluate.ts:100` rounds `1 - t` to `f32`.
+Build: `Abs`, `Sqrt`, `Max`, `Min`, `Clamp`, `Sign`, `Step`, `Mix`, `Select`. (The D2 fix this
+phase used to carry is already in `src/evaluate.ts`.)
 
 Test gate: `npx vitest run test/wasm.test.ts -t "wasm: builtins"`, and then the differential
 regeneration (§10, Review procedure), because this phase changes `src/evaluate.ts`:

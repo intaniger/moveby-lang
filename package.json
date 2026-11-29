@@ -17,7 +17,7 @@
     "scripts": {
         "langium:generate": "langium generate",
         "langium:watch": "langium generate --watch",
-        "build": "npm run langium:generate && tsc",
+        "build": "npm run langium:generate && tsc && cp src/parse-worker.mjs out/",
         "clean": "rm -rf out *.tsbuildinfo",
         "test": "vitest run",
         "test:watch": "vitest",

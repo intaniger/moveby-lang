@@ -60,13 +60,11 @@ Feature: Limits — a legal program of a large shape still runs
     And frame "f" is drawn
     Then in frame "f", y is 65536
 
-  # No cache holds a repeated read, so the work doubles at each level. This evaluator stops
-  # at one million steps. A legal program then fails at draw time, which §10 commitment 8
-  # does not allow.
-  @LIM-03 @bug @D11
+  # A zero-argument call is computed once per frame, so the work of this program grows with
+  # its size, not with its readers. The step ceiling then never fires on a legal program,
+  # which is what §10 commitment 8 demands.
+  @LIM-03
   Scenario: a read fan-out of twenty levels
-    Fails with: step limit exceeded
-
     Given the program:
       """
       let f0 = 1
@@ -110,12 +108,11 @@ Feature: Limits — a legal program of a large shape still runs
     And frame "f" is drawn
     Then in frame "f", y is 7
 
-  # The grammar sets no depth limit, so this program is legal. The compiler throws, and the
-  # TypeScript craft rule says that it never throws on bad or good input.
-  @LIM-05 @bug @D9
+  # The grammar sets no depth limit, so this program is legal. One thread's stack is not:
+  # the parser descends per `(`. The compiler re-runs a parse this deep on a thread whose
+  # stack is sized for it, so it never throws on legal input.
+  @LIM-05
   Scenario: parentheses two hundred deep
-    Fails with: RangeError
-
     Given the program:
       """
       out field y = ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((7))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))

@@ -117,10 +117,8 @@ Feature: Outputs — a program states its results by name
       | hasOwnProperty |
       | prototype      |
 
-  @OUT-09 @bug @D5
+  @OUT-09
   Scenario: an output named __proto__ appears in the frame
-    Fails with: frame "f" has no __proto__
-
     Given the program:
       """
       out field __proto__ = 1
@@ -130,10 +128,8 @@ Feature: Outputs — a program states its results by name
     And frame "f" is drawn
     Then in frame "f", __proto__ is 1
 
-  @OUT-10 @bug @D5
+  @OUT-10
   Scenario: a property named __proto__ appears in its object
-    Fails with: frame "f" has no o.__proto__
-
     Given the program:
       """
       object o = text("o") { __proto__ = 1 }
