@@ -149,31 +149,149 @@ The last column holds one of:
 | id | case | expected | covered by |
 |----|------|----------|------------|
 | INT-01 | below, at, inside, at and above the input range | `c` before `a`, `d` after `b`, the `f32` line between | interpolate.feature |
-| INT-02 | a reversed input range, a reversed output range | runs backward, runs down | interpolate.feature |
+| INT-02 | a reversed input range, a reversed output range, at each end and one `f32` step to each side | runs backward, runs down; `c` at and beyond `a`, `d` at and beyond `b` | interpolate.feature |
 | INT-03 | `a == b` | `c` before `a`, `d` from `a` onward | interpolate.feature |
-| INT-04 | the infinities and `NaN` as the input | an end value at each infinity. **pinned**: `NaN` gives `d` | interpolate.feature |
+| INT-04 | the infinities and `NaN` as the input, for every curve | an end value at each infinity. **pinned**: `NaN` gives `d` | interpolate.feature |
 | INT-05 | the right edge | reaches as far as it can; parentheses end the form | interpolate.feature |
 | INT-06 | an input and bounds that read a sibling, another object and a `let` | the value | interpolate.feature |
-| INT-07 | an `interpolate` inside the input or a bound of another | the outer values stand | interpolate.feature |
+| INT-07 | an `interpolate` inside each of the five operands of another, and a spring inside a spring | the outer values stand | interpolate.feature |
 | INT-08 | in a `WHEN` condition and value | applies like any expression | interpolate.feature |
-| INT-09 | `interpolate` as a name | a compile error | interpolate.feature |
+| INT-09 | `interpolate` in each name slot of the grammar | a parse error | interpolate.feature |
 | INT-10 | each spring preset inside the range | the stretched closed form | interpolate.feature |
 | INT-11 | each curve at and outside the ends of the range | exactly `c`, exactly `d` | interpolate.feature |
-| INT-12 | `wobbly` at its peak | 20.79% of the move past `d` | interpolate.feature |
+| INT-12 | `wobbly` at its peak, and 0.02 to each side | 20.79% of the move past `d`, lower on both sides | interpolate.feature |
 | INT-13 | `[linear]` beside no curve | the same values | interpolate.feature |
-| INT-14 | an unknown curve, also a name an object inherits | a diagnostic that names the curve | interpolate.feature |
-| INT-15 | a curve name as an ordinary name | legal | interpolate.feature |
+| INT-14 | an unknown curve: a near spelling, another case, a builtin, a name an object inherits, the helper's name without `$` | a diagnostic that names the curve and lists the five curves | interpolate.feature |
+| INT-15 | a curve name, a name that starts like `interpolate` or is its other case, as an ordinary name | legal | interpolate.feature |
 | INT-16 | an operator after the curve clause | a parse error | interpolate.feature |
-| INT-17 | `NaN` and infinite bounds and ends, a `-0` end | IEEE 754 values, no error | interpolate.feature |
+| INT-17 | `NaN` and infinite bounds and ends, a `-0` end on either side | the end rule's value; where it is silent, the IEEE 754 value of the lowering; no error | interpolate.feature |
 | INT-18 | two bounds that round to one `f32` value | the step of INT-03 | interpolate.feature |
-| INT-19 | a part missing or out of place, an unparenthesised comparison or nested form | a parse error | interpolate.feature |
+| INT-19 | a part missing or out of place, a split or extra token, a string bound, an unparenthesised form in a slot, an unterminated comment | a parse error | interpolate.feature |
 | INT-20 | one curve at two inputs in one frame, a frame drawn twice | two values, equal frames | interpolate.feature |
-| INT-21 | a read cycle through the input or any bound | the recursion diagnostic | interpolate.feature |
-| INT-22 | an unknown curve beside a second fault | parse, then duplicates, then the cycle report first; an unknown name reports with it | interpolate.feature |
-| INT-23 | a bound that reads an overridden output, read twice | the override, one value for each reader | interpolate.feature |
+| INT-21 | a read cycle through each operand, a sibling, a dotted read, two outputs, a `WHEN`, a function | the recursion diagnostic | interpolate.feature |
+| INT-22 | an unknown curve beside a second fault; a duplicate beside a cycle or a parse error | parse, then duplicates, then the cycle report first; name, arity and first-order faults report with the curve | interpolate.feature |
+| INT-23 | a bound that reads an overridden output; readers before and after the source | the override, one value for each reader | interpolate.feature |
 | INT-24 | each spring just before `b` | at most 0.01% of the move left | interpolate.feature |
-| INT-25 | a curve helper in the frame and in the manifest | n/a: the path form cannot spell `$spring_gentle`, and no sentence reads the manifest. `test/compile.test.ts`, `interpolate: curves` |
+| INT-25 | a curve helper or a frame slot in the frame | absent: the frame equals one whose outputs are the same numbers | interpolate.feature |
 | INT-26 | more frame slots or call depth than the verifier allows | gap P2: `compile` and `evaluate` accept the program, `runtime/` rejects it. No test for `interpolate` |
+| INT-27 | a curve clause that is not one name: a number, a dotted name, a list, two clauses, a call, an expression, a character outside `ID` | a parse or lexer diagnostic | interpolate.feature |
+| INT-28 | each reserved word as the curve | a parse diagnostic | interpolate.feature |
+| INT-29 | a curve clause beside a program name of the same spelling | the clause names the curve, the name keeps its value; a declared `wobly` is still no curve | interpolate.feature |
+| INT-30 | every curve in one program | each gives its own value | interpolate.feature |
+| INT-31 | an `interpolate` in a function whose parameters come in another order than the operands | the parameters' values | interpolate.feature |
+| INT-32 | in a call argument, the three parts of `if`, both parts of `let … in`, a function body | its value | interpolate.feature |
+| INT-33 | operands that read a local, a sibling, a state field, a static input, a `let`, a builtin call and a dotted name; a bare name in a `WHEN` | handbook §07: the sibling wins in the block, the top level in the `WHEN` | interpolate.feature |
+| INT-34 | a chain and a diamond of reads through `interpolate`, a reader before its source | the values | interpolate.feature |
+| INT-35 | the line and `u` at values that round | per-step `f32` in the lowering's order, not `mix` and not one rounding | interpolate.feature |
+| INT-36 | a range or a move longer than the `f32` range | IEEE 754 values: `c` inside, `d` at `b`, infinity on the line | interpolate.feature |
+| INT-37 | `interpolate` 20 and 200 deep, and the compile after it | compiles, never throws, gives the value; the next program is unaffected | interpolate.feature |
+| INT-38 | ten `interpolate` side by side in one output | the value | interpolate.feature |
+| INT-39 | a compile after a refused `interpolate` program | not affected | interpolate.feature |
+| INT-40 | an empty range at zero, with either sign on each end except `+0..-0` | the step of INT-03 | interpolate.feature |
+| INT-41 | an empty range from `+0` to `-0`, also `k..-k` at `k = 0` | the step of INT-03: `c` before `a`, `d` after. **Defect D13** | interpolate.feature |
+| INT-42 | infinite bounds, at and outside the ends, and inside an infinite range | the end value; inside, the value of the lowering | interpolate.feature |
+| INT-43 | an input at the infinite `a` of a range that is not empty; `+Infinity..+Infinity` at a finite input | `c`. **Defect D14** | interpolate.feature |
+| INT-44 | comments and line breaks between the form's tokens | ignored; a line comment can hide the curve clause | interpolate.feature |
+| INT-45 | `wobbly`, `stiff` and `noWobble` in the Rust runtime | gap P3: no program in `examples/` uses them, so the differential harness never runs them. One line per curve in `examples/interpolate.moveby` closes it |
+| INT-46 | a curve helper in the manifest | n/a: no sentence reads the manifest. `test/compile.test.ts`, `interpolate: curves` |
+
+### How the Interpolate rows were derived
+
+By `METHODOLOGY.md`, on 2026-11-30. The values come from handbook §04, §05 and §07, from the
+plan's Requirements (`.claude/tasks/interpolate.md`), and from `CLAUDE.md` §10. An oracle outside
+the compiler computed them: the lowering with `Math.fround` at each step, and the closed form in
+`f64`. A probe only chose the cells.
+
+**One rule decides between the handbook's two statements of the form.** The handbook gives a
+rule (exactly `c` at and before `a`, exactly `d` at and after `b`, and a step when `a == b`). It
+also gives the lowering that implements the rule. Where the rule speaks, the rule gives the
+expected value. Where the rule is silent (a `NaN` bound, the inside of an infinite range), the
+lowering gives it. D13 and D14 are the cells where the two disagree.
+
+**Form card.**
+
+| part | `interpolate x: a..b -> c..d [curve]` |
+|------|---------------------------------------|
+| grammar | `Interpolate`, between `LetIn` and `IfElse`. Five `Additive` operands and an optional `'[' ID ']'`. It rejects a missing part, a comparison, `if`, `let` or `interpolate` in an operand with no parentheses, anything after `]`, and a curve that is not one `ID` |
+| meaning | handbook §04 |
+| lowering | resolve takes six fresh frame slots and checks the curve. Emit stores the five operands in reading order, then `u`, then two nested branches, and one `Call` of `$spring_<curve>` on a spring |
+| result | one number under the output's name. No key for a helper or a slot |
+| diagnostics | `unknown curve`; parse and lexer errors; the cycle, name, arity and first-order faults of an operand |
+| reserved | `interpolate`. The tokens `:` `..` `->` `[` `]` are new. Outside a string or a comment, each one was a parse error before, so no old program breaks |
+
+**Stage pairs** (§3.8). Parse before collect, collect before acyclic, acyclic before resolve:
+INT-22. Resolve and check report together: INT-22. Emit, link and draw have no user fault. The
+form adds no init fault: a static input in a bound is read like any other (IN-05).
+
+**Lifecycle** (§2.3, §3.7). A refused compile, a parse error and a lexer error leave the next
+compile unaffected: INT-39. So does a compile on the deep-stack path: INT-37. No probe made the
+compiler throw. GAP-02 keeps that class. A draw stores all six slots before it reads one, and
+each leaf call has a fresh frame, so no value crosses frames: INT-20, PURE-01..04. The helper takes
+an argument, so the zero-argument cache never holds it: INT-20.
+
+**Name resolution** (§2.4). The form resolves each operand in the scope it sits in. These cells
+have a case: sibling, dotted read and `let` (INT-06); local, sibling over field, state, static,
+builtin call and the `WHEN` top level (INT-33); parameters (INT-31); field (INT-23); unknown
+(INT-22). The other cells hold the general rows RD-01..10, WHEN-06, FN-04 and BIF-11. A curve is
+not a name read: INT-29.
+
+**Matrix cells with no case of their own.**
+
+- §3.1 underflow: a state value that underflows is IN-04. The form rounds nothing before `u`.
+- §3.4 "only one arm runs": a pure arm cannot show whether it ran. The emitted shape is a vitest
+  concern.
+- §3.5 time: measured in a cold process, linear in depth and width (INT-37). A width of 1000 forms
+  is 6000 slots in 198 ms, but it is past the runtime's 64 slots: INT-26.
+- §3.6 host input: the form takes none of its own.
+- §3.11: `[linear]` and no curve agree (INT-13). The differential harness compares the evaluators
+  for one linear form and `gentle` (EX-06). The other three curves are INT-45.
+- §3.12: no scenario outside `interpolate.feature` changed, and all of them still pass. Inside
+  it, INT-09 and INT-21 now give each row its own good twin, and INT-15 reads more names (its
+  value went from 31 to 1023). INT-19's `[if]` row moved to INT-28, which holds every reserved
+  word. The suite now runs 818 scenarios that must pass.
+
+**Traceability to the plan's Requirements.**
+
+| requirement | rows |
+|-------------|------|
+| parses in every expression position | INT-05, INT-06, INT-08, INT-32, INT-44 |
+| exactly `c` at and before `a`, exactly `d` at and after `b`, every curve | INT-01, INT-02, INT-04, INT-11, INT-42. Broken by D14: INT-43 |
+| `a == b` is a step, in both evaluators | INT-03, INT-18, INT-40. Broken by D13: INT-41 |
+| each curve matches its stretched closed form | INT-10, INT-12, INT-30 |
+| within 0.01% of the move just before `b` | INT-24 |
+| a nested form leaves the outer values | INT-07 |
+| an unknown curve is a diagnostic that names the curves | INT-14, INT-27, INT-28 |
+| a curve name stays a legal name | INT-15, INT-29 |
+| `runtime/src` does not change | n/a: `git diff runtime/src` |
+| one helper per curve used | n/a: vitest `two uses of one curve emit one helper` |
+| no helper in the result or the manifest | INT-25, INT-46 |
+| the differential covers one linear and one spring form | EX-06, `scripts/differential.mjs`. INT-45 for the rest |
+
+**Overlap with vitest** (§6). Both copies stay. The plan's phase gates name the vitest blocks
+`interpolate: linear` and `interpolate: curves`, so a removal would empty a gate, and that is the
+owner's call. Vitest alone checks the bytecode: the frame size, the order of the helpers, `[linear]`
+bytecode equal to no curve, and exactly one diagnostic. One assertion was in vitest only, and is
+now here too: the two sides of the `wobbly` peak (INT-12).
+
+**Negative controls**, each in `src/compile.ts`, each reverted. `git diff src/` was empty after.
+
+| fault | red |
+|-------|-----|
+| every form's slots start at 0 | INT-07 (both scenarios), INT-31 (three rows) |
+| each helper gets the next curve's body | INT-07 spring in spring, INT-30. Before this change, nothing caught it: vitest 142 of 142 and the 91 old scenarios were green |
+| `fpDelta` six slots short | INT-07 spring in spring. Vitest also catches it |
+| the line written as `Mix` | INT-01, INT-02, INT-35, INT-36, INT-40 |
+
+The 8 `@bug` scenarios of D13 and D14 fail with their stated symptoms.
+
+**Test-design findings.** Before this change, each spring program used one curve, so a helper
+wired to the wrong body passed everything (INT-30 fixes it). INT-17's comment named the lowering
+as the source of every value, and it now defers to the rule. INT-09 and INT-21 shared one good
+twin across their rows, and now each row has its own.
+
+**Faults seen in the tree.** `e2e/cucumber.mjs` lost `not @bug` from its tag filter in `ecca4c7`,
+in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, against
+`CLAUDE.md` §10. This change restores the filter.
 
 ## Bindings and functions
 
@@ -305,3 +423,7 @@ Each of these is a **pinned** row, or a place where two sources disagree.
    zero-parameter `e6` does not. Which should change?
 6. INT-04: `interpolate` of a `NaN` input gives the output end `d`, so a fault in the input is hidden.
    Should it give `NaN`, like `max`, `min` and `clamp`?
+7. INT-41, INT-43 (D13, D14): the handbook's lowering gives `d` in three places where its end rule
+   and its `a == b` row give `c`. The places are `+0..-0`, an input at the infinite `a` of a
+   range that is not empty, and `+Infinity..+Infinity`. The suite follows the rule. Should the
+   compiler change, or should the handbook state the exceptions?

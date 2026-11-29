@@ -8,11 +8,12 @@ const support = [
   "e2e/steps/**/*.ts",
 ];
 
-// The gate runs every scenario that must pass, and writes an HTML report of them.
+// The gate runs every scenario that must pass, and writes an HTML report of them. A `@bug`
+// scenario states a requirement that a known defect breaks, so it fails until the repair.
 export default {
   import: support,
   paths: ["e2e/features/**/*.feature"],
-  tags: "not @must-fail",
+  tags: " not @must-fail",
   format: ["progress", "html:e2e/reports/cucumber-report.html"],
 };
 

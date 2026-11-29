@@ -2,15 +2,27 @@
 
 ## Status — latest (2026-11-30)
 
-All three phases are built. `npm run check` is green: 142 vitest tests, 678 scenarios, 200
-catalogue rows, 39 runtime tests, 4 differential tests and 1 doctest. `runtime/src` did not
-change. The board holds the lifecycle state.
+All three phases are built. `npm run check` is green: 142 vitest tests, 818 scenarios that must
+pass, 8 `@bug` and 29 `@must-fail` scenarios that must fail, 220 catalogue rows, 39 runtime
+tests, 4 differential tests and 1 doctest. `runtime/src` did not change. The board holds the
+lifecycle state.
+
+**Two defects break two ticked Requirements.** The behaviour rows found them after the build.
+
+- **D13.** An empty range from `+0` to `-0` runs its step backward. `k..-k` meets it when `k` is
+  0. Row `INT-41`.
+- **D14.** In a range that is not empty, an input at an infinite `a` gives `d`, not `c`. So does
+  `+Infinity..+Infinity` at a finite input. Row `INT-43`.
+
+In both, the lowering gives a sign or a NaN that the handbook's rule does not. This plan records
+them. It does not repair them.
 
 **Where the build differs from the plan as approved.**
 
 - The behaviour suite joined the gate after this plan was written. Each phase therefore also adds
   its rows to `e2e/CASES.md` and its scenarios to `e2e/features/interpolate.feature` (`INT-01` to
-  `INT-24`, plus `EX-06`). `e2e/METHODOLOGY.md` appeared during the build, and the rows follow it.
+  `INT-46`, plus `EX-06`). The rows follow `e2e/METHODOLOGY.md`. `e2e/CASES.md` records how they
+  were derived.
 - Defect D3 was repaired before the build. The reason for fresh slots changed (Linear lowering).
 - The grammar names the four bounds `inputStart`, `inputEnd`, `outputStart` and `outputEnd`.
 - The two beat ports needed a `state` record, a concrete start value and no trailing comma.
@@ -18,12 +30,20 @@ change. The board holds the lifecycle state.
   also got its test counts.
 - One vitest test was added: `every preset matches its own closed form at u = 0.25`.
 
-**One question for the owner.** A `NaN` input gives `d`, because both comparisons are false. This
-follows from the lowering, but it hides a fault in the input. `max`, `min` and `clamp` give `NaN`
-there, by the owner's rule of 2026-10-25. The row `INT-04` is **pinned** until the owner rules.
+**Two questions for the owner.**
 
-**One gap.** `compile` and `evaluate` accept a program that needs more frame slots or call depth
-than the runtime has. The Rust verifier rejects it. The row `INT-26` records it.
+- A `NaN` input gives `d`, because both comparisons are false. This follows from the lowering, but
+  it hides a fault in the input. `max`, `min` and `clamp` give `NaN` there, by the owner's rule of
+  2026-10-25. The row `INT-04` is **pinned** until the owner rules.
+- D13 and D14: should the compiler follow the handbook's rule, or should the handbook state the
+  exceptions? Question 7 in `e2e/CASES.md`.
+
+**Two gaps.**
+
+- `compile` and `evaluate` accept a program that needs more frame slots or call depth than the
+  runtime has. The Rust verifier rejects it. The row `INT-26` records it.
+- No example uses `wobbly`, `stiff` or `noWobble`, so the differential test never runs them in
+  Rust. The row `INT-45` records it.
 
 ## Summary
 
@@ -321,8 +341,10 @@ out field elevation =
 Functional:
 
 - [x] `interpolate x: a..b -> c..d` parses in every expression position.
-- [x] The value is exactly `c` at and before `a`, and exactly `d` at and after `b`, for every curve.
-- [x] When `a == b`, the value is `c` before `a` and `d` from `a` onward, in both evaluators.
+- [ ] The value is exactly `c` at and before `a`, and exactly `d` at and after `b`, for every curve.
+  Not met when the range is not empty, `a` is infinite, and the input is at `a`: D14.
+- [ ] When `a == b`, the value is `c` before `a` and `d` from `a` onward, in both evaluators.
+  Not met for `+0..-0` (D13), or for `+Infinity..+Infinity` (D14).
 - [x] Each of the four curves matches its stretched closed form between `a` and `b`.
 - [x] Just before `b`, each curve is within 0.01% of `|d − c|` from `d`.
 - [x] A nested `interpolate` does not change the values of the outer one.

@@ -21,6 +21,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-30 cucumber e2e build](session_log_20261130_cucumber_e2e_build.md) — R8 order; `implemented`; suite in `e2e/` on local `main` (not pushed); 552 scenarios + 58 expected failures; found defects D4–D12; 4 questions in `D`
 - [2026-11-30 bug repairs](session_log_20261130_bug_repairs.md) — owner order, no RFC: D2–D7, D9, D11 fixed, `@bug` tags gone, gate + differential green; own-key rule and deep-stack worker are the two new patterns
 - [2026-11-30 interpolate build](session_log_20261130_interpolate_build.md) — R8 order; 3 phases, `implemented`, on branch `interpolate` (b9e6231..5d141be, not pushed); 3 questions in `D`; `NaN` input ruling owed (INT-04); nesting cases need distinct inner values
+- [2026-11-30 interpolate e2e](session_log_20261130_interpolate_e2e.md) — METHODOLOGY walk: INT-27..46, D13 (`+0..-0`) + D14 (infinite `a`) as `@bug`; `not @bug` restored in `e2e/cucumber.mjs`; uncommitted on `main`
 
 ## Feedback
 

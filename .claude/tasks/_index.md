@@ -88,6 +88,11 @@ owner.** Lowers to existing ops: no `R` `V` `E`. Priority 4 + dep on `state-to-o
 agent's proposal. Collides with: `state-to-outputs` on `G` `g` `C` `T` `X` `D` (until T9) ·
 `wasm-backend` on `T` · `cucumber-e2e` + `wasm-backend` on `README.md`. Since 2026-11-30 also owes
 rows in `e2e/CASES.md` + scenarios (surface `A`); `e2e/features/examples.feature` pins `X` values.
+**Behaviour rows completed 2026-11-30 by `e2e/METHODOLOGY.md`, uncommitted on `main`:** `INT-01..46`,
+220 rows, 818 must-pass + 8 `@bug` + 29 `@must-fail` scenarios. Found **D13** (`INT-41`) and
+**D14** (`INT-43`), both against ticked Requirements; owner question 7 in `e2e/CASES.md`. New gap
+`INT-45` P3 (three curves in no example, so Rust never runs them). `e2e/cucumber.mjs` gets
+`not @bug` back (dropped in `ecca4c7`). No `src/` change.
 
 ### Known defects, no plan written yet
 
@@ -119,6 +124,19 @@ Found by `cucumber-e2e`, measured 2026-11-30, Node 22.18, `df70fb7` sources. Sti
   untested.
 - **D12** parse time of nested calls grows >2× per level: `abs` depth 8 = 61 ms, 12 = 1.1 s,
   14 = 5.3 s, then heap exhaustion. Same for user functions. `G`/`F`. **No test anywhere.**
+
+Found by the `interpolate` behaviour rows, measured 2026-11-30, Node 22.18, `eef2efa` sources.
+Open. Both are the lowering's `u = (x - a) / (b - a)` taking a sign or a NaN that the end rule
+does not (`src/compile.ts`, `emitInterpolate`). Both are linear and spring alike.
+
+- **D13** an empty range from `+0` to `-0` runs its step backward: `b - a` is `-0`.
+  `state { x, k } out field y = interpolate x: k..-k -> 1..2`, `k = 0`: `x = -1` → 2, `x = 1` → 1
+  (handbook §04 `a == b` row: 1, 2). `C`. `@bug @D13` on `INT-41`.
+- **D14** the input at the infinite `a` of a non-empty range gives `d`, as does
+  `+Infinity..+Infinity` at a finite input: `x - a` or `b - a` is NaN. `interpolate x: a..0 ->
+  1..2`, `a = x = -Infinity` → 2 (handbook: exactly `c` at `a`, so 1). `C`. `@bug @D14` on
+  `INT-43`. Not `-Infinity..-Infinity` at `-Infinity`: that range is empty, and `d` is right
+  there (`INT-42`), so a repair must keep it.
 
 ### Known gap, no plan written yet
 
