@@ -104,13 +104,17 @@ impl Func {
     }
 }
 
-/// A compiled program: the code, the function table, and the width of the STATE record.
+/// A compiled program: the code, the function table, the output table, and the width of the
+/// input record.
 ///
-/// `funcs[0]` is the entry point. `eval` starts there.
+/// There is no single entry point. `outputs` names one leaf function per output value, in
+/// output order; the host evaluates one output per call, and a leaf can call another.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub code: Vec<Op>,
     pub funcs: Vec<Func>,
-    /// Field count of the STATE record. `LoadState(i)` is in range when `i < state_arity`.
+    /// Indices into `funcs`, one per output value.
+    pub outputs: Vec<u32>,
+    /// Field count of the input record. `LoadState(i)` is in range when `i < state_arity`.
     pub state_arity: u8,
 }

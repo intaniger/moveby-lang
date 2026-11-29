@@ -62,6 +62,8 @@ pub enum VerifyError {
     CallGraphCycle,
     FrameOverflow,
     CallDepthOverflow,
+    OutputOutOfRange,
+    OutputArity,
 }
 
 impl VerifyError {
@@ -88,6 +90,8 @@ impl VerifyError {
             VerifyError::CallGraphCycle => "call_graph_cycle",
             VerifyError::FrameOverflow => "frame_overflow",
             VerifyError::CallDepthOverflow => "call_depth_overflow",
+            VerifyError::OutputOutOfRange => "output_out_of_range",
+            VerifyError::OutputArity => "output_arity",
         }
     }
 }
@@ -132,6 +136,20 @@ pub fn verify(p: &Program) -> Result<Bounds, VerifyError> {
     }
     if calls > MAX_CALLS {
         return Err(VerifyError::CallDepthOverflow);
+    }
+
+    // The output table, checked last so a program with two faults reports the deeper one: a
+    // cycle in the code outranks a bad entry in the host's table. Every entry must name a real
+    // function, and an output leaf must produce a value on its own — so it cannot take a
+    // parameter.
+    for &ix in &p.outputs {
+        let ix = ix as usize;
+        if ix >= p.funcs.len() {
+            return Err(VerifyError::OutputOutOfRange);
+        }
+        if p.funcs[ix].arity != 0 {
+            return Err(VerifyError::OutputArity);
+        }
     }
 
     Ok(Bounds {

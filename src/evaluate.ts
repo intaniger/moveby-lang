@@ -19,26 +19,46 @@ const f32 = Math.fround;
 
 export class EvaluateError extends Error {}
 
+/** One frame's result: each field output under its own name. */
+export type DrawResult = Record<string, number>;
+
 /**
- * Run a compiled program against one STATE record.
+ * Evaluate every output of a compiled program against one input record.
  *
- * `state` is indexed by the order of the `state { … }` declaration, which `Bytecode.stateFields`
- * records by name.
+ * `input` is indexed by the wire order: the `state { … }` declaration first, then the static
+ * inputs once this plan adds them. `Bytecode.stateArity` records the width the program needs.
+ *
+ * Each output runs from its own leaf function. A read of one output by another is a plain
+ * call, so leaves re-run when they are read — nothing caches a value inside a frame.
  */
-export function evaluate(bytecode: Bytecode, state: readonly number[]): number {
-    if (state.length < bytecode.stateArity) {
+export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResult {
+    if (input.length < bytecode.stateArity) {
         throw new EvaluateError(
-            `state record has ${state.length} field(s), the program needs ${bytecode.stateArity}`,
+            `state record has ${input.length} field(s), the program needs ${bytecode.stateArity}`,
         );
     }
 
+    const result: DrawResult = {};
+    for (const out of bytecode.outputs) {
+        result[out.name] = runLeaf(bytecode, bytecode.funcs[out.func].entry, input);
+    }
+    return result;
+}
+
+/**
+ * Run one function to its `Ret` and return the single value it leaves.
+ *
+ * The loop is driven by an explicit `pc` rather than by iterating the instruction slice,
+ * because an iterator cannot jump. That single change is what the branch instructions need.
+ */
+function runLeaf(bytecode: Bytecode, entry: number, state: readonly number[]): number {
     const code = bytecode.code;
     const stack: number[] = [];
     const frame: number[] = [];
     const calls: { pc: number; fp: number }[] = [];
 
     let fp = 0;
-    let pc = bytecode.funcs[0].entry;
+    let pc = entry;
     // A step ceiling. The runtime proves termination from forward-only jumps plus an acyclic
     // call graph; this evaluator is a reference, so it guards instead of proving.
     let steps = 0;
@@ -155,6 +175,7 @@ export function evaluate(bytecode: Bytecode, state: readonly number[]): number {
         }
     }
 }
+
 
 function bin(stack: number[], f: (a: number, b: number) => number): void {
     const b = stack.pop()!;

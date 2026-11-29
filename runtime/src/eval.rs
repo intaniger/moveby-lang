@@ -29,7 +29,7 @@ struct Resume {
 /// The one error evaluation can produce.
 ///
 /// Everything else is proven at verification time. This single case remains because the length
-/// of the STATE record is a property of the *call*, not of the program.
+/// of the input record is a property of the *call*, not of the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EvalError {
     StateTooShort,
@@ -41,6 +41,15 @@ impl EvalError {
             EvalError::StateTooShort => "state_too_short",
         }
     }
+}
+
+/// One entry of the output table, proven in range.
+///
+/// It can be built only from a `Verified`, so a run started from it is inside the bounds both
+/// proofs established. The host cannot construct one by hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutputId {
+    func: u32,
 }
 
 /// A program that has passed both proofs.
@@ -70,17 +79,27 @@ impl Verified {
         &self.program
     }
 
-    /// Evaluate the entry function against one STATE record.
-    pub fn eval(&self, state: &[f32]) -> Result<f32, EvalError> {
-        if state.len() < self.program.state_arity as usize {
+    /// One `OutputId` per entry of the output table, in output order.
+    pub fn outputs(&self) -> impl Iterator<Item = OutputId> + '_ {
+        let outputs = &self.program.outputs;
+        (0..outputs.len()).map(move |i| OutputId { func: outputs[i] })
+    }
+
+    /// Evaluate one output leaf against one input record.
+    pub fn eval(&self, output: OutputId, input: &[f32]) -> Result<f32, EvalError> {
+        if input.len() < self.program.state_arity as usize {
             return Err(EvalError::StateTooShort);
         }
-        Ok(run(&self.program, state))
+        let entry = self.program.funcs[output.func as usize].entry as usize;
+        Ok(run(&self.program, entry, input))
     }
 }
 
 /// The dispatch loop. Separate from `eval` so the bounds check happens exactly once.
-fn run(p: &Program, state: &[f32]) -> f32 {
+///
+/// `entry` is the function the run starts from. `verify` has already checked every function
+/// with Proof A, and Proof B bounds a run from any of them — so no check happens here.
+fn run(p: &Program, entry: usize, state: &[f32]) -> f32 {
     let mut stack = [0.0f32; MAX_STACK];
     let mut frame = [0.0f32; MAX_FRAME];
     let mut calls = [Resume { pc: 0, fp: 0 }; MAX_CALLS];
@@ -88,7 +107,7 @@ fn run(p: &Program, state: &[f32]) -> f32 {
     let mut top = 0usize; // live operand count; the top value is stack[top - 1]
     let mut fp = 0usize; // base of the running function's frame window
     let mut rp = 0usize; // live entries on the return stack
-    let mut pc = p.funcs[0].entry as usize;
+    let mut pc = entry;
 
     loop {
         match p.code[pc] {

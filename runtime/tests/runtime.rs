@@ -6,9 +6,9 @@
 //!   3. the two proofs REJECT malformed programs — the group that matters most, because the
 //!      evaluator indexes its arrays with no run-time guard.
 
-use moveby_lang_runtime::{EvalError, Func, Op, Program, Verified, VerifyError};
+use moveby_lang_runtime::{EvalError, Func, Op, OutputId, Program, Verified, VerifyError};
 
-/// A single-function program over `state_arity` fields.
+/// A single-function program over `state_arity` fields, with that function as its only output.
 fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {
     let len = code.len() as u32;
     Program {
@@ -19,14 +19,19 @@ fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {
             arity: 0,
             frame,
         }],
+        outputs: vec![0],
         state_arity,
     }
 }
 
+/// The program's first output.
+fn first(v: &Verified) -> OutputId {
+    v.outputs().next().expect("the program has an output")
+}
+
 fn eval(code: Vec<Op>, state: &[f32]) -> f32 {
-    Verified::new(one(code, state.len() as u8, 0))
-        .expect("program should verify")
-        .eval(state)
+    let v = Verified::new(one(code, state.len() as u8, 0)).expect("program should verify");
+    v.eval(first(&v), state)
         .expect("state should be long enough")
 }
 
@@ -201,7 +206,7 @@ fn local_binding_is_computed_once_and_read_twice() {
     ];
     let p = one(code, 1, 1);
     let v = Verified::new(p).expect("should verify");
-    assert_eq!(v.eval(&[6.0]).unwrap(), 9.0);
+    assert_eq!(v.eval(first(&v), &[6.0]).unwrap(), 9.0);
     // Two reads of one slot, so the stack only ever holds two values.
     assert_eq!(v.bounds().stack, 2);
 }
@@ -242,10 +247,11 @@ fn direct_call_passes_arguments_through_the_frame() {
                 frame: 1,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     let v = Verified::new(program).expect("should verify");
-    assert_eq!(v.eval(&[]).unwrap(), 42.0);
+    assert_eq!(v.eval(first(&v), &[]).unwrap(), 42.0);
     // Proof B: main's frame (0) plus double's (1), and one level of nesting.
     assert_eq!(v.bounds().frame, 1);
     assert_eq!(v.bounds().calls, 1);
@@ -294,10 +300,11 @@ fn a_caller_reads_its_own_locals_after_a_call() {
                 frame: 2,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     let v = Verified::new(program).expect("should verify");
-    assert_eq!(v.eval(&[]).unwrap(), 15.0);
+    assert_eq!(v.eval(first(&v), &[]).unwrap(), 15.0);
     // Both windows are live at once: main's one slot below g's two.
     assert_eq!(v.bounds().frame, 3);
 }
@@ -370,11 +377,12 @@ fn the_frame_bound_and_the_call_bound_can_come_from_different_paths() {
                 frame: 1,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     let v = Verified::new(program).expect("should verify");
     // a(1) = 1, b(1) = c(1) = 2
-    assert_eq!(v.eval(&[]).unwrap(), 3.0);
+    assert_eq!(v.eval(first(&v), &[]).unwrap(), 3.0);
     assert_eq!(v.bounds().frame, 3);
     assert_eq!(v.bounds().calls, 2);
 }
@@ -430,8 +438,8 @@ fn four_arm_piecewise_function() {
     let v = Verified::new(one(code, 1, 0)).expect("should verify");
 
     // Each arm is selected on its own interval. Arm 1 is a literal, so it is exact.
-    assert_eq!(v.eval(&[344.99]).unwrap(), 350.1);
-    assert_eq!(v.eval(&[350.0]).unwrap(), 354.7335);
+    assert_eq!(v.eval(first(&v), &[344.99]).unwrap(), 350.1);
+    assert_eq!(v.eval(first(&v), &[350.0]).unwrap(), 354.7335);
 
     // The arms are tuned to MEET at the breakpoints, but they meet in real arithmetic, not in
     // `f32`. Each boundary therefore carries a small step. These are the measured widths, and
@@ -441,7 +449,7 @@ fn four_arm_piecewise_function() {
     //   s = 345   arm1 350.1000061  arm2 350.0999756   step 3.05e-05
     //   s = 360   arm2 364.0004883  arm3 364.0000000   step 4.88e-04
     //   s = 570   arm3 575.9999390  arm4 576.0000000   step 6.10e-05
-    let at = |s: f32| v.eval(&[s]).unwrap();
+    let at = |s: f32| v.eval(first(&v), &[s]).unwrap();
     assert!((at(345.0) - 350.1).abs() < 1e-4, "got {}", at(345.0));
     assert!((at(360.0) - 364.0).abs() < 1e-3, "got {}", at(360.0));
     assert!((at(570.0) - 576.0).abs() < 1e-4, "got {}", at(570.0));
@@ -574,6 +582,7 @@ fn rejects_a_jump_out_of_its_own_function() {
                 frame: 0,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::BadJumpTarget);
@@ -660,6 +669,7 @@ fn rejects_a_call_graph_cycle() {
                 frame: 1,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::CallGraphCycle);
@@ -683,6 +693,7 @@ fn rejects_self_recursion() {
             arity: 1,
             frame: 1,
         }],
+        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::CallGraphCycle);
@@ -787,6 +798,7 @@ fn rejects_an_arity_mismatch() {
                 frame: 2,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::ArityMismatch);
@@ -824,6 +836,7 @@ fn rejects_a_call_whose_frame_delta_is_not_the_caller_frame() {
                 frame: 1,
             },
         ],
+        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::FrameDeltaMismatch);
@@ -847,6 +860,7 @@ fn rejects_an_empty_program() {
         Program {
             code: vec![],
             funcs: vec![],
+            outputs: vec![],
             state_arity: 0,
         },
         VerifyError::NoFunctions,
@@ -878,6 +892,8 @@ fn every_error_has_a_distinct_code() {
         VerifyError::CallGraphCycle,
         VerifyError::FrameOverflow,
         VerifyError::CallDepthOverflow,
+        VerifyError::OutputOutOfRange,
+        VerifyError::OutputArity,
     ];
     let mut codes: Vec<&str> = all.iter().map(|e| e.code()).collect();
     let total = codes.len();
@@ -892,6 +908,99 @@ fn every_error_has_a_distinct_code() {
 fn rejects_a_state_record_that_is_too_short() {
     // The only fault the proofs cannot catch, because it is a property of the call.
     let v = Verified::new(one(vec![Op::LoadState(1), Op::Ret], 2, 0)).unwrap();
-    assert_eq!(v.eval(&[1.0]), Err(EvalError::StateTooShort));
-    assert_eq!(v.eval(&[1.0, 2.0]), Ok(2.0));
+    assert_eq!(v.eval(first(&v), &[1.0]), Err(EvalError::StateTooShort));
+    assert_eq!(v.eval(first(&v), &[1.0, 2.0]), Ok(2.0));
+}
+
+// ── the output table ────────────────────────────────────────────────────────────
+//
+// The runtime has no single entry point. Each output is a leaf function the host starts a run
+// from; these tests pin what `verify` demands of that table.
+
+mod outputs {
+    use super::*;
+
+    #[test]
+    fn output_index_out_of_range_is_rejected() {
+        // Index 5 names no function. The evaluator indexes `funcs` with it, so `verify` is the
+        // guard.
+        let mut p = one(vec![Op::Push(1.0), Op::Ret], 0, 0);
+        p.outputs = vec![0, 5];
+        reject(p, VerifyError::OutputOutOfRange);
+    }
+
+    #[test]
+    fn output_with_parameters_is_rejected() {
+        // An output leaf must produce a value from the input record alone, so it cannot take a
+        // parameter: there would be no argument to pass.
+        let p = Program {
+            code: vec![
+                Op::Push(1.0), // leaf 0
+                Op::Ret,
+                Op::LoadLocal(0), // leaf 1 — takes a parameter
+                Op::Ret,
+            ],
+            funcs: vec![
+                Func {
+                    entry: 0,
+                    len: 2,
+                    arity: 0,
+                    frame: 0,
+                },
+                Func {
+                    entry: 2,
+                    len: 2,
+                    arity: 1,
+                    frame: 1,
+                },
+            ],
+            outputs: vec![0, 1],
+            state_arity: 0,
+        };
+        reject(p, VerifyError::OutputArity);
+    }
+
+    #[test]
+    fn every_output_evaluates_from_its_own_function() {
+        // Two leaves, declared in the reverse of the layout order. Each output must read its
+        // own function: 20.0 first, then 10.0.
+        let p = Program {
+            code: vec![
+                Op::Push(10.0), // funcs[0]
+                Op::Ret,
+                Op::Push(20.0), // funcs[1]
+                Op::Ret,
+            ],
+            funcs: vec![
+                Func {
+                    entry: 0,
+                    len: 2,
+                    arity: 0,
+                    frame: 0,
+                },
+                Func {
+                    entry: 2,
+                    len: 2,
+                    arity: 0,
+                    frame: 0,
+                },
+            ],
+            outputs: vec![1, 0],
+            state_arity: 0,
+        };
+        let v = Verified::new(p).expect("should verify");
+        let ids: Vec<OutputId> = v.outputs().collect();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(v.eval(ids[0], &[]).unwrap(), 20.0);
+        assert_eq!(v.eval(ids[1], &[]).unwrap(), 10.0);
+    }
+
+    #[test]
+    fn new_error_codes_are_distinct() {
+        // The two codes of this phase, checked against each other; the full list is checked
+        // by `every_error_has_a_distinct_code` above.
+        assert_ne!(VerifyError::OutputOutOfRange.code(), VerifyError::OutputArity.code());
+        assert_ne!(VerifyError::OutputOutOfRange.code(), EvalError::StateTooShort.code());
+        assert_ne!(VerifyError::OutputArity.code(), EvalError::StateTooShort.code());
+    }
 }

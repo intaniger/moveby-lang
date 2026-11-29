@@ -41,14 +41,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@2"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@4"
+              "$ref": "#/rules@3"
             },
             "arguments": []
           },
@@ -58,6 +51,68 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
               "$ref": "#/rules@5"
             },
             "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@6"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@2"
+            },
+            "arguments": []
+          }
+        ]
+      },
+      "entry": false,
+      "fragment": false,
+      "parameters": []
+    },
+    {
+      "$type": "ParserRule",
+      "name": "FieldDecl",
+      "definition": {
+        "$type": "Group",
+        "elements": [
+          {
+            "$type": "Keyword",
+            "value": "out"
+          },
+          {
+            "$type": "Keyword",
+            "value": "field"
+          },
+          {
+            "$type": "Assignment",
+            "feature": "name",
+            "operator": "=",
+            "terminal": {
+              "$type": "RuleCall",
+              "rule": {
+                "$ref": "#/rules@22"
+              },
+              "arguments": []
+            }
+          },
+          {
+            "$type": "Keyword",
+            "value": "="
+          },
+          {
+            "$type": "Assignment",
+            "feature": "value",
+            "operator": "=",
+            "terminal": {
+              "$type": "RuleCall",
+              "rule": {
+                "$ref": "#/rules@8"
+              },
+              "arguments": []
+            }
           }
         ]
       },
@@ -86,7 +141,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@3"
+                "$ref": "#/rules@4"
               },
               "arguments": []
             }
@@ -105,7 +160,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@3"
+                    "$ref": "#/rules@4"
                   },
                   "arguments": []
                 }
@@ -133,7 +188,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@21"
+            "$ref": "#/rules@22"
           },
           "arguments": []
         }
@@ -163,7 +218,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@21"
+                "$ref": "#/rules@22"
               },
               "arguments": []
             }
@@ -182,7 +237,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@21"
+                    "$ref": "#/rules@22"
                   },
                   "arguments": []
                 }
@@ -205,7 +260,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@22"
+                "$ref": "#/rules@23"
               },
               "arguments": []
             }
@@ -233,7 +288,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@21"
+                "$ref": "#/rules@22"
               },
               "arguments": []
             }
@@ -245,7 +300,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@6"
+                "$ref": "#/rules@7"
               },
               "arguments": []
             },
@@ -262,7 +317,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@7"
+                "$ref": "#/rules@8"
               },
               "arguments": []
             }
@@ -283,7 +338,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@21"
+            "$ref": "#/rules@22"
           },
           "arguments": []
         }
@@ -298,7 +353,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
       "definition": {
         "$type": "RuleCall",
         "rule": {
-          "$ref": "#/rules@8"
+          "$ref": "#/rules@9"
         },
         "arguments": []
       },
@@ -337,7 +392,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@21"
+                    "$ref": "#/rules@22"
                   },
                   "arguments": []
                 }
@@ -353,7 +408,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@7"
+                    "$ref": "#/rules@8"
                   },
                   "arguments": []
                 }
@@ -369,7 +424,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@7"
+                    "$ref": "#/rules@8"
                   },
                   "arguments": []
                 }
@@ -379,7 +434,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@9"
+              "$ref": "#/rules@10"
             },
             "arguments": []
           }
@@ -420,7 +475,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@7"
+                    "$ref": "#/rules@8"
                   },
                   "arguments": []
                 }
@@ -436,7 +491,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@7"
+                    "$ref": "#/rules@8"
                   },
                   "arguments": []
                 }
@@ -452,7 +507,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@7"
+                    "$ref": "#/rules@8"
                   },
                   "arguments": []
                 }
@@ -462,7 +517,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@10"
+              "$ref": "#/rules@11"
             },
             "arguments": []
           }
@@ -485,7 +540,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@11"
+              "$ref": "#/rules@12"
             },
             "arguments": []
           },
@@ -538,7 +593,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@11"
+                    "$ref": "#/rules@12"
                   },
                   "arguments": []
                 }
@@ -565,7 +620,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@12"
+              "$ref": "#/rules@13"
             },
             "arguments": []
           },
@@ -606,7 +661,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@12"
+                    "$ref": "#/rules@13"
                   },
                   "arguments": []
                 }
@@ -633,7 +688,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@13"
+              "$ref": "#/rules@14"
             },
             "arguments": []
           },
@@ -674,7 +729,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@13"
+                    "$ref": "#/rules@14"
                   },
                   "arguments": []
                 }
@@ -701,7 +756,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@14"
+              "$ref": "#/rules@15"
             },
             "arguments": []
           },
@@ -733,7 +788,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@13"
+                    "$ref": "#/rules@14"
                   },
                   "arguments": []
                 }
@@ -778,7 +833,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@14"
+                    "$ref": "#/rules@15"
                   },
                   "arguments": []
                 }
@@ -788,7 +843,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@15"
+              "$ref": "#/rules@16"
             },
             "arguments": []
           }
@@ -811,7 +866,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@16"
+              "$ref": "#/rules@17"
             },
             "arguments": []
           },
@@ -834,7 +889,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@16"
+                    "$ref": "#/rules@17"
                   },
                   "arguments": []
                 }
@@ -875,7 +930,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@21"
+                    "$ref": "#/rules@22"
                   },
                   "arguments": []
                 }
@@ -894,7 +949,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@7"
+                        "$ref": "#/rules@8"
                       },
                       "arguments": []
                     }
@@ -913,7 +968,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@7"
+                            "$ref": "#/rules@8"
                           },
                           "arguments": []
                         }
@@ -947,7 +1002,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@20"
+                    "$ref": "#/rules@21"
                   },
                   "arguments": []
                 }
@@ -971,7 +1026,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@21"
+                    "$ref": "#/rules@22"
                   },
                   "arguments": []
                 }
@@ -988,7 +1043,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@7"
+                  "$ref": "#/rules@8"
                 },
                 "arguments": []
               },

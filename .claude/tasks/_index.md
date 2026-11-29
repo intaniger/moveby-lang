@@ -7,11 +7,26 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 
 | plan | status | priority | phase | deps | writes | debt `D` |
 |------|--------|----------|-------|------|--------|----------|
-| [wasm-backend](wasm-backend.md) | `proposed` | 1 | 0 of 5 | — | `W` `F` `T`; ph4 regen `D`; ph5 also `CLAUDE.md` §10 + `README.md` | — |
+| [state-to-outputs](state-to-outputs.md) | `in-progress:1` | 1 | 1 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change |
+| [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 5 | state-to-outputs | `W` `F` `T`; ph4 regen `D`; ph5 also `CLAUDE.md` §10 + `README.md` | — |
+
+`state-to-outputs`: written 2026-11-29 from `.claude/docs/moveby-lang-redesign-20261129.md` §7.
+OQ1–6 answered 2026-11-29 (T1), folded (T2): `out field` · `$kind` key, every frame, call name as
+string · bare sibling read shadows · `static`/`input` reserved. OQ7–8 answered 2026-11-29 (T1),
+folded (T2): `$args` in the result · bare name in `WHEN` = top-level. OQ = ∅. Collides with:
+`wasm-backend` on `F` `T` `D`.
+
+**Executive order 2026-11-29 (R8):** the owner compressed T3+T4 into one event and granted a
+standing deferral over every phase. The board went `proposed → in-progress:1` on it. Each phase
+still runs its test gate (`npm run check`, never deferrable); each phase's comprehension question
+is posed at the boundary and booked into debt `D` above. The plan cannot reach `approved` until
+the owner answers every booked question and approves (T9).
 
 `wasm-backend`: OQ1–3 answered 2026-10-25 (T1) → NaN in/NaN out · host `Math` imports · delivery
-path only. Folded in (T2). OQ = ∅. **Awaiting owner `approve` (T3).** Collides with: none.
-Follow-up owed after it: retire `runtime/` (new plan).
+path only. Folded in (T2). **Decision H (2026-11-29): no T3 until it is revised in place to the
+`state-to-outputs` layout** (memory for `fill`, an init export, one export per leaf; module values
+stay `f32`, the host wrapper adds `$kind` and `$args`). Depends on
+`state-to-outputs`. Follow-up owed after it: retire `runtime/` (new plan).
 
 ### Known defects, no plan written yet
 

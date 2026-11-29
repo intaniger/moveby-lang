@@ -38,7 +38,11 @@ entry Program:
     (declarations+=Declaration)*;
 
 Declaration:
-    StateDecl | ImportDecl | FunDecl;
+    StateDecl | ImportDecl | FunDecl | FieldDecl;
+
+// A named result. One leaf function per output; the result record carries it under `name`.
+FieldDecl:
+    'out' 'field' name=ID '=' value=Expression;
 
 // The record the host supplies, declared once. Field order is the wire order: the host
 // writes the fields in this order, and `LoadState(i)` reads the i-th.

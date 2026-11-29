@@ -33,11 +33,13 @@ export type MovebyLangKeywordNames =
     | ">="
     | "^"
     | "else"
+    | "field"
     | "from"
     | "if"
     | "import"
     | "in"
     | "let"
+    | "out"
     | "state"
     | "then"
     | "{"
@@ -46,7 +48,7 @@ export type MovebyLangKeywordNames =
 export type MovebyLangTokenNames = MovebyLangTerminalNames | MovebyLangKeywordNames;
 
 export interface Binary extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'Binary';
     left: Expression;
     operator: '*' | '+' | '-' | '/' | '<' | '<=' | '==' | '>' | '>=' | '^';
@@ -65,7 +67,7 @@ export function isBinary(item: unknown): item is Binary {
 }
 
 export interface Call extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'Call';
     args: Array<Expression>;
     callee: string;
@@ -81,7 +83,7 @@ export function isCall(item: unknown): item is Call {
     return reflection.isInstance(item, Call.$type);
 }
 
-export type Declaration = FunDecl | ImportDecl | StateDecl;
+export type Declaration = FieldDecl | FunDecl | ImportDecl | StateDecl;
 
 export const Declaration = {
     $type: 'Declaration'
@@ -99,6 +101,23 @@ export const Expression = {
 
 export function isExpression(item: unknown): item is Expression {
     return reflection.isInstance(item, Expression.$type);
+}
+
+export interface FieldDecl extends langium.AstNode {
+    readonly $container: Program;
+    readonly $type: 'FieldDecl';
+    name: string;
+    value: Expression;
+}
+
+export const FieldDecl = {
+    $type: 'FieldDecl',
+    name: 'name',
+    value: 'value'
+} as const;
+
+export function isFieldDecl(item: unknown): item is FieldDecl {
+    return reflection.isInstance(item, FieldDecl.$type);
 }
 
 export interface FunDecl extends langium.AstNode {
@@ -121,7 +140,7 @@ export function isFunDecl(item: unknown): item is FunDecl {
 }
 
 export interface IfElse extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'IfElse';
     condition: Expression;
     whenFalse: Expression;
@@ -140,7 +159,7 @@ export function isIfElse(item: unknown): item is IfElse {
 }
 
 export interface ImplicitMul extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'ImplicitMul';
     left: Expression;
     right: Expression;
@@ -174,7 +193,7 @@ export function isImportDecl(item: unknown): item is ImportDecl {
 }
 
 export interface LetIn extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'LetIn';
     body: Expression;
     name: string;
@@ -193,7 +212,7 @@ export function isLetIn(item: unknown): item is LetIn {
 }
 
 export interface Negate extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'Negate';
     operand: Expression;
 }
@@ -208,7 +227,7 @@ export function isNegate(item: unknown): item is Negate {
 }
 
 export interface NumberLiteral extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'NumberLiteral';
     value: number;
 }
@@ -252,7 +271,7 @@ export function isProgram(item: unknown): item is Program {
 }
 
 export interface Ref extends langium.AstNode {
-    readonly $container: Binary | Call | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate;
     readonly $type: 'Ref';
     name: string;
 }
@@ -301,6 +320,7 @@ export type MovebyLangAstType = {
     Call: Call
     Declaration: Declaration
     Expression: Expression
+    FieldDecl: FieldDecl
     FunDecl: FunDecl
     IfElse: IfElse
     ImplicitMul: ImplicitMul
@@ -357,6 +377,18 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             properties: {
             },
             superTypes: []
+        },
+        FieldDecl: {
+            name: FieldDecl.$type,
+            properties: {
+                name: {
+                    name: FieldDecl.name
+                },
+                value: {
+                    name: FieldDecl.value
+                }
+            },
+            superTypes: [Declaration.$type]
         },
         FunDecl: {
             name: FunDecl.$type,

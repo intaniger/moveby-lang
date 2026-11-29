@@ -10,11 +10,22 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-10-04 tests per commit](session_log_20261004_tests_per_commit.md) — pinned each commit message's untested claims, then rewrote and force-pushed main
 - [2026-10-04 VS Code on Node 22](session_log_20261004_vscode_node22.md) — the test panel ran Node 18; pinned 22 for the terminal and VS Code
 - [2026-10-25 wasm backend plan](session_log_20261025_wasm_backend_plan.md) — owner chose B (one wasm module per program); OQs closed, plan `proposed`, awaiting T3; found defects D1–D3
+- [2026-10-25 beats in moveby-lang](session_log_20261025_beats_to_moveby_lang.md) — rewrote 18.architecture and 10.languages-selection in moveby-lang, oracle vs engine, before/after page for the grammar redesign
+- [2026-11-27 scene syntax review](session_log_20261127_scene_syntax_review.md) — re-based moveby doc 05 on moveby-lang; then aligned to decisions 23–24 (`.moveby`, `name = value` block, `cell(17)`)
+- [2026-11-29 moveby scene hand-off](session_log_20261129_moveby_handoff.md) — Tiger set the result shape (a record, JSON-equivalent, grouped by entity) and `WHEN <expr> { … }` (reset when false; `since` dropped ⇒ a pure gate, no stored state, the wall-clock driver leaves the language); says two RFCs were written (`record-result.md`, `when-blocks.md`): they were never on disk (see the next line)
+- [2026-11-29 rename to moveby-lang](session_log_20261129_rename_to_moveby_lang.md) — revamp kickoff; renamed ride → moveby-lang; then the decision queue page, `static input`, and the RFC `state-to-outputs` (`proposed`, OQ = ∅, awaiting T3)
+- [2026-11-29 language redesign](session_log_20261129_language_redesign.md) — continues the rename thread: `state → outputs` (`object` always output, `export field`, no `let main`); `assets` required at init; E1–E3 closed; forks A–H open in `.claude/docs/moveby-lang-redesign-20261129.md`
 
 ## Feedback
 
 - [Commit by feature](feedback_commit_by_feature.md) — one working end-to-end step per commit, never by layer
+- [Ask the purpose of an experiment](feedback_ask_purpose_of_experiment.md) — a design question wants one representative before/after, not full coverage
+- [moveby-lang is the core syntax](feedback_moveby_lang_is_the_core_syntax.md) — one language (formerly ride); every scene value follows its rules; flag forms that break moveby-lang's rules; new-form spelling is Tiger's call
+- [Explicit forms over name conventions](feedback_explicit_forms_over_name_conventions.md) — Tiger replaces magic names and prefix rules with explicit generic declarations
+- [The old entry form is gone](feedback_old_entry_form_is_gone.md) — removed for good; never offer it as an option again
 
 ## Project / reference
 
 - [Node 22 required](project_node_22_required.md) — Node 18 and 20 fail on `Object.groupBy`; `.nvmrc` and the VS Code setting pin 22
+- [Grammar redesign](project_grammar_redesign.md) — owner is redesigning a grammar (2026-10-25); the beats-in-moveby-lang page and `experiments/beats-to-moveby-lang/` are the evidence
+- [Public origin, private sources](project_public_origin_private_sources.md) — moveby-lang is public; moveby/journey material stays local

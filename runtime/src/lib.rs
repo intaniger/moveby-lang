@@ -1,12 +1,12 @@
 //! `moveby-lang` — the runtime.
 //!
-//! A `moveby-lang` program is a pure function from a STATE record of numbers to one number. This crate
-//! verifies compiled bytecode and evaluates it.
+//! A `moveby-lang` program maps an input record of numbers to a set of named outputs. This crate
+//! verifies compiled bytecode and evaluates it, one output leaf per call.
 //!
 //! ```
 //! use moveby_lang_runtime::{Func, Op, Program, Verified};
 //!
-//! // let main = if s < 10.0 then 1.0 else 2.0        (s is state field 0)
+//! // out field gate = if s < 10.0 then 1.0 else 2.0        (s is input field 0)
 //! let program = Program {
 //!     code: vec![
 //!         Op::LoadState(0),
@@ -19,12 +19,14 @@
 //!         Op::Ret,
 //!     ],
 //!     funcs: vec![Func { entry: 0, len: 8, arity: 0, frame: 0 }],
+//!     outputs: vec![0],
 //!     state_arity: 1,
 //! };
 //!
 //! let v = Verified::new(program).expect("both proofs pass");
-//! assert_eq!(v.eval(&[3.0]).unwrap(), 1.0);
-//! assert_eq!(v.eval(&[30.0]).unwrap(), 2.0);
+//! let gate = v.outputs().next().expect("one output");
+//! assert_eq!(v.eval(gate, &[3.0]).unwrap(), 1.0);
+//! assert_eq!(v.eval(gate, &[30.0]).unwrap(), 2.0);
 //! ```
 //!
 //! ## Structure
@@ -45,6 +47,6 @@ pub mod eval;
 pub mod op;
 pub mod verify;
 
-pub use eval::{EvalError, Verified};
+pub use eval::{EvalError, OutputId, Verified};
 pub use op::{Func, Op, Program};
 pub use verify::{verify, Bounds, VerifyError};

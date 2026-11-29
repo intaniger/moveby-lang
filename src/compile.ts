@@ -1,9 +1,9 @@
 // The compiler: a `moveby-lang` source file becomes bytecode the Rust runtime can verify and run.
 //
 // Five stages. Each one names what it rejects, because every error in this language is a
-// compile-time error — the runtime's only run-time fault is a STATE record that is too short.
+// compile-time error — the runtime's only run-time fault is an input record that is too short.
 //
-//   1. collect    gather the state record, the functions, and their parameters
+//   1. collect    gather the state record, the outputs, and the functions
 //   2. check      names, arity, and the first-order rule
 //   3. acyclic    reject recursion, so the runtime's frame bound is provable
 //   4. emit       walk each function body to postfix, with jump placeholders
@@ -15,6 +15,7 @@
 
 import type {
     Expression,
+    FieldDecl,
     FunDecl,
     Program as AstProgram,
     StateDecl,
@@ -23,6 +24,7 @@ import {
     isBinary,
     isCall,
     isFunDecl,
+    isFieldDecl,
     isIfElse,
     isImplicitMul,
     isLetIn,
@@ -60,12 +62,24 @@ export interface Func {
     frame: number;
 }
 
+/** One field output: a named number, computed by its own leaf function. */
+export interface FieldOutput {
+    name: string;
+    type: 'field';
+    /** Index into `funcs` of this output's leaf. */
+    func: number;
+}
+
+export type OutputEntry = FieldOutput;
+
 export interface Bytecode {
     code: Op[];
     funcs: Func[];
     stateArity: number;
     /** Field names in wire order, so a host knows what to write and in which slot. */
     stateFields: string[];
+    /** The output table: one entry per output value, in output order. */
+    outputs: OutputEntry[];
 }
 
 export interface Diagnostic {
@@ -112,8 +126,12 @@ const ARITHMETIC: Record<string, Nullary> = {
     '^': 'Pow',
 };
 
-/** The function evaluation starts from. */
-export const ENTRY_NAME = 'main';
+/** One unit to emit: an output leaf, or a named `let` function. */
+interface EmitUnit {
+    name: string;
+    params: string[];
+    body: Expression;
+}
 
 // ── the compiler ────────────────────────────────────────────────────────────────
 
@@ -130,23 +148,36 @@ export function compile(ast: AstProgram): CompileResult {
         errors.push({ message: `duplicate state field \`${n}\``, at: n }),
     );
 
+    const fields = ast.declarations.filter(isFieldDecl) as FieldDecl[];
+    duplicates(fields.map((f) => f.name)).forEach((n) =>
+        errors.push({ message: `duplicate field output \`${n}\``, at: n }),
+    );
+
     const funcs = ast.declarations.filter(isFunDecl) as FunDecl[];
     duplicates(funcs.map((f) => f.name)).forEach((n) =>
         errors.push({ message: `duplicate function \`${n}\``, at: n }),
     );
 
-    const byName = new Map<string, FunDecl>();
-    for (const f of funcs) if (!byName.has(f.name)) byName.set(f.name, f);
+    // One top-level namespace. State fields, outputs and functions cannot share a name.
+    duplicates([...stateFields, ...fields.map((f) => f.name), ...funcs.map((f) => f.name)]).forEach(
+        (n) =>
+            errors.push({
+                message:
+                    `\`${n}\` is declared more than once. ` +
+                    'moveby-lang has one top-level namespace: state fields, outputs and `let` functions share it.',
+                at: n,
+            }),
+    );
 
-    const entry = byName.get(ENTRY_NAME);
-    if (!entry) {
-        errors.push({ message: `no \`let ${ENTRY_NAME} = …\` to start from` });
-    } else if (entry.params.length > 0) {
+    if (fields.length === 0) {
         errors.push({
-            message: `\`${ENTRY_NAME}\` takes its input from \`state\`, so it must have no parameters`,
-            at: ENTRY_NAME,
+            message:
+                'a program declares no output. Write `out field name = expression` to state a result.',
         });
     }
+
+    const byName = new Map<string, FunDecl>();
+    for (const f of funcs) if (!byName.has(f.name)) byName.set(f.name, f);
 
     // ── 3. acyclic (needs only names, so it runs before emission) ───────────
     // Reported here rather than left to the runtime verifier: the compiler knows the names,
@@ -167,21 +198,27 @@ export function compile(ast: AstProgram): CompileResult {
 
     if (errors.length > 0) return { ok: false, errors };
 
-    // ── 2 + 4. check and emit, one walk per function ────────────────────────
+    // ── 2 + 4. check and emit, one walk per unit ────────────────────────────
+    // Output leaves first, in output order; the `let` functions follow in declaration order.
+    const units: EmitUnit[] = [
+        ...fields.map((f) => ({ name: f.name, params: [] as string[], body: f.value })),
+        ...funcs.map((f) => ({
+            name: f.name,
+            params: f.params.map((p) => p.name),
+            body: f.body,
+        })),
+    ];
     const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
-    for (const f of funcs) {
-        const out = emitFunction(f, stateFields, byName, errors);
-        emitted.set(f.name, out);
+    for (const unit of units) {
+        emitted.set(unit.name, emitFunction(unit, stateFields, byName, order(units), errors));
     }
     if (errors.length > 0) return { ok: false, errors };
 
     // ── 5. link ─────────────────────────────────────────────────────────────
-    // The entry function goes first, because the runtime starts at `funcs[0]`.
-    const order = [ENTRY_NAME, ...funcs.map((f) => f.name).filter((n) => n !== ENTRY_NAME)];
-
+    const orderNames = order(units);
     const layout: Func[] = [];
     let cursor = 0;
-    for (const name of order) {
+    for (const name of orderNames) {
         const e = emitted.get(name)!;
         layout.push({ name, entry: cursor, len: e.code.length, arity: e.arity, frame: e.frame });
         cursor += e.code.length;
@@ -196,8 +233,8 @@ export function compile(ast: AstProgram): CompileResult {
                 // Jump targets are emitted relative to the function, then rebased.
                 code.push({ ...instr, target: instr.target + f.entry });
             } else if (instr.op === 'Call') {
-                // `target` holds a placeholder index into `order`; swap it for the entry.
-                const calleeName = order[instr.target];
+                // `target` holds a placeholder index into `orderNames`; swap it for the entry.
+                const calleeName = orderNames[instr.target];
                 code.push({
                     op: 'Call',
                     target: entryOf.get(calleeName)!,
@@ -210,6 +247,7 @@ export function compile(ast: AstProgram): CompileResult {
         }
     }
 
+    const funcIndex = new Map(layout.map((f, i) => [f.name, i]));
     return {
         ok: true,
         bytecode: {
@@ -217,33 +255,46 @@ export function compile(ast: AstProgram): CompileResult {
             funcs: layout,
             stateArity: stateFields.length,
             stateFields,
+            outputs: fields.map((f) => ({
+                name: f.name,
+                type: 'field',
+                func: funcIndex.get(f.name)!,
+            })),
         },
     };
 }
 
-/** Compile one function body. Jump targets are function-relative; `link` rebases them. */
+/** The link order of a set of emit units: the order they were collected in. */
+function order(units: EmitUnit[]): string[] {
+    return units.map((u) => u.name);
+}
+
+/**
+ * Compile one unit body. Jump targets are function-relative; `link` rebases them.
+ *
+ * `linkOrder` is the layout the linker will use: a `Call` carries the callee's index in it as a
+ * placeholder, which the linker swaps for the callee's entry.
+ */
 function emitFunction(
-    f: FunDecl,
+    unit: EmitUnit,
     stateFields: string[],
     byName: Map<string, FunDecl>,
+    linkOrder: string[],
     errors: Diagnostic[],
 ): { code: Op[]; frame: number; arity: number } {
     const code: Op[] = [];
 
     // Frame layout: parameters first, then one slot per `let` in source order.
     const slots = new Map<string, number>();
-    f.params.forEach((p, i) => slots.set(p.name, i));
-    let frame = f.params.length;
+    unit.params.forEach((p, i) => slots.set(p, i));
+    let frame = unit.params.length;
 
-    duplicates(f.params.map((p) => p.name)).forEach((n) =>
-        errors.push({ message: `duplicate parameter \`${n}\` in \`${f.name}\``, at: f.name }),
+    duplicates(unit.params).forEach((n) =>
+        errors.push({ message: `duplicate parameter \`${n}\` in \`${unit.name}\``, at: unit.name }),
     );
 
-    /** Order is the declaration order of `order` in `compile`; resolved in `link`. */
-    const callPlaceholder = (name: string): number => {
-        const names = [ENTRY_NAME, ...[...byName.keys()].filter((n) => n !== ENTRY_NAME)];
-        return names.indexOf(name);
-    };
+    /** Placeholder index into `linkOrder`; resolved to an entry by `link`. */
+    const callPlaceholder = (name: string): number => linkOrder.indexOf(name);
 
     const walk = (e: Expression): void => {
         if (isNumberLiteral(e)) {
@@ -386,7 +437,7 @@ function emitFunction(
         errors.push({ message: 'unsupported expression' });
     };
 
-    walk(f.body);
+    walk(unit.body);
     code.push({ op: 'Ret' });
 
     // `fpDelta` is the caller's frame size, which is only final once the whole body is walked
@@ -395,7 +446,7 @@ function emitFunction(
         if (instr.op === 'Call') instr.fpDelta = frame;
     }
 
-    return { code, frame, arity: f.params.length };
+    return { code, frame, arity: unit.params.length };
 }
 
 function patch(code: Op[], at: number, target: number): void {
