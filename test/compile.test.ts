@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { readFile } from 'node:fs/promises';
 import {
     compileSource,
     evaluate,
@@ -1185,6 +1186,28 @@ describe('diagnostics', () => {
     test('a duplicate parameter', async () => {
         const errors = await errorsOf('let f a a = a\nout field value = f(1, 2)');
         expect(errors).toContain('duplicate parameter `a` in `f`');
+    });
+});
+
+// ── the documentation ───────────────────────────────────────────────────────────
+
+describe('docs', () => {
+    test('every moveby block in docs/02-language.md compiles', async () => {
+        const text = await readFile(new URL('../docs/02-language.md', import.meta.url), 'utf8');
+        const blocks = [...text.matchAll(/```moveby-lang\n([\s\S]*?)```/g)].map((m) => m[1]);
+        // The handbook keeps every tagged block a complete program, so a reader can paste it.
+        expect(blocks.length).toBeGreaterThan(5);
+        for (const block of blocks) {
+            const result = await compileSource(block);
+            if (!result.ok) {
+                throw new Error(
+                    'a docs block did not compile:\n' +
+                        block +
+                        '\n  ' +
+                        result.errors.map((e) => e.message).join('\n  '),
+                );
+            }
+        }
     });
 });
 

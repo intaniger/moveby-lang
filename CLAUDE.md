@@ -617,22 +617,37 @@ Everything above is the method, copied unchanged. Everything here is this projec
 
 ### What moveby-lang is
 
-A small pure functional language over numbers. A program declares a STATE record and a set of
-functions. Evaluating the entry function against one STATE record yields **one number**.
+A small pure functional language over numbers. A program declares its inputs — a STATE record
+the host supplies every frame, and `static input` values the host supplies once, at init — and
+its results as **named outputs**: numeric `out field` values, and `object` records of numeric
+properties. Evaluating a program yields **one record per frame**, each output under its name,
+each object carrying `$kind`.
 
-There is nothing else in the language: no strings, no collections, no effects, and no state
+A call kind's literal arguments are the only strings in the system, and they are carried into
+the result untouched. There are no other strings, no collections, no effects, and no state
 carried between calls. A program is a mathematical function, and the host owns everything else.
 
 ```
-state { s, t }                      the record the host supplies
-let phase x = 0.6133x - 220.788     a named function
-let main =                          the entry point, no parameters
-    if s < 345 then 350.1
-    else s + 5 - cos(phase(s))
+state { position }                  the record the host supplies every frame
+static input { tree }               the values the host supplies once, at init
+
+let ramp a b = clamp((position - a) / (b - a), 0, 1)
+
+out field camera_y = 2              a numeric output
+
+object tree_1 = tree {              an object: a record of properties
+    x = 4, y = 0, z = 20, scale = 1
+}
+
+object hello = text("HELLO") {      a call kind carries literal arguments
+    x = 0, y = 6, z = tree_1.z + 30
+}
+
+WHEN position > 20 { hello.alpha = 1 }   an override while the condition holds
 ```
 
 **This is not an animation system and not a renderer.** It computes numbers. A host that wants
-to animate something calls it once per frame per property and does the animating itself.
+to animate something evaluates it once per frame and does the animating itself.
 
 ### Paths
 
@@ -711,10 +726,11 @@ them for simpler code, name the trade-off and let the owner decide.
    difference. If a simplifier is ever added, the gate is a bit-for-bit comparison of both paths
    over every example.
 
-8. **Every error is a compile-time or verify-time error.** The one exception is
-   `EvalError::StateTooShort`, which is a property of the call rather than of the program.
-   Errors leave the runtime as stable string codes, never as a panic and never as a formatted
-   message.
+8. **Every error is a compile-time or verify-time error.** The exceptions are
+   `EvalError::StateTooShort`, a property of the call, and `InitError` with the stable code
+   `static_input_missing` on the TypeScript surface, a property of the init call that binds
+   the static inputs. Errors leave the runtime as stable string codes, never as a panic and
+   never as a formatted message.
 
 ### The open decision — do not settle this by implementation
 
@@ -739,7 +755,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 |----|---------|-------|
 | `G` | grammar | `src/moveby-lang.langium` — **requires `npm run langium:generate` after any edit** |
 | `g` | generated parser | `src/generated/**` — machine-written; never hand-edit |
-| `C` | compiler | `src/compile.ts` — the five stages: collect, check, acyclic, emit, link |
+| `C` | compiler | `src/compile.ts` — the six stages: collect, resolve, acyclic, emit, link |
 | `F` | front-end API | `src/index.ts`, `src/evaluate.ts` |
 | `W` | wasm backend | `src/wasm.ts` — bytecode to one WebAssembly module per program, and its loader |
 | `R` | runtime: ops | `runtime/src/op.rs` — the instruction set |

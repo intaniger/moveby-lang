@@ -16,93 +16,221 @@ describes the surface only. Part 3 describes what the compiler does with it.
 
 - [01 · A complete program](#01--a-complete-program)
 - [02 · Declarations](#02--declarations)
-- [03 · Expressions](#03--expressions)
-- [04 · Operator precedence](#04--operator-precedence)
-- [05 · The twelve builtins](#05--the-twelve-builtins)
-- [06 · Where the invariants live in the grammar](#06--where-the-invariants-live-in-the-grammar)
-- [07 · Terminals and comments](#07--terminals-and-comments)
-- [08 · What the grammar accepts and the compiler ignores](#08--what-the-grammar-accepts-and-the-compiler-ignores)
+- [03 · The result of one frame](#03--the-result-of-one-frame)
+- [04 · Expressions](#04--expressions)
+- [05 · Operator precedence](#05--operator-precedence)
+- [06 · The twelve builtins](#06--the-twelve-builtins)
+- [07 · Name resolution](#07--name-resolution)
+- [08 · Where the invariants live in the grammar](#08--where-the-invariants-live-in-the-grammar)
+- [09 · Terminals and comments](#09--terminals-and-comments)
+- [10 · What the grammar accepts and the compiler ignores](#10--what-the-grammar-accepts-and-the-compiler-ignores)
 
 ---
 
 ## 01 · A complete program
 
-Every program has one `state` declaration and one function named `main`. `main` takes no
-parameters, because its input is the STATE record.
+A program declares its inputs and its results. The inputs are a `state` record, which the host
+supplies every frame, and a `static input` record, which the host supplies once, at init. The
+results are **outputs**: numeric fields and object records. A top-level `WHEN` block overrides
+one output while its condition holds.
 
 ```moveby-lang
-// examples/projectile.moveby
+// A scene: two kinds of output, and one override.
 
-state { t }
+state { position }
+static input { tree, road_width }
 
-let launch_speed_to_peak peak = sqrt(19.6 peak)
+let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
-let arc e0 v0 u = e0 + v0 u - 4.9(u^2)
+out field camera_y = 2
 
-let main =
-    let u = clamp(t / 3, 0, 1) in
-    if u < 1 then arc(2, launch_speed_to_peak(20), u)
-    else 2
+object tree_1 = tree {
+    x = road_width / 2, y = 0, z = 20,
+    scale = 1 + 0.2 sin(0.7 position)
+}
+
+object hello = text("HELLO") {
+    x = 0, y = 6, z = tree_1.z + 30,
+    alpha = 0, height = 3 ramp(20, 35)
+}
+
+WHEN position > 20 { hello.alpha = 1 }
+WHEN position > 30 { hello.alpha = 0.5, camera_y = 3 }
 ```
 
-Read three things from it. `19.6 peak` is implicit multiplication. `arc` takes three parameters
-and is called with three arguments. `let u = … in` binds a value once, and the body reads it.
+Read four things from it. `0.2 sin(0.7 position)` is implicit multiplication. `tree_1.z` is a
+dotted read of another output's property, and it costs a call. `text("HELLO")` is a call kind:
+the language knows no call name, so the arguments are carried literally into the result. The
+two `WHEN` blocks sit at the top level, outside every object block, and the later one wins
+where both conditions hold.
 
 ---
 
 ## 02 · Declarations
 
-Three forms appear at the top level. `src/moveby-lang.langium:40`
+Seven forms appear at the top level. `src/moveby-lang.langium:40`
 
 ### `state { … }`
 
-```moveby-lang
+```
 state { s, t, clock }
 ```
 
-The record the host supplies. **Field order is the wire order.** The host writes the fields in
-this order, and the instruction `LoadState(i)` reads the i-th one.
-`src/moveby-lang.langium:45`
+The record the host supplies every frame. **Field order is the wire order.** The host writes
+the fields in this order, and the instruction `LoadState(i)` reads the i-th one.
+`src/moveby-lang.langium:84`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
-| At most one `state` declaration | `src/compile.ts:126` | A second declaration, which would make the field order ambiguous |
-| No duplicate field name | `src/compile.ts:130` | `state { x, x }`, where `LoadState` could mean either slot |
+| At most one `state` declaration | `src/compile.ts` (collect) | A second declaration, which would make the field order ambiguous |
+| No duplicate field name | `src/compile.ts` (collect) | `state { x, x }`, where `LoadState` could mean either slot |
 
-A program with no `state` declaration is legal. It is then a constant function.
+A program with no `state` declaration is legal.
+
+### `static input { … }`
+
+```moveby-lang
+state { position }
+static input { tree, road_width }
+out field value = road_width / 2
+```
+
+The values the host supplies once, at init. They are appended to the input record **after the
+state fields**, so a read costs the same `LoadState`. The host binds them with
+`init(bytecode, statics)`; a declared static input with no value throws `InitError` with the
+stable code `static_input_missing` and the name. `src/moveby-lang.langium:92`, `src/evaluate.ts:61`
+
+| Rule | Where it is checked | What it rejects |
+|------|---------------------|-----------------|
+| At most one `static input` declaration | `src/compile.ts` (collect) | A second declaration |
+| No duplicate static name | `src/compile.ts` (collect) | Two slots that could mean the same value |
+
+### `out field <name> = <expr>`
+
+```moveby-lang
+out field camera_y = 2
+out field focus = camera_y + 1
+```
+
+A named numeric result. Each field compiles to its own **leaf function**, and the result record
+carries it under its own name. Another output reads it by its bare name — that read is a call
+to the leaf. `src/moveby-lang.langium:55`
+
+A program that declares no output is rejected: nothing would be computed. `src/compile.ts:346`
+
+### `object <name> = <kind> { <prop> = <expr>, … }`
+
+```moveby-lang
+static input { tree }
+object tree_1 = tree { x = 1, y = 0 }
+```
+
+A named result that is a record of numeric properties. One leaf per property, and the leaf is
+named `object.property` — `tree_1.x` above. The `ID` terminal cannot spell a dot, so no user
+name can ever collide with a leaf. `src/moveby-lang.langium:61`
+
+The **kind** says what the object is. A bare kind must be a declared static input; a call kind
+names its kind and carries literal arguments the language does not check.
+`src/moveby-lang.langium:68`, kind check at `src/compile.ts:335`
+
+```moveby-lang
+object hello = text("HELLO") { x = 0, y = 6 }
+```
+
+A call-kind argument is a literal only: a `NUMBER` or a `STRING`. `-1` is not a literal, so
+`cell(-1)` does not parse. `src/moveby-lang.langium:79`
+
+| Rule | Where it is checked | What it rejects |
+|------|---------------------|-----------------|
+| No duplicate property in one object | `src/compile.ts:302` | `object t = tree { x = 1, x = 2 }` |
+| A bare kind is a declared static input | `src/compile.ts:335` | `object t = tree { … }` with no `static input { tree }` |
+| One top-level namespace | `src/compile.ts:323` | An object and a `let` with one name |
 
 ### `let <name> <params…> = <expr>`
 
 ```moveby-lang
 let phase x = 0.6133x - 220.788
-let main = phase(10)
+out field value = phase(400)
 ```
 
-A named function. Parameters are written bare and juxtaposed. `src/moveby-lang.langium:60`
+A named function. Parameters are written bare and juxtaposed. `src/moveby-lang.langium:107`
 
 **The declaration syntax does not make the language curried.** A call site always uses
-parentheses. §06 explains why that distinction carries the implicit-multiplication rule.
+parentheses. §05 explains why that distinction carries the implicit-multiplication rule.
+
+A zero-parameter `let` can be read by its bare name, and it can still be called — one name,
+two spellings. Both cost a call.
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
-| No duplicate function name | `src/compile.ts:135` | Two `let f` declarations, where a call could mean either |
-| No duplicate parameter name | `src/compile.ts:239` | `let f a a = a`, where a frame slot could mean either |
-| `main` must exist | `src/compile.ts:143` | A program with no entry point |
-| `main` takes no parameters | `src/compile.ts:146` | `let main a = a`, which has no caller to supply `a` |
+| No duplicate function name | `src/compile.ts` (collect) | Two `let f` declarations, where a call could mean either |
+| No duplicate parameter name | `src/compile.ts` (`resolveUnit`) | `let f a a = a`, where a frame slot could mean either |
+
+### `WHEN <condition> { <target> = <expr>, … }`
+
+```moveby-lang
+state { position }
+out field camera_y = 2
+WHEN position > 50 { camera_y = 3 }
+```
+
+An override of one or more outputs while the condition holds. The condition is false only when
+it is `0.0`; a `NaN` condition counts as true. `src/moveby-lang.langium:46`
+
+A target names an output: an object's property as `object.property`, or a field by its bare
+name. Anything else is rejected, and the message names the target. `src/compile.ts:359`
+
+The compiler folds every block that targets one output into that output's leaf, as nested
+`if`. **The last block in the file is the outermost, so it wins where two conditions both
+hold.** Each block's condition and value resolve outside every object block: a bare name there
+reads a top-level name, never the target's sibling — the sibling is written dotted.
+`src/compile.ts` (`resolveUnit`)
 
 ### `import { … } from "<path>"`
 
-```moveby-lang
+```
 import { spring, lerp } from './lib/fn.moveby'
 ```
 
-The grammar accepts this form. `src/moveby-lang.langium:53`
+The grammar accepts this form. `src/moveby-lang.langium:100`
 
-**The compiler does not follow it.** See §08.
+**The compiler does not follow it.** See §10.
+
+### Reserved words
+
+`state`, `static`, `input`, `out`, `field`, `object`, `WHEN`, `let`, `in`, `if`, `then`,
+`else`, `import`, `from`. No program can use one of them as a name. `WHEN` keeps the owner's
+capital spelling; the other keywords are lowercase.
 
 ---
 
-## 03 · Expressions
+## 03 · The result of one frame
+
+`evaluate(bytecode, input)` returns the result record: fields at the top level, beside the
+objects. Each object carries `$kind`, and an object with a call kind carries `$args` too.
+`src/evaluate.ts:83`
+
+```
+{
+  "camera_y": 2,
+  "tree_1": { "$kind": 17, "x": 8, "y": 0, "z": 20, "scale": 1.2 },
+  "hello":  { "$kind": "text", "$args": ["HELLO"], "x": 0, "y": 6, "z": 50,
+              "alpha": 0, "height": 3 }
+}
+```
+
+`$kind` is the static input's value for a bare kind, and the call name for a call kind. `$args`
+holds the call kind's literal arguments, with numbers rounded to `f32`. A bare kind has no
+`$args` key, so a page checks that the key exists before it reads it. No expression can read
+either key: the `ID` terminal has no `$`.
+
+The manifest beside the bytecode lists the same declarations for a host that validates the
+program against its own rules: `state`, `static`, and one entry per output with its type, kind,
+property names and `file:line`. `src/compile.ts:517`
+
+---
+
+## 04 · Expressions
 
 ```mermaid
 flowchart TD
@@ -114,93 +242,107 @@ flowchart TD
   ML --> PW["Power<br/><code>^</code>"]
   PW --> UN["Unary<br/><code>-x</code>"]
   UN --> JX["Juxtaposition<br/><code>15exp(x)</code>"]
-  JX --> PR["Primary<br/>call · number · name · parens"]
+  JX --> PR["Primary<br/>call · number · name · dotted name · parens"]
 ```
 
 **Fig 1** The chain is the precedence ladder, loosest at the top. Each rule delegates to the next,
 so a `let` body can hold anything and a `Primary` can hold a parenthesised `let`.
-`src/moveby-lang.langium:66-106`
+`src/moveby-lang.langium:113-149`
 
 ### `let … in` — a local binding
 
 ```moveby-lang
-let u = (s - 570) / 3 in
-2 + 25.7u - 4.9(u^2)
+state { s }
+out field value =
+    let u = (s - 570) / 3 in
+    2 + 25.7u - 4.9(u^2)
 ```
 
-The binding is scoped to the body. `src/moveby-lang.langium:71`
+The binding is scoped to the body. `src/moveby-lang.langium:118`
 
 Two reasons to use it, and the first is the stronger one.
 
 1. **It removes a second copy of a value.** `(s - 570) / 3` written twice is two places for the
    same number to go stale. Change the `570` in one copy and the result is wrong in a way that
    still compiles.
-2. **It computes the value once.** The arm above costs 19 instructions with the subexpression
-   written twice, and 17 with the binding. That saving is small. Do not use it as the argument.
+2. **It computes the value once.** That saving is small. Do not use it as the argument.
 
-A local shadows a state field of the same name. `src/compile.ts:255`
+A local shadows a state field, a static input and a sibling of the same name — inside its own
+expression only. A binding never reaches another expression, which is what keeps a `WHEN`
+condition's `let` from leaking into a leaf's rest value.
 
 ### `if … then … else …`
 
 ```moveby-lang
-if s < 345 then 350.1 else 1.2933s - 161.181
+state { s }
+let phase x = 0.6133x - 220.788
+out field value =
+    if s < 345 then 350.1
+    else if s < 360 then 0.9267s + 30.3885
+    else if s < 570 then s + 5 - cos(phase(s))
+    else 1.2933s - 161.181
 ```
 
-**The `else` is mandatory.** `src/moveby-lang.langium:76`
+**The `else` is mandatory.** `src/moveby-lang.langium:123`
 
 A branch with no `else` could produce no value. Part 5 §02 shows the proof that this requirement
 serves: both arms must leave the operand stack at the same height, and an arm that produces
 nothing has a different height.
 
-Chain the form for more arms:
-
-```moveby-lang
-if s < 345 then 350.1
-else if s < 360 then 0.9267s + 30.3885
-else if s < 570 then s + 5 - cos(phase(s))
-else 1.2933s - 161.181
-```
-
 ### `f(a, b)` — a call
 
 ```moveby-lang
-arc(2, launch_speed_to_peak(20), u)
+let arc e0 v0 u = e0 + v0 u - 4.9(u^2)
+out field height = arc(2, 20, 0.5)
 ```
 
-Parentheses are required. This is the only application form in the language.
-`src/moveby-lang.langium:103`
+Parentheses are required. This is the only application form in the language, and a call always
+names a function — a call never reads a sibling or an output.
+`src/moveby-lang.langium:149`
+
+### `object.property` — a dotted read
+
+```moveby-lang
+static input { tree }
+object tree_1 = tree { z = 20 }
+object hello = text("HELLO") { z = tree_1.z + 30 }
+```
+
+A dotted read names an object, then one of its properties. It is legal everywhere, also inside
+that object's own block, where it is the one spelling that bypasses the sibling rule. The read
+compiles to a call to the other leaf, and the leaf re-runs per read — nothing caches a value
+inside a frame.
 
 ### Implicit multiplication
 
 ```moveby-lang
-15exp(-1.2 t)      // 15 * exp(-1.2 * t)
-4.9(u^2)           // 4.9 * (u ^ 2)
-19.6 peak          // 19.6 * peak
+state { t }
+out field value = 15exp(-1.2 t) + 4.9(t^2)
 ```
 
-A term next to a term means multiplication. `src/moveby-lang.langium:99`
+A term next to a term means multiplication. `src/moveby-lang.langium:146`
 
 ---
 
-## 04 · Operator precedence
+## 05 · Operator precedence
 
 Loosest first. Every row cites the grammar rule that sets it.
 
 | Level | Operators | Associativity | Grammar |
 |-------|-----------|---------------|---------|
-| 1 | `let … in` | — | `src/moveby-lang.langium:71` |
-| 2 | `if … then … else` | — | `src/moveby-lang.langium:76` |
-| 3 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/moveby-lang.langium:81` |
-| 4 | `+` `-` | Left | `src/moveby-lang.langium:84` |
-| 5 | `*` `/` | Left | `src/moveby-lang.langium:87` |
-| 6 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:91` |
-| 7 | unary `-` | Prefix | `src/moveby-lang.langium:94` |
-| 8 | juxtaposition | Left | `src/moveby-lang.langium:99` |
-| 9 | call · number · name · `( … )` | — | `src/moveby-lang.langium:102` |
+| 1 | `let … in` | — | `src/moveby-lang.langium:118` |
+| 2 | `if … then … else` | — | `src/moveby-lang.langium:123` |
+| 3 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/moveby-lang.langium:128` |
+| 4 | `+` `-` | Left | `src/moveby-lang.langium:131` |
+| 5 | `*` `/` | Left | `src/moveby-lang.langium:134` |
+| 6 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:138` |
+| 7 | unary `-` | Prefix | `src/moveby-lang.langium:141` |
+| 8 | juxtaposition | Left | `src/moveby-lang.langium:146` |
+| 9 | call · number · name · dotted name · `( … )` | — | `src/moveby-lang.langium:149` |
 
 > ### Comparison is not chainable, and that is deliberate
 >
-> `src/moveby-lang.langium:81` uses `?` and not `*`. So the rule accepts **at most one** comparison
+> `src/moveby-lang.langium:128` uses `?` and not `*`. So the rule accepts **at most one** comparison
 > operator.
 >
 > `1 < 2 < 3` is therefore a syntax error, not a silently grouped expression. In a language that
@@ -211,10 +353,10 @@ Loosest first. Every row cites the grammar rule that sets it.
 
 ---
 
-## 05 · The twelve builtins
+## 06 · The twelve builtins
 
 Six take one argument, three take two, two take three, and one takes four.
-`src/compile.ts:84`
+`src/compile.ts` (builtins table)
 
 | Builtin | Arity | Definition | Note |
 |---------|-------|------------|------|
@@ -226,15 +368,15 @@ Six take one argument, three take two, two take three, and one takes four.
 | `exp(x)` | 1 | e to the power x | |
 | `max(a, b)` | 2 | the larger | |
 | `min(a, b)` | 2 | the smaller | |
-| `step(edge, x)` | 2 | `0.0` when `x < edge`, else `1.0` | `runtime/src/eval.rs:186` |
-| `mix(a, b, t)` | 3 | `(1 - t) * a + t * b` | A linear blend. `runtime/src/eval.rs:194` |
-| `clamp(x, lo, hi)` | 3 | `x` held inside `[lo, hi]` | `runtime/src/eval.rs:203` |
-| `select(edge, x, a, b)` | 4 | `a` when `x < edge`, else `b` | `runtime/src/eval.rs:211` |
+| `step(edge, x)` | 2 | `0.0` when `x < edge`, else `1.0` | `runtime/src/eval.rs` |
+| `mix(a, b, t)` | 3 | `(1 - t) * a + t * b` | A linear blend. |
+| `clamp(x, lo, hi)` | 3 | `x` held inside `[lo, hi]` | |
+| `select(edge, x, a, b)` | 4 | `a` when `x < edge`, else `b` | |
 
 > ### `sign(0)` is zero, and the Rust standard library disagrees
 >
 > Rust's `f32::signum` returns `1.0` for positive zero. That is not the sign function this
-> language means, so `runtime/src/eval.rs:165` tests for zero first and returns `0.0`.
+> language means, so `runtime/src/eval.rs` tests for zero first and returns `0.0`.
 >
 > The test `sign_of_zero_is_zero` in `runtime/tests/runtime.rs` pins this. Without it a later
 > simplification to `x.signum()` would look correct and change every program that reads
@@ -251,17 +393,47 @@ real branch evaluates one arm.
 
 ---
 
-## 06 · Where the invariants live in the grammar
+## 07 · Name resolution
+
+One namespace holds every top-level name: state fields, static inputs, `let` functions, fields
+and objects. Two top-level declarations with one name are a compile error, and the message says
+so. `src/compile.ts:323`
+
+A bare name resolves in this order. `src/compile.ts` (`resolveUnit`)
+
+1. **A local**: a parameter, or a `let … in` binding. It shadows everything else.
+2. **A sibling**, inside an object block only: a property of that object. The read is a call to
+   that leaf.
+3. **The top-level namespace**: a state field or a static input reads its wire slot; a field
+   and a zero-parameter `let` cost a call to their leaf; a `let` with parameters keeps the
+   first-order error; an object is not a value, and the message names the dotted read.
+
+The sibling rule has consequences worth stating:
+
+- A property that reads its own bare name is a cycle. `x = x + 1` does not read a top-level `x`.
+- A shadowed zero-parameter `let` stays reachable as `name()`. A call always names a function.
+- A shadowed state field, static input or field has no spelling inside that block.
+- A `let` function body never sees a sibling. The rule follows the position in the source.
+- The kind slot is not a read. It always names a static input or a call.
+
+A **dotted** name `tree_1.z` always names the object's property, in every scope.
+
+A **`WHEN`** condition and value sit outside every object block, so step 2 never applies there.
+A sibling is written dotted.
+
+---
+
+## 08 · Where the invariants live in the grammar
 
 Part 1 §04 names four invariants. Each one is a specific absence or a specific requirement in
 `src/moveby-lang.langium`.
 
 | Invariant | Where in the grammar | What enforces it |
 |-----------|----------------------|------------------|
-| **First-order** | No lambda rule exists. `Param` is a bare `name=ID` at `:63`. The only application form is `ID '(' args ')'` at `:103`. | The grammar cannot express a function value. The compiler also rejects a mention of a function name outside a call, at `src/compile.ts:271`. |
-| **Strict** | Not in the grammar. There is no `lazy` form and no thunk syntax. | The evaluator. `runtime/src/eval.rs:83` evaluates operands before the operation. |
-| **No recursion** | Not in the grammar. The grammar cannot express the restriction. | Two layers: `src/compile.ts:417` finds the cycle by name, and `runtime/src/verify.rs:344` rejects it on the call graph. |
-| **Total branches** | `IfElse` at `:76` requires `'else' whenFalse=Expression`. There is no optional-else alternative. | The grammar. A missing `else` is a parse error. |
+| **First-order** | No lambda rule exists. `Param` is a bare `name=ID` at `:110`. The only application form is `ID '(' args ')'` at `:149`. | The grammar cannot express a function value. The compiler also rejects a mention of a function name outside a call, in `resolveUnit`. |
+| **Strict** | Not in the grammar. There is no `lazy` form and no thunk syntax. | The evaluator. `runtime/src/eval.rs` evaluates operands before the operation. |
+| **No recursion** | Not in the grammar. The grammar cannot express the restriction. | Two layers: the compiler finds the cycle over the resolved call edges (`src/compile.ts:996`), and `runtime/src/verify.rs` rejects it on the call graph. The compiler's check covers leaves and value reads, not only functions. |
+| **Total branches** | `IfElse` at `:123` requires `'else' whenFalse=Expression`. There is no optional-else alternative. | The grammar. A missing `else` is a parse error. |
 
 > ### Two invariants the grammar cannot state
 >
@@ -271,37 +443,37 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 > Strictness is a property of the evaluator. Recursion is a property of the whole call graph, and
 > a rule in `src/moveby-lang.langium` can see only one declaration at a time.
 >
-> So both live where they can be checked. This is why `src/compile.ts:417` exists, and why
-> `runtime/src/verify.rs:344` exists even though the compiler already checked. Part 1 §02 gives
+> So both live where they can be checked. This is why the compiler's cycle check exists, and why
+> `runtime/src/verify.rs` exists even though the compiler already checked. Part 1 §02 gives
 > the reason for the second copy.
 
 ---
 
-## 07 · Terminals and comments
+## 09 · Terminals and comments
 
 ```
-hidden terminal WS:         /\s+/              src/moveby-lang.langium:108
-hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\// src/moveby-lang.langium:109
-hidden terminal SL_COMMENT: /\/\/[^\n\r]*/     src/moveby-lang.langium:110
+hidden terminal WS:         /\s+/              src/moveby-lang.langium:155
+hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\// src/moveby-lang.langium:156
+hidden terminal SL_COMMENT: /\/\/[^\n\r]*/     src/moveby-lang.langium:157
 
-terminal NUMBER:            /[0-9]+(\.[0-9]+)?/  src/moveby-lang.langium:112
-terminal ID:                /[_a-zA-Z][\w_]*/    src/moveby-lang.langium:113
-terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:114
+terminal NUMBER:            /[0-9]+(\.[0-9]+)?/  src/moveby-lang.langium:159
+terminal ID:                /[_a-zA-Z][\w_]*/    src/moveby-lang.langium:160
+terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:161
 ```
 
 | Terminal | What it accepts | What it rejects, and the consequence |
 |----------|-----------------|-------------------------------------|
 | `NUMBER` | `0`, `1`, `3.14`, `220.788` | No sign, no exponent. `-5` is unary minus applied to `5`. `1e6` does not parse — write `1000000`. |
-| `ID` | `s`, `_clock`, `phase2` | No leading digit. A leading underscore is allowed and carries no special meaning to the compiler. |
-| `STRING` | Either quote style | Used only by `import`, which the compiler ignores. See §08. |
+| `ID` | `s`, `_clock`, `phase2` | No leading digit, and no `$` — which is why no property can collide with `$kind` or `$args`. A leading underscore is allowed and carries no special meaning. |
+| `STRING` | Either quote style | Used by `import`, which the compiler ignores (§10), and by a call kind's arguments. |
 
 > ### `1e6` parses, and it does not mean a million
 >
-> `src/moveby-lang.langium:112` accepts digits and one optional decimal point. There is no exponent
+> `src/moveby-lang.langium:159` accepts digits and one optional decimal point. There is no exponent
 > form.
 >
 > The interesting part is that `1e6` **does not fail at the lexer**. `NUMBER` matches `1`, `ID`
-> matches `e6`, and the juxtaposition rule at `:99` reads the pair as multiplication. So `1e6`
+> matches `e6`, and the juxtaposition rule at `:146` reads the pair as multiplication. So `1e6`
 > compiles as `1 * e6` and the error is:
 >
 > ```
@@ -319,19 +491,17 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:114
 > in full: `1000000` parses and gives the expected value. Part 9 lists an exponent form as a
 > to-do item.
 
-## 08 · What the grammar accepts and the compiler ignores
+## 10 · What the grammar accepts and the compiler ignores
 
 One form parses and then does nothing.
 
 ```moveby-lang
-import { spring, lerp } from './lib/fn.moveby'    // parses. Has no effect.
+import { spring, lerp } from './lib/fn.moveby'
+out field value = 1
 ```
 
-`src/moveby-lang.langium:53` defines `ImportDecl`. `src/compile.ts:120` never reads it. The declaration
-list is filtered for `StateDecl` at `:124` and for `FunDecl` at `:134`, and `ImportDecl` is not
-collected at all.
-
-So a program with an `import` compiles, and the imported names are then **unknown names**:
+`src/moveby-lang.langium:100` defines `ImportDecl`. The compiler's collect stage never reads it,
+and the imported names are then **unknown names**:
 
 ```
 unknown function `spring`
@@ -344,9 +514,9 @@ Part 9 lists multi-file resolution as a to-do item with its design question atta
 
 ---
 
-> Sources read for this part: `src/moveby-lang.langium` in full, `src/compile.ts` lines 84–160 and
-> 225–400, `runtime/src/eval.rs` lines 149–221, `runtime/tests/runtime.rs`, and
-> `examples/projectile.moveby`. The precedence table in §04 was derived from the delegation chain
-> in the grammar, not from a comment. The `import` behaviour in §08 was checked by reading which
-> declaration types `src/compile.ts:120` filters for. Line references point at the source as read
-> on **2026-10-03**. **Names and rules are stable. Line numbers move.**
+> Sources read for this part: `src/moveby-lang.langium` in full, `src/compile.ts`, `src/evaluate.ts`,
+> `runtime/src/eval.rs`, `runtime/tests/runtime.rs`, and `examples/`. The precedence table in §05 was
+> derived from the delegation chain in the grammar, not from a comment. The `import` behaviour in
+> §10 was checked by reading which declaration types the compiler's collect stage filters for. Line
+> references point at the source as read on **2026-11-29**. **Names and rules are stable. Line
+> numbers move.**

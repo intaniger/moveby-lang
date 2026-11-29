@@ -2,25 +2,38 @@
 
 A small pure functional language over numbers.
 
-A program declares a STATE record and a set of functions. Evaluating the entry function against
-one STATE record yields **one number**. There is nothing else in the language: no strings, no
-collections, no effects, and no state carried between calls.
+A program declares its inputs and its results. The inputs are a STATE record, which the host
+supplies every frame, and `static input` values, which the host supplies once, at init. The
+results are **named outputs**: numeric `out field` values, and `object` records of numeric
+properties. Evaluating a program yields **one record per frame** — each output under its name,
+each object carrying `$kind`. Strings appear only as a call kind's literal arguments, carried
+into the result untouched; there are no other strings, no collections, no effects, and no state
+carried between calls.
 
 ```moveby-lang
-state { s }
+state { position }
+static input { tree, road_width }
 
-// Shared by more than one arm, so it is named once rather than written twice.
-let phase x = 0.6133x - 220.788
+let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
-let main =
-    if s < 345 then 350.1
-    else if s < 360 then 0.9267s + 30.3885
-    else if s < 570 then s + 5 - cos(phase(s))
-    else 1.2933s - 161.181
+out field camera_y = 2
+
+object tree_1 = tree {
+    x = road_width / 2, y = 0, z = 20,
+    scale = 1 + 0.2 sin(0.7 position)
+}
+
+object hello = text("HELLO") {
+    x = 0, y = 6, z = tree_1.z + 30,
+    alpha = 0, height = 3 ramp(20, 35)
+}
+
+WHEN position > 20 { hello.alpha = 1 }
+WHEN position > 30 { hello.alpha = 0.5, camera_y = 3 }
 ```
 
 This is **not** an animation system and not a renderer. It computes numbers. A host that wants
-to animate something calls it and does the animating itself.
+to animate something evaluates it per frame and does the animating itself.
 
 ## Documentation
 
@@ -30,10 +43,10 @@ the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 | Part | For |
 |------|-----|
 | [1 Overview](docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
-| [2 Language](docs/02-language.md) | grammar, syntax, precedence, the twelve builtins |
-| [3 Compiler](docs/03-compiler.md) | the five stages, frame layout, the diagnostic contract |
+| [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, grammar, precedence, the twelve builtins |
+| [3 Compiler](docs/03-compiler.md) | the six stages, frame layout, the diagnostic contract |
 | [4 Bytecode](docs/04-bytecode.md) | all 31 instructions and their stack effects |
-| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the twenty error codes |
+| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the twenty-two error codes |
 | [6 Runtime](docs/06-runtime.md) | the dispatch loop, a traced frame, the four guarantees |
 | [7 Testing](docs/07-testing.md) | the gate, the hostile suite, the differential harness |
 | [8 Recipes](docs/08-recipes.md) | add an instruction, end to end |
@@ -57,8 +70,8 @@ Breaking any of them invalidates a proof in `runtime/src/verify.rs`.
 ```
 src/                     the compiler — Langium front end, TypeScript
   moveby-lang.langium           the grammar; the header states the invariants
-  compile.ts             five stages: collect, check, acyclic, emit, link
-  evaluate.ts            a reference evaluator, for tests and differential checking
+  compile.ts             six stages: collect, resolve, acyclic, emit, link
+  evaluate.ts            a reference evaluator, plus init/draw for static inputs
   index.ts               parse + compile; the only call a host needs
   generated/             Langium output — committed, never hand-edited
 runtime/                 the runtime — Rust, no dependencies, compiles to WASM
@@ -135,9 +148,11 @@ answers. Until one is chosen, the language stays single-type.
 
 ## Status
 
-A scaffold, and green: 69 front-end tests, 35 runtime tests, 2 differential tests, 1 doctest.
-The grammar, the five compiler stages, both proofs, the evaluator and the differential harness
-are in place.
+A scaffold, and green: 119 front-end tests, 39 runtime tests, 3 differential tests, 1 doctest.
+The grammar, the six compiler stages, both proofs, the evaluator and the differential harness
+are in place. A program states its results as outputs — fields and objects — with `static
+input` values bound at init, dotted reads across outputs, and `WHEN` overrides; `compileSource`
+returns a manifest beside the bytecode.
 
 **The one real gap is the seam between the two halves.** The compiler emits a TypeScript
 object; the runtime consumes a Rust struct; nothing serialises between them. Today the only

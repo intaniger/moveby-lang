@@ -1,12 +1,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // moveby-lang — a small pure functional language over numbers.
 //
-// A program declares a STATE record and a set of functions. Evaluating the entry
-// function against one STATE record yields one number. There is nothing else: no
-// strings, no collections, no effects, no state carried between calls.
+// A program declares its inputs and its results. The inputs are a STATE record, which the
+// host supplies every frame, and `static input` values, which the host supplies once, at
+// init. The results are named outputs: `out field` values and `object` records of numeric
+// properties, with `WHEN` blocks that override an output while a condition holds. Evaluating
+// one output leaf against the input record yields one number; a frame's result is the record
+// of every output under its name.
 //
-// Four properties are load-bearing. Each one buys something the runtime depends on,
-// and breaking any of them invalidates a proof in `runtime/src/verify.rs`.
+// Four properties are load-bearing. Each one buys something the runtime depends on, and
+// breaking any of them invalidates a proof in `runtime/src/verify.rs`.
 //
 //   FIRST-ORDER      A function is never a value. There is no lambda, and a parameter
 //                    is always a number. So every call site is known and saturated,
