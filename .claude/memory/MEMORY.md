@@ -16,9 +16,12 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-29 rename to moveby-lang](session_log_20261129_rename_to_moveby_lang.md) — revamp kickoff; renamed ride → moveby-lang; then the decision queue page, `static input`, and the RFC `state-to-outputs` (`proposed`, OQ = ∅, awaiting T3)
 - [2026-11-29 language redesign](session_log_20261129_language_redesign.md) — continues the rename thread: `state → outputs` (`object` always output, `export field`, no `let main`); `assets` required at init; E1–E3 closed; forks A–H open in `.claude/docs/moveby-lang-redesign-20261129.md`
 - [2026-11-29 state-to-outputs built](session_log_20261129_state_to_outputs.md) — R8 executive order; all 8 phases implemented and gated, one commit per phase; 8 comprehension questions booked in debt `D`; T9 waits on the owner
+- [2026-11-29 cucumber e2e plan](session_log_20261129_cucumber_e2e_plan.md) — RFC `cucumber-e2e` (`proposed`, OQ1–7 folded, awaiting T3): 11 single-purpose step sentences, 5 world slots, generated vocabulary; begins after `state-to-outputs` T9
+- [2026-11-30 cucumber e2e build](session_log_20261130_cucumber_e2e_build.md) — R8 order; `implemented`; suite in `e2e/` on local `main` (not pushed); 552 scenarios + 58 expected failures; found defects D4–D12; 4 questions in `D`
 
 ## Feedback
 
+- [Tests from a case catalogue](feedback_tests_from_a_case_catalogue.md) — aim at every edge case; `n/a` or gap rows, two-way traceability
 - [Commit by feature](feedback_commit_by_feature.md) — one working end-to-end step per commit, never by layer
 - [Ask the purpose of an experiment](feedback_ask_purpose_of_experiment.md) — a design question wants one representative before/after, not full coverage
 - [moveby-lang is the core syntax](feedback_moveby_lang_is_the_core_syntax.md) — one language (formerly ride); every scene value follows its rules; flag forms that break moveby-lang's rules; new-form spelling is Tiger's call
