@@ -7,6 +7,13 @@ const support = [
     'features/steps/**/*.ts',
 ];
 
+// The gate runs every scenario that must pass.
 export default {
+    import: support,
+    tags: 'not @bug and not @must-fail',
+};
+
+// `scripts/expected-failures.mjs` runs the others, one process each, and demands a failure.
+export const expected = {
     import: support,
 };

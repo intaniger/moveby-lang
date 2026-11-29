@@ -10,11 +10,18 @@ export interface Written {
     value: number;
 }
 
-export type Literal = number;
+/** A frame value: a number, a call name, or the list of a call kind's arguments. */
+export type Literal = number | string | Array<number | string>;
 
 const NUMBER = /NaN|-?Infinity|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-const WHOLE_NUMBER = new RegExp(`^(?:${NUMBER.source})$`);
+const STRING = /"(?:[^"\\]|\\.)*"/;
+const LIST = /\[.*\]/;
 const NAME = /[_a-zA-Z]\w*/.source;
+
+const WHOLE_NUMBER = new RegExp(`^(?:${NUMBER.source})$`);
+const WHOLE_STRING = new RegExp(`^(?:${STRING.source})$`);
+/** One list item and the comma or the end after it. */
+const ITEM = new RegExp(`\\s*(${STRING.source}|[^,"\\s]+)\\s*(,|$)`, 'y');
 
 export function parseF32(text: string): Written {
     if (!WHOLE_NUMBER.test(text)) {
@@ -23,6 +30,29 @@ export function parseF32(text: string): Written {
         );
     }
     return { text, value: Number(text) };
+}
+
+function parseScalar(text: string): number | string {
+    return WHOLE_STRING.test(text) ? (JSON.parse(text) as string) : parseF32(text).value;
+}
+
+function parseList(body: string): Array<number | string> {
+    const items: Array<number | string> = [];
+    let at = 0;
+    while (body.slice(at).trim() !== '') {
+        ITEM.lastIndex = at;
+        const match = ITEM.exec(body);
+        if (!match || (match[2] === ',' && body.slice(ITEM.lastIndex).trim() === '')) {
+            throw new Error(`\`[${body}]\` is not a list of numbers and "strings"`);
+        }
+        items.push(parseScalar(match[1]));
+        at = ITEM.lastIndex;
+    }
+    return items;
+}
+
+export function parseLiteral(text: string): Literal {
+    return text.startsWith('[') ? parseList(text.slice(1, -1)) : parseScalar(text);
 }
 
 defineParameterType({
@@ -39,6 +69,6 @@ defineParameterType({
 
 defineParameterType({
     name: 'literal',
-    regexp: NUMBER,
-    transformer: (text: string): Literal => parseF32(text).value,
+    regexp: [STRING, LIST, NUMBER],
+    transformer: (text: string) => parseLiteral(text),
 });

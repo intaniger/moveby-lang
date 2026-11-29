@@ -1,14 +1,39 @@
 // The Given and When sentences. A Given states an input. A When moves one lifecycle arrow:
 // compile, initialise, or draw one frame.
+//
+// A bare form and its table form share one function: Gherkin cannot attach an empty table.
 
-import { Given, When } from '@cucumber/cucumber';
-import { compileSource, init } from '../../src/index.js';
+import { readFile } from 'node:fs/promises';
+import { Given, When, type DataTable } from '@cucumber/cucumber';
+import { compileSource, init, InitError } from '../../src/index.js';
+import { readInputs, toStateRecord } from '../support/inputs.js';
 import type { MovebyWorld } from '../support/world.js';
 
+const EXAMPLES = new URL('../../examples/', import.meta.url);
+
+/**
+ * @does Takes the doc string as the program text.
+ * @reads -
+ * @writes source
+ */
 Given('the program:', function (this: MovebyWorld, text: string) {
     this.setSource(text);
 });
 
+/**
+ * @does Takes `examples/<name>.moveby` as the program text.
+ * @reads -
+ * @writes source
+ */
+Given('the example {string}', async function (this: MovebyWorld, name: string) {
+    this.setSource(await readFile(new URL(`${name}.moveby`, EXAMPLES), 'utf8'));
+});
+
+/**
+ * @does Compiles the program. A rejected program fills `failure`.
+ * @reads source
+ * @writes compiled or failure
+ */
 // No `catch`: the compiler returns diagnostics, so a throw is a compiler bug and fails here.
 When('the program is compiled', async function (this: MovebyWorld) {
     const result = await compileSource(this.requireSource());
@@ -19,10 +44,60 @@ When('the program is compiled', async function (this: MovebyWorld) {
     }
 });
 
+function initialise(world: MovebyWorld, table?: DataTable): void {
+    const { bytecode, manifest } = world.requireCompiled();
+    const statics = readInputs(table, manifest.static, 'static input');
+    try {
+        // `fromEntries` makes an own property even for the name `__proto__`.
+        world.setInstance(init(bytecode, Object.fromEntries(statics)));
+    } catch (error) {
+        if (!(error instanceof InitError)) throw error;
+        world.setFailure({ stage: 'initialisation', error, asserted: false });
+    }
+}
+
+/**
+ * @does Initialises the compiled program with no static input.
+ * @reads compiled
+ * @writes instance or failure
+ */
 When('the program is initialised', function (this: MovebyWorld) {
-    this.setInstance(init(this.requireCompiled().bytecode, {}));
+    initialise(this);
 });
 
-When('frame {string} is drawn', function (this: MovebyWorld, frame: string) {
-    this.setFrame(frame, this.requireInstance().draw([]));
+/**
+ * @does Initialises the compiled program with the static inputs of the table.
+ * @reads compiled
+ * @writes instance or failure
+ */
+When('the program is initialised with static input:', function (this: MovebyWorld, t: DataTable) {
+    initialise(this, t);
 });
+
+function draw(world: MovebyWorld, frame: string, table?: DataTable): void {
+    const instance = world.requireInstance();
+    const { state } = world.requireCompiled().manifest;
+    const record = toStateRecord(readInputs(table, state, 'state field'), state);
+    world.setFrame(frame, instance.draw(record));
+}
+
+/**
+ * @does Draws one frame of a program that declares no state, and names it.
+ * @reads instance
+ * @writes frames[name]
+ */
+When('frame {string} is drawn', function (this: MovebyWorld, frame: string) {
+    draw(this, frame);
+});
+
+/**
+ * @does Draws one frame with the state record of the table, and names it.
+ * @reads instance
+ * @writes frames[name]
+ */
+When(
+    'frame {string} is drawn with state:',
+    function (this: MovebyWorld, frame: string, table: DataTable) {
+        draw(this, frame, table);
+    },
+);
