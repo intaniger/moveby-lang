@@ -1170,12 +1170,10 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | 0        | 0 | 2    | 2        |
       | 1        | 5 | 2    | 1.4      |
 
-  # Defect D13. From +0 to -0, `b - a` is -0, so `u` has the wrong sign: the step runs backward.
-  # A range `k..-k` meets it whenever the host sends k = 0.
-  @INT-41 @bug @D13
+  # The step holds from `+0` to `-0`, where `b - a` is `-0`, and for `k..-k` whenever the
+  # host sends k = 0.
+  @INT-41
   Scenario: an empty range from +0 to -0 gives c before a
-    Fails with: mirrored is 2, expected 1
-
     Given the program:
       """
       state { position, k }
@@ -1188,10 +1186,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | k        | 0  |
     Then in frame "f", mirrored is 1
 
-  @INT-41 @bug @D13
+  @INT-41
   Scenario: an empty range from +0 to -0 gives d after a
-    Fails with: mirrored is 1, expected 2
-
     Given the program:
       """
       state { position, k }
@@ -1204,10 +1200,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | k        | 0 |
     Then in frame "f", mirrored is 2
 
-  @INT-41 @bug @D13
+  @INT-41
   Scenario: a spring over an empty range from +0 to -0 gives c before a
-    Fails with: y is 2, expected 1
-
     Given the program:
       """
       state { position }
@@ -1219,10 +1213,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | position | -1 |
     Then in frame "f", y is 1
 
-  @INT-41 @bug @D13
+  @INT-41
   Scenario: a spring over an empty range from +0 to -0 gives d after a
-    Fails with: y is 1, expected 2
-
     Given the program:
       """
       state { position }
@@ -1273,12 +1265,11 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | -5       | -Infinity | 0        | 2 |
       | 0        | -Infinity | Infinity | 2 |
 
-  # Defect D14. When the input and `a` are one infinity, `x - a` is NaN. When both ends are
-  # +Infinity, `b - a` is NaN. Either way `u` is NaN, and NaN gives `d`.
-  @INT-43 @bug @D14
+  # When the input and `a` are one infinity, `x - a` is NaN, so the end rule carries the
+  # value: `c` at `a`. Both ends `+Infinity` is an empty range, and the step gives `c`
+  # before it.
+  @INT-43
   Scenario: an input at an infinite start gives c
-    Fails with: y is 2, expected 1
-
     Given the program:
       """
       state { position, start, end }
@@ -1292,10 +1283,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | end      | 0         |
     Then in frame "f", y is 1
 
-  @INT-43 @bug @D14
+  @INT-43
   Scenario: an input at the infinite start of a reversed range gives c
-    Fails with: y is 2, expected 1
-
     Given the program:
       """
       state { position, start, end }
@@ -1309,10 +1298,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | end      | 0        |
     Then in frame "f", y is 1
 
-  @INT-43 @bug @D14
+  @INT-43
   Scenario: an empty range at +Infinity gives c before it
-    Fails with: y is 2, expected 1
-
     Given the program:
       """
       state { position, start, end }
@@ -1326,10 +1313,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | end      | Infinity |
     Then in frame "f", y is 1
 
-  @INT-43 @bug @D14
+  @INT-43
   Scenario: a spring with the input at an infinite start gives c
-    Fails with: y is 2, expected 1
-
     Given the program:
       """
       state { position, start, end }

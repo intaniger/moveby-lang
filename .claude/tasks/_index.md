@@ -126,7 +126,7 @@ Found by `cucumber-e2e`, measured 2026-11-30, Node 22.18, `df70fb7` sources. Sti
   14 = 5.3 s, then heap exhaustion. Same for user functions. `G`/`F`. **No test anywhere.**
 
 Found by the `interpolate` behaviour rows, measured 2026-11-30, Node 22.18, `eef2efa` sources.
-Open. Both are the lowering's `u = (x - a) / (b - a)` taking a sign or a NaN that the end rule
+Both were the lowering's `u = (x - a) / (b - a)` taking a sign or a NaN that the end rule
 does not (`src/compile.ts`, `emitInterpolate`). Both are linear and spring alike.
 
 - **D13** an empty range from `+0` to `-0` runs its step backward: `b - a` is `-0`.
@@ -137,6 +137,15 @@ does not (`src/compile.ts`, `emitInterpolate`). Both are linear and spring alike
   1..2`, `a = x = -Infinity` → 2 (handbook: exactly `c` at `a`, so 1). `C`. `@bug @D14` on
   `INT-43`. Not `-Infinity..-Infinity` at `-Infinity`: that range is empty, and `d` is right
   there (`INT-42`), so a repair must keep it.
+
+**Repaired 2026-11-30** — owner order ("fix the `@bug` scenarios of
+`e2e/features/interpolate.feature`"), no RFC; the fork in CASES.md question 7 closed with it:
+the compiler changed, the handbook stands. The end rule now runs before the lowering in
+`emitInterpolate`: `a == b` is a step on `x < a` directly (`Eq` + `Lt`, still six slots per
+form), then `x == a` gives `c` exactly, then `u` and its two tests as before. The rule's value
+at an infinite `a` and at `+0..-0` no longer rides on the division, and every silent path is
+bit-identical. `@bug @D13` / `@bug @D14`, their `Fails with:` lines and the CASES.md defect
+notes are gone. No `src/` file but `compile.ts`, no `runtime/src` change.
 
 ### Known gap, no plan written yet
 

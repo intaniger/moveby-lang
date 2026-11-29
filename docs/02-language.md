@@ -304,19 +304,24 @@ expressions, so a bound can read a state field, a sibling or `tree_1.z`.
 `src/moveby-lang.langium:136`
 
 It lowers to instructions the language already has. All five operands run once each, before any
-branch.
+branch. The end rule speaks first, and the lowering only where the rule is silent.
 
 ```
-u = (x - a) / (b - a)
-if u <= 0 then c else if u < 1 then c + (d - c) * u else d
+if a == b then if x < a then c else d
+else if x == a then c
+else
+    u = (x - a) / (b - a)
+    if u <= 0 then c else if u < 1 then c + (d - c) * u else d
 ```
 
 | Case | Result |
 |------|--------|
 | `b < a` | The input range runs backward: `c` at and above `a`, `d` at and below `b`. |
 | `d < c` | The value runs down. |
-| `a == b` | A step: `c` before `a`, `d` from `a` onward. |
-| `x` is `NaN` | `d`. Both comparisons are false. |
+| `a == b` | A step: `c` before `a`, `d` from `a` onward. `-0 == 0`, so this holds from `+0` to `-0` too, where `b - a` would be `-0`. |
+| `x == a` with `a` infinite | `c`, from the rule. The lowering alone would give `d` there: `x - a` is `NaN`. |
+| `x` is `NaN` | `d`. It fails every comparison it enters. |
+| `u` is `NaN` | `d`, at a `NaN` bound and inside an infinite range. Both progress comparisons are false. |
 
 Three rules of shape:
 

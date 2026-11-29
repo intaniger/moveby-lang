@@ -2,20 +2,15 @@
 
 ## Status — latest (2026-11-30)
 
-All three phases are built. `npm run check` is green: 142 vitest tests, 818 scenarios that must
-pass, 8 `@bug` and 29 `@must-fail` scenarios that must fail, 220 catalogue rows, 39 runtime
-tests, 4 differential tests and 1 doctest. `runtime/src` did not change. The board holds the
-lifecycle state.
+All three phases are built. `npm run check` is green: 142 vitest tests, 826 scenarios that must
+pass, 29 `@must-fail` scenarios that must fail, 220 catalogue rows, 39 runtime tests, 4
+differential tests and 1 doctest. `runtime/src` did not change. The board holds the lifecycle
+state.
 
-**Two defects break two ticked Requirements.** The behaviour rows found them after the build.
-
-- **D13.** An empty range from `+0` to `-0` runs its step backward. `k..-k` meets it when `k` is
-  0. Row `INT-41`.
-- **D14.** In a range that is not empty, an input at an infinite `a` gives `d`, not `c`. So does
-  `+Infinity..+Infinity` at a finite input. Row `INT-43`.
-
-In both, the lowering gives a sign or a NaN that the handbook's rule does not. This plan records
-them. It does not repair them.
+**D13 and D14 were found against two ticked Requirements, and are repaired** (2026-11-30,
+owner order). The end rule now runs before the lowering in `emitInterpolate`: `a == b` is a
+step on `x < a` directly, and `x == a` gives `c` exactly, so `+0..-0` and an input at an
+infinite `a` no longer ride on the quotient. Rows `INT-41` and `INT-43` carry the scenarios.
 
 **Where the build differs from the plan as approved.**
 
@@ -30,13 +25,15 @@ them. It does not repair them.
   also got its test counts.
 - One vitest test was added: `every preset matches its own closed form at u = 0.25`.
 
-**Two questions for the owner.**
+**One question for the owner.**
 
 - A `NaN` input gives `d`, because both comparisons are false. This follows from the lowering, but
   it hides a fault in the input. `max`, `min` and `clamp` give `NaN` there, by the owner's rule of
   2026-10-25. The row `INT-04` is **pinned** until the owner rules.
-- D13 and D14: should the compiler follow the handbook's rule, or should the handbook state the
-  exceptions? Question 7 in `e2e/CASES.md`.
+
+The second question was D13 and D14: whether the compiler should follow the handbook's rule, or
+the handbook state the exceptions. The order to repair the `@bug` scenarios closed it on
+2026-11-30 — the compiler follows the rule, and the handbook stands.
 
 **Two gaps.**
 
@@ -341,10 +338,8 @@ out field elevation =
 Functional:
 
 - [x] `interpolate x: a..b -> c..d` parses in every expression position.
-- [ ] The value is exactly `c` at and before `a`, and exactly `d` at and after `b`, for every curve.
-  Not met when the range is not empty, `a` is infinite, and the input is at `a`: D14.
-- [ ] When `a == b`, the value is `c` before `a` and `d` from `a` onward, in both evaluators.
-  Not met for `+0..-0` (D13), or for `+Infinity..+Infinity` (D14).
+- [x] The value is exactly `c` at and before `a`, and exactly `d` at and after `b`, for every curve.
+- [x] When `a == b`, the value is `c` before `a` and `d` from `a` onward, in both evaluators.
 - [x] Each of the four curves matches its stretched closed form between `a` and `b`.
 - [x] Just before `b`, each curve is within 0.01% of `|d − c|` from `d`.
 - [x] A nested `interpolate` does not change the values of the outer one.

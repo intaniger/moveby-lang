@@ -1017,14 +1017,19 @@ function emitFunction(
     };
 
     /**
-     * `interpolate x: a..b -> c..d`, as
+     * `interpolate x: a..b -> c..d`, as the handbook states it:
      *
-     *   u = (x - a) / (b - a)
-     *   if u <= 0 then c else if u < 1 then <between> else d
+     *   a == b: a step — c before a, d from a onward
+     *   x == a: exactly c
+     *   otherwise u = (x - a) / (b - a), and u <= 0 gives c, u < 1 gives <between>, else d
      *
      * where `<between>` is `c + (d - c) * u` on the straight line, and
-     * `d + (c - d) * spring(u)` on a spring. When `a == b`, `u` is infinite, or NaN at
-     * `x == a`. NaN fails both tests, so the result is `d`: the form is a step at `a`.
+     * `d + (c - d) * spring(u)` on a spring. The two comparisons are the end rule; the
+     * division is the lowering, which speaks where the rule is silent. A NaN bound or the
+     * inside of an infinite range leaves `u` NaN, and NaN fails both progress tests, so the
+     * result is `d`. The rule needs its own test at `a` because `x - a` is NaN there when
+     * `a` is infinite, and it needs its own step test because `b - a` is `-0` from `+0` to
+     * `-0`, which would give `u` the wrong sign.
      */
     const emitInterpolate = (e: Interpolate, base: number, spring: string | undefined): void => {
         const load = (slot: keyof typeof INTERPOLATE_SLOT): void => {
@@ -1040,14 +1045,6 @@ function emitFunction(
             walk(operand);
             code.push({ op: 'StoreLocal', index: base + offset });
         });
-
-        load('input');
-        load('inputStart');
-        code.push({ op: 'Sub' });
-        load('inputEnd');
-        load('inputStart');
-        code.push({ op: 'Sub' }, { op: 'Div' });
-        code.push({ op: 'StoreLocal', index: base + INTERPOLATE_SLOT.progress });
 
         const alongLine = (): void => {
             load('outputStart');
@@ -1068,10 +1065,53 @@ function emitFunction(
         };
         const between = spring === undefined ? alongLine : (): void => alongSpring(spring);
 
+        // The end rule first. `a == b` is a step: `c` before `a`, `d` from `a` on.
         emitBranch(
-            () => compareProgress(0, 'Le'),
-            () => load('outputStart'),
-            () => emitBranch(() => compareProgress(1, 'Lt'), between, () => load('outputEnd')),
+            () => {
+                load('inputStart');
+                load('inputEnd');
+                code.push({ op: 'Eq' });
+            },
+            () =>
+                emitBranch(
+                    () => {
+                        load('input');
+                        load('inputStart');
+                        code.push({ op: 'Lt' });
+                    },
+                    () => load('outputStart'),
+                    () => load('outputEnd'),
+                ),
+            // A non-empty range gives `c` exactly at `a`, even at an infinite `a`. The
+            // rest is the lowering, where the rule is silent.
+            () =>
+                emitBranch(
+                    () => {
+                        load('input');
+                        load('inputStart');
+                        code.push({ op: 'Eq' });
+                    },
+                    () => load('outputStart'),
+                    () => {
+                        load('input');
+                        load('inputStart');
+                        code.push({ op: 'Sub' });
+                        load('inputEnd');
+                        load('inputStart');
+                        code.push({ op: 'Sub' }, { op: 'Div' });
+                        code.push({ op: 'StoreLocal', index: base + INTERPOLATE_SLOT.progress });
+                        emitBranch(
+                            () => compareProgress(0, 'Le'),
+                            () => load('outputStart'),
+                            () =>
+                                emitBranch(
+                                    () => compareProgress(1, 'Lt'),
+                                    between,
+                                    () => load('outputEnd'),
+                                ),
+                        );
+                    },
+                ),
         );
     };
 

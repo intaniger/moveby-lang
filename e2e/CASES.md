@@ -188,9 +188,9 @@ The last column holds one of:
 | INT-38 | ten `interpolate` side by side in one output | the value | interpolate.feature |
 | INT-39 | a compile after a refused `interpolate` program | not affected | interpolate.feature |
 | INT-40 | an empty range at zero, with either sign on each end except `+0..-0` | the step of INT-03 | interpolate.feature |
-| INT-41 | an empty range from `+0` to `-0`, also `k..-k` at `k = 0` | the step of INT-03: `c` before `a`, `d` after. **Defect D13** | interpolate.feature |
+| INT-41 | an empty range from `+0` to `-0`, also `k..-k` at `k = 0` | the step of INT-03: `c` before `a`, `d` after | interpolate.feature |
 | INT-42 | infinite bounds, at and outside the ends, and inside an infinite range | the end value; inside, the value of the lowering | interpolate.feature |
-| INT-43 | an input at the infinite `a` of a range that is not empty; `+Infinity..+Infinity` at a finite input | `c`. **Defect D14** | interpolate.feature |
+| INT-43 | an input at the infinite `a` of a range that is not empty; `+Infinity..+Infinity` at a finite input | `c` | interpolate.feature |
 | INT-44 | comments and line breaks between the form's tokens | ignored; a line comment can hide the curve clause | interpolate.feature |
 | INT-45 | `wobbly`, `stiff` and `noWobble` in the Rust runtime | gap P3: no program in `examples/` uses them, so the differential harness never runs them. One line per curve in `examples/interpolate.moveby` closes it |
 | INT-46 | a curve helper in the manifest | n/a: no sentence reads the manifest. `test/compile.test.ts`, `interpolate: curves` |
@@ -206,7 +206,8 @@ the compiler computed them: the lowering with `Math.fround` at each step, and th
 rule (exactly `c` at and before `a`, exactly `d` at and after `b`, and a step when `a == b`). It
 also gives the lowering that implements the rule. Where the rule speaks, the rule gives the
 expected value. Where the rule is silent (a `NaN` bound, the inside of an infinite range), the
-lowering gives it. D13 and D14 are the cells where the two disagree.
+lowering gives it. D13 and D14 were the cells where the two disagreed; the compiler now tests
+the rule before it lowers (repaired 2026-11-30, owner order), and the two agree everywhere.
 
 **Form card.**
 
@@ -255,8 +256,8 @@ not a name read: INT-29.
 | requirement | rows |
 |-------------|------|
 | parses in every expression position | INT-05, INT-06, INT-08, INT-32, INT-44 |
-| exactly `c` at and before `a`, exactly `d` at and after `b`, every curve | INT-01, INT-02, INT-04, INT-11, INT-42. Broken by D14: INT-43 |
-| `a == b` is a step, in both evaluators | INT-03, INT-18, INT-40. Broken by D13: INT-41 |
+| exactly `c` at and before `a`, exactly `d` at and after `b`, every curve | INT-01, INT-02, INT-04, INT-11, INT-42, INT-43 |
+| `a == b` is a step, in both evaluators | INT-03, INT-18, INT-40, INT-41 |
 | each curve matches its stretched closed form | INT-10, INT-12, INT-30 |
 | within 0.01% of the move just before `b` | INT-24 |
 | a nested form leaves the outer values | INT-07 |
@@ -282,7 +283,8 @@ now here too: the two sides of the `wobbly` peak (INT-12).
 | `fpDelta` six slots short | INT-07 spring in spring. Vitest also catches it |
 | the line written as `Mix` | INT-01, INT-02, INT-35, INT-36, INT-40 |
 
-The 8 `@bug` scenarios of D13 and D14 fail with their stated symptoms.
+D13 and D14 were repaired 2026-11-30 on the owner's order; their 8 scenarios pass and carry no
+`@bug` tag. The rule now runs before the lowering (`src/compile.ts`, `emitInterpolate`).
 
 **Test-design findings.** Before this change, each spring program used one curve, so a helper
 wired to the wrong body passed everything (INT-30 fixes it). INT-17's comment named the lowering
@@ -423,7 +425,3 @@ Each of these is a **pinned** row, or a place where two sources disagree.
    zero-parameter `e6` does not. Which should change?
 6. INT-04: `interpolate` of a `NaN` input gives the output end `d`, so a fault in the input is hidden.
    Should it give `NaN`, like `max`, `min` and `clamp`?
-7. INT-41, INT-43 (D13, D14): the handbook's lowering gives `d` in three places where its end rule
-   and its `a == b` row give `c`. The places are `+0..-0`, an input at the infinite `a` of a
-   range that is not empty, and `+Infinity..+Infinity`. The suite follows the rule. Should the
-   compiler change, or should the handbook state the exceptions?
