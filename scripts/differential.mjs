@@ -22,6 +22,7 @@ const SAMPLES = 400;
 const RANGES = {
     'ramp.moveby': [0, 800],
     'projectile.moveby': [0, 6],
+    'scene.moveby': [0, 10],
 };
 
 function rustOp(op) {
@@ -115,13 +116,27 @@ for (const file of files) {
     }
 
     const [lo, hi] = RANGES[file] ?? [0, 1];
-    // One case set per output. Phase 1 outputs are all fields, so the record carries each
-    // value under the output's own name.
-    const outputCases = b.outputs.map((out) => {
+    // One case set per leaf. The Rust output table is flat function indices, so an object
+    // output contributes one entry per property, in output order.
+    const leaves = [];
+    for (const out of b.outputs) {
+        if (out.type === 'field') {
+            leaves.push({ label: out.name, func: out.func });
+        } else {
+            for (const p of out.properties) {
+                leaves.push({ label: `${out.name}.${p.name}`, func: p.func });
+            }
+        }
+    }
+    const outputCases = leaves.map((leaf) => {
         const cases = [];
         for (let i = 0; i <= SAMPLES; i++) {
             const s = Math.fround(lo + ((hi - lo) * i) / SAMPLES);
-            cases.push([s, evaluate(b, [s])[out.name]]);
+            const frame = evaluate(b, [s]);
+            const [objName, propName] = leaf.label.includes('.')
+                ? leaf.label.split('.')
+                : [leaf.label, undefined];
+            cases.push([s, propName === undefined ? frame[objName] : frame[objName][propName]]);
         }
         return cases;
     });
@@ -130,7 +145,7 @@ for (const file of files) {
     blocks.push(`
 #[test]
 fn differential_${ident}() {
-    // ${file} — ${b.funcs.length} function(s), ${b.outputs.length} output(s), ${b.code.length} instruction(s), swept over [${lo}, ${hi}]
+    // ${file} — ${b.funcs.length} function(s), ${leaves.length} output leaf(s), ${b.code.length} instruction(s), swept over [${lo}, ${hi}]
     let program = Program {
         code: vec![
             ${b.code.map(rustOp).join(',\n            ')},
@@ -138,7 +153,7 @@ fn differential_${ident}() {
         funcs: vec![
             ${b.funcs.map(rustFunc).join(',\n            ')},
         ],
-        outputs: vec![${b.outputs.map((o) => o.func).join(', ')}],
+        outputs: vec![${leaves.map((l) => l.func).join(', ')}],
         state_arity: ${b.stateArity},
     };
     let outputs: &[&[(f32, f32)]] = &[
@@ -146,7 +161,7 @@ fn differential_${ident}() {
     ];
     check("${file}", program, outputs);
 }`);
-    console.log(`${file}: ${b.code.length} instructions, ${b.outputs.length} output(s), ${outputCases[0]?.length ?? 0} samples per output`);
+    console.log(`${file}: ${b.code.length} instructions, ${leaves.length} output leaf(s), ${outputCases[0]?.length ?? 0} samples per leaf`);
 }
 
 await writeFile(OUT, header + blocks.join('\n') + '\n');

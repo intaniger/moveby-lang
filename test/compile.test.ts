@@ -222,6 +222,109 @@ describe('objects', () => {
 
 // ── reads ───────────────────────────────────────────────────────────────────────
 
+describe('reads', () => {
+    test('one object reads another object\'s property', async () => {
+        const b = await build(`
+            static input { tree }
+            object tree_1 = tree { z = 20 }
+            object hello = text("HELLO") { z = tree_1.z + 30 }
+        `);
+        expect(run(b, [1]).tree_1).toEqual({ z: 20 });
+        expect(run(b, [1]).hello).toEqual({ z: 50 });
+        // The read is a plain call to the other leaf.
+        const call = b.code.find((o) => o.op === 'Call');
+        expect(call).toEqual({
+            op: 'Call',
+            target: b.funcs.find((f) => f.name === 'tree_1.z')!.entry,
+            arity: 0,
+            fpDelta: 0,
+        });
+    });
+
+    test('a field is read by its name', async () => {
+        const b = await build('out field base = 2\nout field doubled = base * 2');
+        expect(run(b)).toEqual({ base: 2, doubled: 4 });
+        // The bare read costs a call to the leaf, and the leaf re-runs per read.
+        const call = b.code.find((o) => o.op === 'Call');
+        expect(call && 'target' in call && call.target).toBe(
+            b.funcs.find((f) => f.name === 'base')!.entry,
+        );
+    });
+
+    test('a zero-parameter let is read by its name', async () => {
+        const b = await build(`
+            let spot_z = 20
+            object hello = text("HELLO") { z = spot_z + 30 }
+        `);
+        expect(run(b, []).hello).toEqual({ z: 50 });
+    });
+
+    test('a zero-parameter let can still be called', async () => {
+        const b = await build(`
+            let spot_z = 20
+            object hello = text("HELLO") { z = spot_z() + 30 }
+        `);
+        expect(run(b, []).hello).toEqual({ z: 50 });
+    });
+
+    test('a read of an unknown property names the object and the property', async () => {
+        const unknownObject = await errorsOf(
+            'static input { tree }\nobject t = tree { z = tree_9.q + 1 }',
+        );
+        expect(unknownObject.join(' ')).toMatch(/`tree_9` is not a declared object/);
+        expect(unknownObject.join(' ')).toMatch(/`q`/);
+        const unknownProperty = await errorsOf(
+            'static input { tree }\nobject t = tree { z = t.q + 1 }',
+        );
+        expect(unknownProperty.join(' ')).toMatch(/`t` has no property `q`/);
+    });
+
+    test('a cycle between two properties is rejected and named', async () => {
+        const errors = await errorsOf(`
+            object a = text("A") { x = b.y + 1 }
+            object b = text("B") { y = a.x + 1 }
+        `);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/`a\.x` is recursive \(a\.x → b\.y → a\.x\)/);
+        expect(errors[0]).toMatch(/frame bound provable/);
+    });
+
+    test('a property that reads its own bare name is a cycle', async () => {
+        // `x = x + 1` does not read a top-level `x`: inside the block, `x` is the sibling.
+        const errors = await errorsOf('static input { tree }\nobject t = tree { x = x + 1 }');
+        expect(errors.join(' ')).toMatch(/`t\.x` is recursive \(t\.x → t\.x\)/);
+    });
+
+    test('a bare sibling name reads the sibling property', async () => {
+        const b = await build(`
+            state { x }
+            static input { tree }
+            object t = tree { x = 3, y = x + 1 }
+        `);
+        // `x` inside the block is the sibling, not the state field.
+        expect(run(b, [99, 1]).t).toEqual({ x: 3, y: 4 });
+    });
+
+    test('a sibling shadows a top-level let of the same name', async () => {
+        const b = await build(`
+            let height = 10
+            static input { tree }
+            object t = tree { height = 1, y = height, z = height() }
+        `);
+        // The bare read takes the sibling; the call still names the function.
+        expect(run(b, [1]).t).toEqual({ height: 1, y: 1, z: 10 });
+    });
+
+    test('a local let binding shadows a sibling', async () => {
+        // The name is read only inside the `let … in` body, so no binding can leak past it.
+        const b = await build(`
+            static input { tree }
+            object t = tree { x = 2, y = let x = 5 in x }
+        `);
+        expect(run(b, [1]).t).toEqual({ x: 2, y: 5 });
+    });
+});
+
 // ── static inputs ───────────────────────────────────────────────────────────────
 
 describe('static input', () => {

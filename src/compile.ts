@@ -1,17 +1,21 @@
 // The compiler: a `moveby-lang` source file becomes bytecode the Rust runtime can verify and run.
 //
-// Five stages. Each one names what it rejects, because every error in this language is a
-// compile-time error — the runtime's only run-time fault is an input record that is too short.
+// Six stages. Each one names what it rejects, because every error in this language is a
+// compile-time error — the runtime's only run-time faults are an input record that is too short
+// and a static value missing at init.
 //
-//   1. collect    gather the state record, the outputs, and the functions
-//   2. check      names, arity, and the first-order rule
-//   3. acyclic    reject recursion, so the runtime's frame bound is provable
-//   4. emit       walk each function body to postfix, with jump placeholders
-//   5. link       lay the functions out, then patch call targets and jump offsets
+//   1. collect    gather the input record, the outputs, and the functions
+//   2. resolve    give every name one target, per expression, with its scope
+//   3. acyclic    reject recursion over the resolved edges, so the frame bound is provable
+//   4. check      arity, and the first-order rule
+//   5. emit       walk each function body to postfix, with jump placeholders
+//   6. link       lay the functions out, then patch call targets and jump offsets
 //
-// Stage 4 does NOT simplify the arithmetic. The shape the author wrote is the shape that runs.
-// That is deliberate: an algebraic simplifier reassociates, `f32` addition is not associative,
-// and a reader comparing source to behaviour would have to account for the difference.
+// Stages 2 and 4 run inside one pass over every unit; the order of the reports is stage 3
+// first, then the rest. Stage 5 does NOT simplify the arithmetic. The shape the author wrote
+// is the shape that runs. That is deliberate: an algebraic simplifier reassociates, `f32`
+// addition is not associative, and a reader comparing source to behaviour would have to
+// account for the difference.
 
 import type {
     Expression,
@@ -155,6 +159,54 @@ interface EmitUnit {
     name: string;
     params: string[];
     body: Expression;
+    /** The enclosing object, when this unit is a property leaf of it. */
+    owner?: string;
+    /** The property names of that object: what a bare name can read inside the block. */
+    siblings?: Set<string>;
+}
+
+// ── resolved names ──────────────────────────────────────────────────────────────
+
+/** What one name occurrence means. Resolution gives each name exactly one target. */
+type Resolved =
+    | { kind: 'local'; slot: number }
+    | { kind: 'input'; slot: number }
+    /** A read of an output value: a `Call` to that leaf. */
+    | { kind: 'leaf'; name: string }
+    /** A call of, or a bare read of, a zero-parameter `let` function. */
+    | { kind: 'func'; name: string; arity: number }
+    /** A fault the resolve stage already reported; emit keeps the stack shape. */
+    | { kind: 'zero' };
+
+const ZERO: Resolved = { kind: 'zero' };
+
+/** Every top-level name, in one namespace, with its wire slot or declaration. */
+interface Symbols {
+    /** State fields and static inputs, keyed by name, valued by wire slot. */
+    inputs: Map<string, number>;
+    funcs: Map<string, FunDecl>;
+    /** Field-output names; each is also the name of its leaf. */
+    fields: Set<string>;
+    /** Object names, keyed to their property names. */
+    objects: Map<string, Set<string>>;
+}
+
+interface WalkScope {
+    /** The enclosing object, when the walk is inside its block. */
+    owner: string | undefined;
+    siblings: Set<string>;
+    /** This expression's local bindings. Fresh per expression; a binding never crosses one. */
+    slots: Map<string, number>;
+    /** The unit's shared slot counter, so separate expressions of one leaf never collide. */
+    frame: { n: number };
+}
+
+interface ResolvedUnit {
+    name: string;
+    targets: Map<Expression, Resolved>;
+    /** Every leaf or function this unit's body calls, directly. */
+    callees: Set<string>;
+    frame: number;
 }
 
 // ── the compiler ────────────────────────────────────────────────────────────────
@@ -240,28 +292,18 @@ export function compile(ast: AstProgram): CompileResult {
     const byName = new Map<string, FunDecl>();
     for (const f of funcs) if (!byName.has(f.name)) byName.set(f.name, f);
 
-    // ── 3. acyclic (needs only names, so it runs before emission) ───────────
-    // Reported here rather than left to the runtime verifier: the compiler knows the names,
-    // so it can say which cycle, and a name is more use than an opcode index.
-    for (const f of funcs) {
-        const cycle = findCycle(f.name, byName);
-        if (cycle) {
-            errors.push({
-                message:
-                    `\`${f.name}\` is recursive (${cycle.join(' → ')}). ` +
-                    'moveby-lang forbids recursion: an acyclic call graph is what makes the ' +
-                    'frame bound provable at compile time.',
-                at: f.name,
-            });
-            break; // one report is enough; the whole cycle is named
-        }
-    }
-
     if (errors.length > 0) return { ok: false, errors };
 
-    // ── 2 + 4. check and emit, one walk per unit ────────────────────────────
-    // Output leaves first, in output order: one leaf per field, one per object property, in
-    // the order the source declares them. The `let` functions follow in declaration order.
+    // ── 2 + 4. resolve every unit, with its own scope ────────────────────────
+    const symbols: Symbols = {
+        inputs: new Map(),
+        funcs: byName,
+        fields: new Set(fields.map((f) => f.name)),
+        objects: new Map(objects.map((o) => [o.name, new Set(o.properties.map((p) => p.name))])),
+    };
+    stateFields.forEach((n, i) => symbols.inputs.set(n, i));
+    staticInputs.forEach((n, j) => symbols.inputs.set(n, stateFields.length + j));
+
     const outputDecls = ast.declarations.filter(
         (d) => isFieldDecl(d) || isObjectDecl(d),
     ) as (FieldDecl | ObjectDecl)[];
@@ -270,8 +312,15 @@ export function compile(ast: AstProgram): CompileResult {
         if (isFieldDecl(d)) {
             units.push({ name: d.name, params: [], body: d.value });
         } else {
+            const siblings = new Set(d.properties.map((p) => p.name));
             for (const p of d.properties) {
-                units.push({ name: `${d.name}.${p.name}`, params: [], body: p.value });
+                units.push({
+                    name: `${d.name}.${p.name}`,
+                    params: [],
+                    body: p.value,
+                    owner: d.name,
+                    siblings,
+                });
             }
         }
     }
@@ -282,20 +331,56 @@ export function compile(ast: AstProgram): CompileResult {
             body: f.body,
         });
     }
-    const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
+
+    const resolved = new Map<string, ResolvedUnit>();
     for (const unit of units) {
-        emitted.set(
+        resolved.set(unit.name, resolveUnit(unit, symbols, errors));
+    }
+
+    // ── 3. acyclic, over the resolved edges ─────────────────────────────────
+    // Reported before every other fault: the compiler knows the names, so it can say which
+    // cycle, and a name is more use than an opcode index.
+    const unitNames = new Set(units.map((u) => u.name));
+    const adjacency = new Map<string, Set<string>>();
+    for (const unit of units) {
+        const r = resolved.get(unit.name)!;
+        adjacency.set(
             unit.name,
-            emitFunction(unit, stateFields, staticInputs, byName, order(units), errors),
+            new Set([...r.callees].filter((n) => unitNames.has(n))),
         );
     }
+    for (const unit of units) {
+        const cycle = findCycle(unit.name, adjacency);
+        if (cycle) {
+            return {
+                ok: false,
+                errors: [
+                    {
+                        message:
+                            `\`${cycle[0]}\` is recursive (${cycle.join(' → ')}). ` +
+                            'moveby-lang forbids recursion: an acyclic call graph is what makes the ' +
+                            'frame bound provable at compile time.',
+                        at: cycle[0],
+                    },
+                ],
+            };
+        }
+    }
+
     if (errors.length > 0) return { ok: false, errors };
 
-    // ── 5. link ─────────────────────────────────────────────────────────────
-    const orderNames = order(units);
+    // ── 5. emit ─────────────────────────────────────────────────────────────
+    const linkOrder = units.map((u) => u.name);
+    const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
+    for (const unit of units) {
+        const r = resolved.get(unit.name)!;
+        emitted.set(unit.name, emitFunction(unit, r, linkOrder, errors));
+    }
+
+    // ── 6. link ─────────────────────────────────────────────────────────────
     const layout: Func[] = [];
     let cursor = 0;
-    for (const name of orderNames) {
+    for (const name of linkOrder) {
         const e = emitted.get(name)!;
         layout.push({ name, entry: cursor, len: e.code.length, arity: e.arity, frame: e.frame });
         cursor += e.code.length;
@@ -310,8 +395,8 @@ export function compile(ast: AstProgram): CompileResult {
                 // Jump targets are emitted relative to the function, then rebased.
                 code.push({ ...instr, target: instr.target + f.entry });
             } else if (instr.op === 'Call') {
-                // `target` holds a placeholder index into `orderNames`; swap it for the entry.
-                const calleeName = orderNames[instr.target];
+                // `target` holds a placeholder index into `linkOrder`; swap it for the entry.
+                const calleeName = linkOrder[instr.target];
                 code.push({
                     op: 'Call',
                     target: entryOf.get(calleeName)!,
@@ -353,38 +438,258 @@ export function compile(ast: AstProgram): CompileResult {
     };
 }
 
-/** The link order of a set of emit units: the order they were collected in. */
-function order(units: EmitUnit[]): string[] {
-    return units.map((u) => u.name);
-}
-
 /**
- * Compile one unit body. Jump targets are function-relative; `link` rebases them.
+ * Resolve every name in one unit's body.
  *
- * `linkOrder` is the layout the linker will use: a `Call` carries the callee's index in it as a
- * placeholder, which the linker swaps for the callee's entry.
+ * The scope follows the position in the source: a property leaf of an object reads its
+ * siblings by their bare names, and nothing else does. A `let … in` binding stays inside its
+ * own expression; the slot counter is the unit's, so separate expressions of one leaf never
+ * share a slot.
  */
-function emitFunction(
+function resolveUnit(
     unit: EmitUnit,
-    stateFields: string[],
-    staticInputs: string[],
-    byName: Map<string, FunDecl>,
-    linkOrder: string[],
+    symbols: Symbols,
     errors: Diagnostic[],
-): { code: Op[]; frame: number; arity: number } {
-    const code: Op[] = [];
-
-    // Frame layout: parameters first, then one slot per `let` in source order.
-    const slots = new Map<string, number>();
-    unit.params.forEach((p, i) => slots.set(p, i));
-    let frame = unit.params.length;
+): ResolvedUnit {
+    const targets = new Map<Expression, Resolved>();
+    const callees = new Set<string>();
 
     duplicates(unit.params).forEach((n) =>
         errors.push({ message: `duplicate parameter \`${n}\` in \`${unit.name}\``, at: unit.name }),
     );
 
+    const scope: WalkScope = {
+        owner: unit.owner,
+        siblings: unit.siblings ?? new Set<string>(),
+        slots: new Map<string, number>(),
+        frame: { n: 0 },
+    };
+    unit.params.forEach((p, i) => scope.slots.set(p, i));
+    scope.frame.n = unit.params.length;
+
+    const resolveExpr = (e: Expression, s: WalkScope): void => {
+        if (isNumberLiteral(e)) return;
+
+        if (isRef(e)) {
+            if (e.property !== undefined) {
+                // A dotted read names an object, then one of its properties. It is legal
+                // everywhere, also inside that object's own block.
+                const props = symbols.objects.get(e.name);
+                if (!props) {
+                    errors.push({
+                        message:
+                            `\`${e.name}\` is not a declared object, so it has no property \`${e.property}\`. ` +
+                            'A dotted read names an object, then one of its properties.',
+                        at: e.name,
+                    });
+                    targets.set(e, ZERO);
+                    return;
+                }
+                if (!props.has(e.property)) {
+                    errors.push({
+                        message: `\`${e.name}\` has no property \`${e.property}\`.`,
+                        at: `${e.name}.${e.property}`,
+                    });
+                    targets.set(e, ZERO);
+                    return;
+                }
+                const leaf = `${e.name}.${e.property}`;
+                targets.set(e, { kind: 'leaf', name: leaf });
+                callees.add(leaf);
+                return;
+            }
+
+            // A bare name, in priority order: local, sibling, input, field, function.
+            const slot = s.slots.get(e.name);
+            if (slot !== undefined) {
+                targets.set(e, { kind: 'local', slot });
+                return;
+            }
+            if (s.siblings.has(e.name) && s.owner !== undefined) {
+                const leaf = `${s.owner}.${e.name}`;
+                targets.set(e, { kind: 'leaf', name: leaf });
+                callees.add(leaf);
+                return;
+            }
+            const input = symbols.inputs.get(e.name);
+            if (input !== undefined) {
+                targets.set(e, { kind: 'input', slot: input });
+                return;
+            }
+            if (symbols.fields.has(e.name)) {
+                targets.set(e, { kind: 'leaf', name: e.name });
+                callees.add(e.name);
+                return;
+            }
+            const fn = symbols.funcs.get(e.name);
+            if (fn) {
+                if (fn.params.length > 0) {
+                    // The first-order rule. A function has no value, so it cannot be
+                    // mentioned except in a call.
+                    errors.push({
+                        message:
+                            `\`${e.name}\` is a function, so it cannot be used as a value. ` +
+                            'moveby-lang is first-order: write `' + e.name + '(…)` to call it.',
+                        at: e.name,
+                    });
+                    targets.set(e, ZERO);
+                } else {
+                    // A zero-parameter `let` reads like a value, and costs one call.
+                    targets.set(e, { kind: 'func', name: e.name, arity: 0 });
+                    callees.add(e.name);
+                }
+                return;
+            }
+            if (symbols.objects.has(e.name)) {
+                errors.push({
+                    message:
+                        `\`${e.name}\` is an object, so it cannot be used as a value. ` +
+                        `Read one property: write \`${e.name}.property\`.`,
+                    at: e.name,
+                });
+                targets.set(e, ZERO);
+                return;
+            }
+            errors.push({ message: `unknown name \`${e.name}\``, at: e.name });
+            targets.set(e, ZERO);
+            return;
+        }
+
+        if (isNegate(e)) {
+            resolveExpr(e.operand, s);
+            return;
+        }
+
+        if (isImplicitMul(e)) {
+            resolveExpr(e.left, s);
+            resolveExpr(e.right, s);
+            return;
+        }
+
+        if (isBinary(e)) {
+            resolveExpr(e.left, s);
+            resolveExpr(e.right, s);
+            return;
+        }
+
+        if (isLetIn(e)) {
+            resolveExpr(e.value, s);
+            let slot = s.slots.get(e.name);
+            if (slot === undefined) {
+                slot = s.frame.n++;
+            }
+            s.slots.set(e.name, slot);
+            targets.set(e, { kind: 'local', slot });
+            resolveExpr(e.body, s);
+            return;
+        }
+
+        if (isIfElse(e)) {
+            resolveExpr(e.condition, s);
+            resolveExpr(e.whenTrue, s);
+            resolveExpr(e.whenFalse, s);
+            return;
+        }
+
+        if (isCall(e)) {
+            const builtin = BUILTINS[e.callee];
+            if (builtin) {
+                if (e.args.length !== builtin.arity) {
+                    errors.push({
+                        message: `\`${e.callee}\` takes ${builtin.arity} argument(s), got ${e.args.length}`,
+                        at: e.callee,
+                    });
+                }
+                e.args.forEach((a) => resolveExpr(a, s));
+                return;
+            }
+
+            const callee = symbols.funcs.get(e.callee);
+            if (callee) {
+                if (e.args.length !== callee.params.length) {
+                    errors.push({
+                        message: `\`${e.callee}\` takes ${callee.params.length} argument(s), got ${e.args.length}`,
+                        at: e.callee,
+                    });
+                }
+                e.args.forEach((a) => resolveExpr(a, s));
+                targets.set(e, { kind: 'func', name: e.callee, arity: callee.params.length });
+                callees.add(e.callee);
+                return;
+            }
+
+            // A call always names a function. These names are something else, or nothing.
+            if (s.slots.has(e.callee) || symbols.inputs.has(e.callee)) {
+                errors.push({
+                    message:
+                        `\`${e.callee}\` is a number, not a function. ` +
+                        'moveby-lang is first-order, so only a declared function can be called.',
+                    at: e.callee,
+                });
+            } else if (symbols.fields.has(e.callee)) {
+                errors.push({
+                    message:
+                        `\`${e.callee}\` is an output, not a function. ` +
+                        'A call names a function; read an output by its bare name.',
+                    at: e.callee,
+                });
+            } else if (s.owner !== undefined && s.siblings.has(e.callee)) {
+                errors.push({
+                    message:
+                        `\`${e.callee}\` is a property, not a function. ` +
+                        `A call names a function; read the sibling by its bare name.`,
+                    at: e.callee,
+                });
+            } else if (symbols.objects.has(e.callee)) {
+                errors.push({
+                    message:
+                        `\`${e.callee}\` is an object, not a function. ` +
+                        `A call names a function; read a property: write \`${e.callee}.property\`.`,
+                    at: e.callee,
+                });
+            } else {
+                errors.push({ message: `unknown function \`${e.callee}\``, at: e.callee });
+            }
+            e.args.forEach((a) => resolveExpr(a, s));
+            targets.set(e, ZERO);
+            return;
+        }
+
+        errors.push({ message: 'unsupported expression' });
+    };
+
+    resolveExpr(unit.body, scope);
+
+    return { name: unit.name, targets, callees, frame: scope.frame.n };
+}
+
+/**
+ * Compile one unit body from its resolved targets. Jump targets are function-relative;
+ * `link` rebases them.
+ *
+ * `linkOrder` is the layout the linker will use: a `Call` carries the callee's index in it as
+ * a placeholder, which the linker swaps for the callee's entry.
+ */
+function emitFunction(
+    unit: EmitUnit,
+    resolved: ResolvedUnit,
+    linkOrder: string[],
+    errors: Diagnostic[],
+): { code: Op[]; frame: number; arity: number } {
+    const { targets, frame } = resolved;
+    const code: Op[] = [];
+
     /** Placeholder index into `linkOrder`; resolved to an entry by `link`. */
     const callPlaceholder = (name: string): number => linkOrder.indexOf(name);
+
+    const emitCall = (name: string, arity: number): void => {
+        code.push({
+            op: 'Call',
+            target: callPlaceholder(name),
+            arity,
+            fpDelta: 0, // the caller's own frame size; filled in below, once it is final
+        });
+    };
 
     const walk = (e: Expression): void => {
         if (isNumberLiteral(e)) {
@@ -393,38 +698,24 @@ function emitFunction(
         }
 
         if (isRef(e)) {
-            // Lexical scope: a local shadows a state field or a static input.
-            const slot = slots.get(e.name);
-            if (slot !== undefined) {
-                code.push({ op: 'LoadLocal', index: slot });
-                return;
+            const t = targets.get(e)!;
+            switch (t.kind) {
+                case 'local':
+                    code.push({ op: 'LoadLocal', index: t.slot });
+                    return;
+                case 'input':
+                    code.push({ op: 'LoadState', index: t.slot });
+                    return;
+                case 'leaf':
+                    emitCall(t.name, 0);
+                    return;
+                case 'func':
+                    emitCall(t.name, t.arity);
+                    return;
+                case 'zero':
+                    code.push({ op: 'Push', value: 0 });
+                    return;
             }
-            const field = stateFields.indexOf(e.name);
-            if (field >= 0) {
-                code.push({ op: 'LoadState', index: field });
-                return;
-            }
-            // A static input sits in the slot after the last state field.
-            const stat = staticInputs.indexOf(e.name);
-            if (stat >= 0) {
-                code.push({ op: 'LoadState', index: stateFields.length + stat });
-                return;
-            }
-            if (byName.has(e.name)) {
-                // The first-order rule. A function has no value, so it cannot be mentioned
-                // except in a call.
-                errors.push({
-                    message:
-                        `\`${e.name}\` is a function, so it cannot be used as a value. ` +
-                        'moveby-lang is first-order: write `' + e.name + '(…)` to call it.',
-                    at: e.name,
-                });
-                code.push({ op: 'Push', value: 0 }); // keep the stack shape for later checks
-                return;
-            }
-            errors.push({ message: `unknown name \`${e.name}\``, at: e.name });
-            code.push({ op: 'Push', value: 0 });
-            return;
         }
 
         if (isNegate(e)) {
@@ -446,6 +737,7 @@ function emitFunction(
             const op = ARITHMETIC[e.operator] ?? COMPARISONS[e.operator];
             if (!op) {
                 errors.push({ message: `unknown operator \`${e.operator}\`` });
+                code.push({ op: 'Push', value: 0 });
                 return;
             }
             code.push({ op });
@@ -454,12 +746,9 @@ function emitFunction(
 
         if (isLetIn(e)) {
             // The binding is evaluated once, here, and stored. Reads become `LoadLocal`.
+            // The slot was allocated by resolve, so emit and resolve agree on the frame.
+            const slot = (targets.get(e)! as { kind: 'local'; slot: number }).slot;
             walk(e.value);
-            let slot = slots.get(e.name);
-            if (slot === undefined) {
-                slot = frame++;
-            }
-            slots.set(e.name, slot);
             code.push({ op: 'StoreLocal', index: slot });
             walk(e.body);
             return;
@@ -487,54 +776,22 @@ function emitFunction(
         if (isCall(e)) {
             const builtin = BUILTINS[e.callee];
             if (builtin) {
-                if (e.args.length !== builtin.arity) {
-                    errors.push({
-                        message: `\`${e.callee}\` takes ${builtin.arity} argument(s), got ${e.args.length}`,
-                        at: e.callee,
-                    });
-                }
                 e.args.forEach(walk);
                 code.push({ op: builtin.op });
                 return;
             }
-
-            const callee = byName.get(e.callee);
-            if (!callee) {
-                // A parameter, local, or input with this name is a value, not a function.
-                if (
-                    slots.has(e.callee) ||
-                    stateFields.includes(e.callee) ||
-                    staticInputs.includes(e.callee)
-                ) {
-                    errors.push({
-                        message:
-                            `\`${e.callee}\` is a number, not a function. ` +
-                            'moveby-lang is first-order, so only a declared function can be called.',
-                        at: e.callee,
-                    });
-                } else {
-                    errors.push({ message: `unknown function \`${e.callee}\``, at: e.callee });
-                }
-                code.push({ op: 'Push', value: 0 });
+            const t = targets.get(e)!;
+            if (t.kind === 'func') {
+                e.args.forEach(walk);
+                emitCall(t.name, t.arity);
                 return;
             }
-            if (e.args.length !== callee.params.length) {
-                errors.push({
-                    message: `\`${e.callee}\` takes ${callee.params.length} argument(s), got ${e.args.length}`,
-                    at: e.callee,
-                });
-            }
-            e.args.forEach(walk);
-            code.push({
-                op: 'Call',
-                target: callPlaceholder(e.callee),
-                arity: callee.params.length,
-                fpDelta: 0, // the caller's own frame size; filled in below, once it is final
-            });
+            code.push({ op: 'Push', value: 0 }); // resolve already reported the fault
             return;
         }
 
-        errors.push({ message: 'unsupported expression' });
+        // Resolve rejects any other shape before emit runs.
+        code.push({ op: 'Push', value: 0 });
     };
 
     walk(unit.body);
@@ -564,8 +821,8 @@ function duplicates(names: string[]): string[] {
     return [...dupes];
 }
 
-/** Depth-first search for a cycle reachable from `start`, by function name. */
-function findCycle(start: string, byName: Map<string, FunDecl>): string[] | undefined {
+/** Depth-first search for a cycle reachable from `start`, over resolved call edges. */
+function findCycle(start: string, adjacency: Map<string, Set<string>>): string[] | undefined {
     const path: string[] = [];
     const onPath = new Set<string>();
     const done = new Set<string>();
@@ -573,12 +830,10 @@ function findCycle(start: string, byName: Map<string, FunDecl>): string[] | unde
     const visit = (name: string): string[] | undefined => {
         if (onPath.has(name)) return [...path.slice(path.indexOf(name)), name];
         if (done.has(name)) return undefined;
-        const decl = byName.get(name);
-        if (!decl) return undefined;
 
         onPath.add(name);
         path.push(name);
-        for (const callee of calleeNames(decl.body, byName)) {
+        for (const callee of adjacency.get(name) ?? []) {
             const found = visit(callee);
             if (found) return found;
         }
@@ -588,29 +843,4 @@ function findCycle(start: string, byName: Map<string, FunDecl>): string[] | unde
         return undefined;
     };
     return visit(start);
-}
-
-/** Every user function this expression calls, directly. */
-function calleeNames(e: Expression, byName: Map<string, FunDecl>): string[] {
-    const out: string[] = [];
-    const walk = (n: Expression): void => {
-        if (isCall(n)) {
-            if (byName.has(n.callee)) out.push(n.callee);
-            n.args.forEach(walk);
-        } else if (isBinary(n) || isImplicitMul(n)) {
-            walk(n.left);
-            walk(n.right);
-        } else if (isNegate(n)) {
-            walk(n.operand);
-        } else if (isLetIn(n)) {
-            walk(n.value);
-            walk(n.body);
-        } else if (isIfElse(n)) {
-            walk(n.condition);
-            walk(n.whenTrue);
-            walk(n.whenFalse);
-        }
-    };
-    walk(e);
-    return out;
 }

@@ -138,7 +138,7 @@ Juxtaposition infers Expression:
 Primary infers Expression:
     {infer Call} callee=ID '(' (args+=Expression (',' args+=Expression)*)? ')'
     | {infer NumberLiteral} value=NUMBER
-    | {infer Ref} name=ID
+    | {infer Ref} name=ID ('.' property=ID)?
     | '(' Expression ')';
 
 hidden terminal WS: /\s+/;

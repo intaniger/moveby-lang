@@ -24,6 +24,7 @@ export type MovebyLangKeywordNames =
     | "+"
     | ","
     | "-"
+    | "."
     | "/"
     | "<"
     | "<="
@@ -370,11 +371,13 @@ export interface Ref extends langium.AstNode {
     readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
     readonly $type: 'Ref';
     name: string;
+    property?: string;
 }
 
 export const Ref = {
     $type: 'Ref',
-    name: 'name'
+    name: 'name',
+    property: 'property'
 } as const;
 
 export function isRef(item: unknown): item is Ref {
@@ -704,6 +707,10 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             properties: {
                 name: {
                     name: Ref.name
+                },
+                property: {
+                    name: Ref.property,
+                    optional: true
                 }
             },
             superTypes: [Expression.$type]

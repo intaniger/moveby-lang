@@ -1,0 +1,17 @@
+// Two objects, and a read across the object boundary: the bird follows the sun by reading
+// `sun.x` with a dotted read. A read of one output by another is a plain call to that leaf,
+// so `sun.x` re-runs whenever the bird needs it.
+
+state { t }
+
+// A named function shared by more than one place, so it is written once.
+let wave a b = a + 6 sin(b t)
+
+object sun = text("SUN") {
+    x = 40 t, y = 0
+}
+
+object bird = text("BIRD") {
+    x = sun.x + 10,
+    y = wave(0, 1)
+}
