@@ -411,6 +411,153 @@ describe('static input', () => {
     });
 });
 
+// ── WHEN ────────────────────────────────────────────────────────────────────────
+
+describe('when', () => {
+    test('a WHEN sets a property while its condition holds', async () => {
+        const b = await build(`
+            state { position }
+            object hello = text("HELLO") { alpha = 0 }
+            WHEN position > 20 { hello.alpha = 1 }
+        `);
+        expect(run(b, [10]).hello.alpha).toBe(0);
+        expect(run(b, [30]).hello.alpha).toBe(1);
+    });
+
+    test('the rest value applies when the condition is false', async () => {
+        const b = await build(`
+            state { position }
+            object hello = text("HELLO") { alpha = 0 }
+            WHEN position > 20 { hello.alpha = 1 }
+        `);
+        expect(run(b, [-5]).hello.alpha).toBe(0);
+    });
+
+    test('a NaN condition counts as true', async () => {
+        // JumpIfFalse jumps on 0.0 only. NaN is not 0.0, so the override applies.
+        const b = await build(`
+            state { position }
+            object hello = text("HELLO") { alpha = 0 }
+            WHEN 0 / position { hello.alpha = 1 }
+        `);
+        expect(run(b, [0]).hello.alpha).toBe(1);
+    });
+
+    test('the later of two WHEN blocks wins where both hold', async () => {
+        const b = await build(`
+            state { position }
+            out field camera_y = 2
+            WHEN position > 20 { camera_y = 3 }
+            WHEN position > 30 { camera_y = 4 }
+        `);
+        // Neither holds.
+        expect(run(b, [10]).camera_y).toBe(2);
+        // Only the first holds, so the second nests inside its else arm.
+        expect(run(b, [25]).camera_y).toBe(3);
+        // Both hold, and the later block is the outermost.
+        expect(run(b, [35]).camera_y).toBe(4);
+    });
+
+    test('a WHEN sets a field', async () => {
+        const b = await build(`
+            state { position }
+            out field camera_y = 2
+            WHEN position > 50 { camera_y = 3 }
+        `);
+        expect(run(b, [60]).camera_y).toBe(3);
+        expect(run(b, [40]).camera_y).toBe(2);
+    });
+
+    test('a WHEN on an unknown target is rejected', async () => {
+        const unknownObject = await errorsOf(
+            'state { p }\nWHEN p > 1 { tree_9.q = 1 }',
+        );
+        expect(unknownObject.join(' ')).toMatch(/`tree_9` is not a declared object/);
+        const unknownProperty = await errorsOf(
+            'state { p }\nobject t = text("T") { x = 1 }\nWHEN p > 1 { t.q = 1 }',
+        );
+        expect(unknownProperty.join(' ')).toMatch(/`t` has no property `q`/);
+        const notAnOutput = await errorsOf('state { p }\nWHEN p > 1 { p = 1 }');
+        expect(notAnOutput.join(' ')).toMatch(/names no output this WHEN could set/);
+    });
+
+    test('a WHEN value that reads its own target is a cycle', async () => {
+        const errors = await errorsOf(`
+            out field camera_y = 2
+            WHEN 1 { camera_y = camera_y + 1 }
+        `);
+        expect(errors.join(' ')).toMatch(/`camera_y` is recursive \(camera_y → camera_y\)/);
+    });
+
+    test('WHEN is a reserved word', async () => {
+        const asLet = await errorsOf('let WHEN = 1\nout field value = 1');
+        expect(asLet.length).toBeGreaterThan(0);
+        const asName = await errorsOf('out field WHEN = 1');
+        expect(asName.length).toBeGreaterThan(0);
+    });
+
+    test('a bare name in a WHEN value reads the top-level name, not the target\'s sibling', async () => {
+        // The block sits outside every object block: `height` is the top-level `height`.
+        const b = await build(`
+            let height = 10
+            static input { tree }
+            object t = tree { height = 1, y = 0 }
+            WHEN 1 { t.y = height }
+        `);
+        expect(run(b, [1]).t.y).toBe(10);
+        // The sibling would be written dotted.
+        const dotted = await build(`
+            let height = 10
+            static input { tree }
+            object t = tree { height = 1, y = 0 }
+            WHEN 1 { t.y = t.height }
+        `);
+        expect(run(dotted, [1]).t.y).toBe(1);
+    });
+
+    test('in the same leaf, the rest value still reads the sibling', async () => {
+        const b = await build(`
+            let height = 10
+            static input { tree }
+            object t = tree { height = 1, y = height }
+            WHEN 0 { t.y = height }
+        `);
+        // The condition is false, so the rest value applies — and it reads the sibling.
+        expect(run(b, [1]).t.y).toBe(1);
+    });
+
+    test('a WHEN value and the rest value with one bare name resolve to different targets, and neither is a cycle', async () => {
+        // If the rest value's `height` resolved to the top-level let, or the WHEN value's to
+        // the sibling, one leaf would read itself and the acyclic stage would reject the
+        // program. It compiles, and each read takes its own target.
+        const b = await build(`
+            let height = 10
+            static input { tree }
+            object t = tree { height = 1, y = height }
+            WHEN 0 { t.y = height }
+        `);
+        expect(run(b, [1]).t.y).toBe(1);
+        const flipped = await build(`
+            let height = 10
+            static input { tree }
+            object t = tree { height = 1, y = height }
+            WHEN 1 { t.y = height }
+        `);
+        expect(run(flipped, [1]).t.y).toBe(10);
+    });
+
+    test('a let in a WHEN condition does not reach the rest value', async () => {
+        // `u` is a binding of the condition's own scope. If it leaked into the leaf's other
+        // expression, the rest value would read it — instead it is an unknown name.
+        const errors = await errorsOf(`
+            static input { tree }
+            object t = tree { y = u }
+            WHEN let u = 1 in u { t.y = 2 }
+        `);
+        expect(errors).toEqual(['unknown name `u`']);
+    });
+});
+
 // ── operators ───────────────────────────────────────────────────────────────────
 
 describe('operators', () => {

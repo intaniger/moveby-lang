@@ -38,7 +38,18 @@ entry Program:
     (declarations+=Declaration)*;
 
 Declaration:
-    StateDecl | StaticDecl | ImportDecl | FunDecl | FieldDecl | ObjectDecl;
+    StateDecl | StaticDecl | ImportDecl | FunDecl | FieldDecl | ObjectDecl | WhenDecl;
+
+// An override of one or more outputs while its condition holds. The compiler folds every
+// block that targets one output into that output's leaf, as nested `if`: the last block in
+// the file is the outermost, so it wins where two conditions both hold.
+WhenDecl:
+    'WHEN' condition=Expression '{' targets+=WhenTarget (',' targets+=WhenTarget)* '}';
+
+// A target names an output: an object's property as `object.property`, or a field by its
+// bare name.
+WhenTarget:
+    name=ID ('.' property=ID)? '=' value=Expression;
 
 // A named result. One leaf function per output; the result record carries it under `name`.
 FieldDecl:

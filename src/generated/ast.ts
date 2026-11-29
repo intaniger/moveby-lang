@@ -32,6 +32,7 @@ export type MovebyLangKeywordNames =
     | "=="
     | ">"
     | ">="
+    | "WHEN"
     | "^"
     | "else"
     | "field"
@@ -52,7 +53,7 @@ export type MovebyLangKeywordNames =
 export type MovebyLangTokenNames = MovebyLangTerminalNames | MovebyLangKeywordNames;
 
 export interface Binary extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Binary';
     left: Expression;
     operator: '*' | '+' | '-' | '/' | '<' | '<=' | '==' | '>' | '>=' | '^';
@@ -71,7 +72,7 @@ export function isBinary(item: unknown): item is Binary {
 }
 
 export interface Call extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Call';
     args: Array<Expression>;
     callee: string;
@@ -104,7 +105,7 @@ export function isCallKind(item: unknown): item is CallKind {
     return reflection.isInstance(item, CallKind.$type);
 }
 
-export type Declaration = FieldDecl | FunDecl | ImportDecl | ObjectDecl | StateDecl | StaticDecl;
+export type Declaration = FieldDecl | FunDecl | ImportDecl | ObjectDecl | StateDecl | StaticDecl | WhenDecl;
 
 export const Declaration = {
     $type: 'Declaration'
@@ -161,7 +162,7 @@ export function isFunDecl(item: unknown): item is FunDecl {
 }
 
 export interface IfElse extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'IfElse';
     condition: Expression;
     whenFalse: Expression;
@@ -180,7 +181,7 @@ export function isIfElse(item: unknown): item is IfElse {
 }
 
 export interface ImplicitMul extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'ImplicitMul';
     left: Expression;
     right: Expression;
@@ -229,7 +230,7 @@ export function isKindArg(item: unknown): item is KindArg {
 }
 
 export interface LetIn extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'LetIn';
     body: Expression;
     name: string;
@@ -263,7 +264,7 @@ export function isNameKind(item: unknown): item is NameKind {
 }
 
 export interface Negate extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Negate';
     operand: Expression;
 }
@@ -278,7 +279,7 @@ export function isNegate(item: unknown): item is Negate {
 }
 
 export interface NumberLiteral extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'NumberLiteral';
     value: number;
 }
@@ -368,7 +369,7 @@ export function isProgram(item: unknown): item is Program {
 }
 
 export interface Ref extends langium.AstNode {
-    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty;
+    readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Ref';
     name: string;
     property?: string;
@@ -444,6 +445,42 @@ export function isStaticField(item: unknown): item is StaticField {
     return reflection.isInstance(item, StaticField.$type);
 }
 
+export interface WhenDecl extends langium.AstNode {
+    readonly $container: Program;
+    readonly $type: 'WhenDecl';
+    condition: Expression;
+    targets: Array<WhenTarget>;
+}
+
+export const WhenDecl = {
+    $type: 'WhenDecl',
+    condition: 'condition',
+    targets: 'targets'
+} as const;
+
+export function isWhenDecl(item: unknown): item is WhenDecl {
+    return reflection.isInstance(item, WhenDecl.$type);
+}
+
+export interface WhenTarget extends langium.AstNode {
+    readonly $container: WhenDecl;
+    readonly $type: 'WhenTarget';
+    name: string;
+    property?: string;
+    value: Expression;
+}
+
+export const WhenTarget = {
+    $type: 'WhenTarget',
+    name: 'name',
+    property: 'property',
+    value: 'value'
+} as const;
+
+export function isWhenTarget(item: unknown): item is WhenTarget {
+    return reflection.isInstance(item, WhenTarget.$type);
+}
+
 export type MovebyLangAstType = {
     Binary: Binary
     Call: Call
@@ -470,6 +507,8 @@ export type MovebyLangAstType = {
     StateField: StateField
     StaticDecl: StaticDecl
     StaticField: StaticField
+    WhenDecl: WhenDecl
+    WhenTarget: WhenTarget
 }
 
 export class MovebyLangAstReflection extends langium.AbstractAstReflection {
@@ -749,6 +788,35 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             properties: {
                 name: {
                     name: StaticField.name
+                }
+            },
+            superTypes: []
+        },
+        WhenDecl: {
+            name: WhenDecl.$type,
+            properties: {
+                condition: {
+                    name: WhenDecl.condition
+                },
+                targets: {
+                    name: WhenDecl.targets,
+                    defaultValue: []
+                }
+            },
+            superTypes: [Declaration.$type]
+        },
+        WhenTarget: {
+            name: WhenTarget.$type,
+            properties: {
+                name: {
+                    name: WhenTarget.name
+                },
+                property: {
+                    name: WhenTarget.property,
+                    optional: true
+                },
+                value: {
+                    name: WhenTarget.value
                 }
             },
             superTypes: []

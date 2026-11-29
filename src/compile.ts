@@ -25,6 +25,7 @@ import type {
     Program as AstProgram,
     StateDecl,
     StaticDecl,
+    WhenDecl,
 } from './generated/ast.js';
 import {
     isBinary,
@@ -41,6 +42,7 @@ import {
     isRef,
     isStateDecl,
     isStaticDecl,
+    isWhenDecl,
 } from './generated/ast.js';
 
 // ── the instruction set, mirroring runtime/src/op.rs ────────────────────────────
@@ -203,10 +205,26 @@ interface WalkScope {
 
 interface ResolvedUnit {
     name: string;
+    /** The body emit walks: the author's expression, or the WHEN-lowered join of it. */
+    body: Expression;
     targets: Map<Expression, Resolved>;
     /** Every leaf or function this unit's body calls, directly. */
     callees: Set<string>;
     frame: number;
+}
+
+/** One `WHEN` override that targets one output, in file order. */
+interface WhenPiece {
+    condition: Expression;
+    value: Expression;
+}
+
+/**
+ * A synthetic `if` node for the WHEN lowering. The pieces were resolved before the join, so
+ * the tree emit walks is already resolved; no Langium parser built it.
+ */
+function ifElse(condition: Expression, whenTrue: Expression, whenFalse: Expression): Expression {
+    return { $type: 'IfElse', condition, whenTrue, whenFalse } as unknown as Expression;
 }
 
 // ── the compiler ────────────────────────────────────────────────────────────────
@@ -252,6 +270,8 @@ export function compile(ast: AstProgram): CompileResult {
         errors.push({ message: `duplicate function \`${n}\``, at: n }),
     );
 
+    const whens = ast.declarations.filter(isWhenDecl) as WhenDecl[];
+
     // One top-level namespace. Inputs, outputs and functions cannot share a name.
     duplicates([
         ...stateFields,
@@ -287,6 +307,39 @@ export function compile(ast: AstProgram): CompileResult {
             message:
                 'a program declares no output. Write `out field name = expression` or `object name = kind { … }` to state a result.',
         });
+    }
+
+    // A WHEN target must name an output that exists: `object.property`, or a bare field name.
+    // A bare name never names a sibling here: a WHEN block sits outside every object block.
+    for (const w of whens) {
+        for (const t of w.targets) {
+            if (t.property !== undefined) {
+                const o = objects.find((d) => d.name === t.name);
+                if (!o) {
+                    errors.push({
+                        message:
+                            `\`${t.name}\` is not a declared object, so \`${t.name}.${t.property}\` names no output this WHEN could set.`,
+                        at: `${t.name}.${t.property}`,
+                    });
+                    continue;
+                }
+                if (!o.properties.some((p) => p.name === t.property)) {
+                    errors.push({
+                        message:
+                            `\`${t.name}\` has no property \`${t.property}\`, so \`${t.name}.${t.property}\` names no output this WHEN could set.`,
+                        at: `${t.name}.${t.property}`,
+                    });
+                    continue;
+                }
+            } else if (!fields.some((f) => f.name === t.name)) {
+                errors.push({
+                    message:
+                        `\`${t.name}\` names no output this WHEN could set. ` +
+                        'A WHEN target names a field by its bare name, or an object\'s property as `object.property`.',
+                    at: t.name,
+                });
+            }
+        }
     }
 
     const byName = new Map<string, FunDecl>();
@@ -332,9 +385,21 @@ export function compile(ast: AstProgram): CompileResult {
         });
     }
 
+    // Every WHEN that targets one leaf, in file order. The last block in the file is the
+    // outermost, so it wins where two conditions both hold.
+    const whenPieces = new Map<string, WhenPiece[]>();
+    for (const w of whens) {
+        for (const t of w.targets) {
+            const leaf = t.property !== undefined ? `${t.name}.${t.property}` : t.name;
+            const list = whenPieces.get(leaf) ?? [];
+            list.push({ condition: w.condition, value: t.value });
+            whenPieces.set(leaf, list);
+        }
+    }
+
     const resolved = new Map<string, ResolvedUnit>();
     for (const unit of units) {
-        resolved.set(unit.name, resolveUnit(unit, symbols, errors));
+        resolved.set(unit.name, resolveUnit(unit, whenPieces.get(unit.name) ?? [], symbols, errors));
     }
 
     // ── 3. acyclic, over the resolved edges ─────────────────────────────────
@@ -439,15 +504,21 @@ export function compile(ast: AstProgram): CompileResult {
 }
 
 /**
- * Resolve every name in one unit's body.
+ * Resolve every name in one unit's body, then fold its WHEN overrides in.
  *
  * The scope follows the position in the source: a property leaf of an object reads its
- * siblings by their bare names, and nothing else does. A `let … in` binding stays inside its
- * own expression; the slot counter is the unit's, so separate expressions of one leaf never
- * share a slot.
+ * siblings by their bare names, and nothing else does — a WHEN condition or value sits
+ * outside every object block, so it reads top-level names only. A `let … in` binding stays
+ * inside its own expression; the slot counter is the unit's, so separate expressions of one
+ * leaf never share a slot.
+ *
+ * The pieces were gathered in file order; the last one becomes the outermost `if`, so it
+ * wins where two conditions both hold. Each expression is resolved before the join, so the
+ * joined tree is already resolved when emit walks it.
  */
 function resolveUnit(
     unit: EmitUnit,
+    pieces: WhenPiece[],
     symbols: Symbols,
     errors: Diagnostic[],
 ): ResolvedUnit {
@@ -660,7 +731,26 @@ function resolveUnit(
 
     resolveExpr(unit.body, scope);
 
-    return { name: unit.name, targets, callees, frame: scope.frame.n };
+    // Each WHEN expression resolves outside every object block, with its own bindings.
+    const outside: WalkScope = {
+        owner: undefined,
+        siblings: new Set<string>(),
+        slots: new Map<string, number>(),
+        frame: scope.frame,
+    };
+    for (const piece of pieces) {
+        resolveExpr(piece.condition, { ...outside, slots: new Map<string, number>() });
+        resolveExpr(piece.value, { ...outside, slots: new Map<string, number>() });
+    }
+
+    // The join: each earlier piece nests into the else arm of the next, so the last piece in
+    // the file is the outermost and wins where two conditions both hold.
+    let body = unit.body;
+    for (const piece of pieces) {
+        body = ifElse(piece.condition, piece.value, body);
+    }
+
+    return { name: unit.name, body, targets, callees, frame: scope.frame.n };
 }
 
 /**
@@ -794,7 +884,7 @@ function emitFunction(
         code.push({ op: 'Push', value: 0 });
     };
 
-    walk(unit.body);
+    walk(resolved.body);
     code.push({ op: 'Ret' });
 
     // `fpDelta` is the caller's frame size, which is only final once the whole body is walked
