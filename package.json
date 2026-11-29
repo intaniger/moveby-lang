@@ -21,6 +21,7 @@
         "clean": "rm -rf out *.tsbuildinfo",
         "test": "vitest run",
         "test:watch": "vitest",
+        "test:e2e": "cucumber-js",
         "test:runtime": "cargo test --manifest-path runtime/Cargo.toml",
         "build:wasm": "wasm-pack build runtime --release --target web --out-dir ../dist --features wasm",
         "check": "npm run test && npm run test:runtime"
@@ -29,8 +30,10 @@
         "langium": "~4.3.0"
     },
     "devDependencies": {
+        "@cucumber/cucumber": "~13.3.0",
         "@types/node": "~20.19.42",
         "langium-cli": "~4.3.0",
+        "tsx": "~4.23.15",
         "typescript": "~5.9.3",
         "vitest": "~3.2.7"
     }
