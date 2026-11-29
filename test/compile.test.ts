@@ -1189,6 +1189,114 @@ describe('diagnostics', () => {
     });
 });
 
+// ── interpolate ─────────────────────────────────────────────────────────────────
+
+/** The field `y` of a one-state-field program, drawn at one input. */
+const yAt = (b: Bytecode, input: number): number => run(b, [input]).y;
+
+/** A program whose one output is `y = <expression>`, over one state field. */
+const overPosition = (expression: string): Promise<Bytecode> =>
+    build(`state { position } out field y = ${expression}`);
+
+describe('interpolate: linear', () => {
+    // Every number below is exact in `f32`: the ranges are chosen so no step rounds.
+    test('the value is c before a, d after b, and on the line between', async () => {
+        const b = await overPosition('interpolate position: 20..30 -> 100..200');
+        expect([0, 20, 22.5, 25, 30, 99].map((p) => yAt(b, p))).toEqual([100, 100, 125, 150, 200, 200]);
+    });
+
+    test('a reversed input range runs backward', async () => {
+        const b = await overPosition('interpolate position: 30..20 -> 100..200');
+        expect([40, 30, 27.5, 20, 0].map((p) => yAt(b, p))).toEqual([100, 100, 125, 200, 200]);
+    });
+
+    test('a reversed output range runs down', async () => {
+        const b = await overPosition('interpolate position: 20..30 -> 200..100');
+        expect([0, 22.5, 99].map((p) => yAt(b, p))).toEqual([200, 175, 100]);
+    });
+
+    test('when a equals b, the value is c before a and d from a onward', async () => {
+        const b = await overPosition('interpolate position: 20..20 -> 100..200');
+        expect([19, 20, 21].map((p) => yAt(b, p))).toEqual([100, 200, 200]);
+    });
+
+    test("a bound reads a sibling property and another object's property", async () => {
+        const b = await build(`
+            state { position }
+            object tree_1 = tree(1) { z = 20 }
+            object sign = text("S") {
+                near = 30,
+                alpha = interpolate position: tree_1.z .. near -> 0..1
+            }
+        `);
+        expect(run(b, [25]).sign.alpha).toBe(0.5);
+    });
+
+    test('the output range reaches to the right: -> 0..1 + 5 ends at 6', async () => {
+        const greedy = await overPosition('interpolate position: 0..1 -> 0..1 + 5');
+        expect([0.5, 1].map((p) => yAt(greedy, p))).toEqual([3, 6]);
+        const grouped = await overPosition('(interpolate position: 0..1 -> 0..1) + 5');
+        expect([0.5, 1].map((p) => yAt(grouped, p))).toEqual([5.5, 6]);
+    });
+
+    test('0..10 and tree_1.z .. tree_1.z + 5 parse as ranges', async () => {
+        const tight = await overPosition('interpolate position:0..10->0..20');
+        expect(yAt(tight, 5)).toBe(10);
+        const dotted = await build(`
+            state { position }
+            object tree_1 = tree(1) { z = 10 }
+            out field y = interpolate position: tree_1.z .. tree_1.z + 5 -> 0..10
+        `);
+        expect(yAt(dotted, 12.5)).toBe(5);
+    });
+
+    test('a nested interpolate in the input or in a bound keeps the outer values', async () => {
+        const inInput = await overPosition(
+            'interpolate (interpolate position: 0..10 -> 0..100): 0..100 -> 1000..2000',
+        );
+        expect(yAt(inInput, 5)).toBe(1500);
+
+        // The inner one reaches 10 and ends the outer input range, so u is 0.5.
+        const inInputEnd = await overPosition(
+            'interpolate position: 0 .. (interpolate position: 0..1 -> 0..10) -> 100..200',
+        );
+        expect(yAt(inInputEnd, 5)).toBe(150);
+
+        // The inner one gives 4, which is the outer output start: 4 + (100 - 4) * 0.5.
+        const inOutputStart = await overPosition(
+            'interpolate position: 0..10 -> (interpolate position: 0..10 -> 0..8) .. 100',
+        );
+        expect(yAt(inOutputStart, 5)).toBe(52);
+        // Six slots for each occurrence, none shared.
+        expect(inOutputStart.funcs[0].frame).toBe(12);
+    });
+
+    test('interpolate is legal in a field, a property, a let body and a WHEN value', async () => {
+        const b = await build(`
+            state { position }
+            let half t = interpolate t: 0..10 -> 0..5
+            let local = let k = interpolate position: 0..10 -> 0..1 in k
+            out field f = interpolate position: 0..10 -> 0..1
+            out field g = half(position) + local
+            object o = text("O") { p = interpolate position: 0..10 -> 0..2, q = 0 }
+            WHEN interpolate position: 0..10 -> 0..1 { o.q = interpolate position: 0..10 -> 0..4 }
+        `);
+        const mid = run(b, [5]);
+        expect([mid.f, mid.g, mid.o.p, mid.o.q]).toEqual([0.5, 3, 1, 2]);
+        // The condition is 0 here, so the override does not apply.
+        expect(run(b, [0]).o.q).toBe(0);
+    });
+
+    test('interpolate is a reserved word', async () => {
+        for (const source of [
+            'let interpolate = 1 out field y = 2',
+            'state { interpolate } out field y = 2',
+        ]) {
+            expect((await errorsOf(source)).join(' ')).toContain('interpolate');
+        }
+    });
+});
+
 // ── the documentation ───────────────────────────────────────────────────────────
 
 describe('docs', () => {

@@ -1,0 +1,13 @@
+// `interpolate` maps one range of an input onto a range of values, and holds at each end.
+
+state { position }
+
+// Straight from 100 to 200 while the position moves from 20 to 40.
+out field lift = interpolate position: 20..40 -> 100..200
+
+// A `let` body can take the interpolated value as its own clock.
+let projectile e0 v0 t = e0 + v0 * t - 4.9(t ^ 2)
+
+out field hop =
+    let t = interpolate position: 10..50 -> 0..1.5
+    in projectile(2, 8, t)

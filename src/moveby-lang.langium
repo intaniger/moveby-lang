@@ -120,6 +120,15 @@ Expression:
 // reach it — which is why the binding sits inside the branch arm that uses it.
 LetIn infers Expression:
     {infer LetIn} 'let' name=ID '=' value=Expression 'in' body=Expression
+    | Interpolate;
+
+// As the input moves from `inputStart` to `inputEnd`, the value moves from `outputStart` to
+// `outputEnd`, and holds at each end. The right edge reaches as far as it can, like `if`.
+// Each bound is `Additive`, so a comparison or a nested `interpolate` needs parentheses.
+Interpolate infers Expression:
+    {infer Interpolate} 'interpolate' input=Additive ':'
+    inputStart=Additive '..' inputEnd=Additive '->'
+    outputStart=Additive '..' outputEnd=Additive
     | IfElse;
 
 // `else` is mandatory. A branch with no `else` could produce no value.

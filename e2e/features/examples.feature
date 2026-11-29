@@ -89,3 +89,24 @@ Feature: Examples — each program in `examples/` gives the values its source st
       | 0    | 0    | 10   | 0.00000  |
       | 1    | 40   | 50   | 5.04883  |
       | -2.5 | -100 | -90  | -3.59083 |
+
+  # `lift` is exact. `hop` has `^` in it. Its clock is `(position - 10) / 40 * 1.5`, held at 0
+  # and at 1.5, and the height is `2 + 8t - 4.9t^2`.
+  @EX-06
+  Scenario Outline: interpolate, a straight range and a clock for an arc
+    Given the example "interpolate"
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | position | <position> |
+    Then in frame "f", lift is <lift>
+    And in frame "f", hop is about <hop>
+
+    Examples:
+      | position | lift | hop     |
+      | 0        | 100  | 2.00000 |
+      | 20       | 100  | 4.31094 |
+      | 25       | 125  | 4.94961 |
+      | 30       | 150  | 5.24375 |
+      | 40       | 200  | 4.79844 |
+      | 60       | 200  | 2.97500 |

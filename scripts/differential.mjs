@@ -23,6 +23,7 @@ const RANGES = {
     'ramp.moveby': [0, 800],
     'projectile.moveby': [0, 6],
     'scene.moveby': [0, 10],
+    'interpolate.moveby': [0, 60],
 };
 
 function rustOp(op) {

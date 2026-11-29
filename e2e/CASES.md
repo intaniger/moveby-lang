@@ -144,6 +144,20 @@ The last column holds one of:
 | BR-04 | branches between operands, taken and not | the operands stay in order | branches.feature |
 | BR-05 | a missing part, or a bare `if` as an operand | a parse diagnostic | branches.feature |
 
+## Interpolate
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| INT-01 | below, at, inside, at and above the input range | `c` before `a`, `d` after `b`, the `f32` line between | interpolate.feature |
+| INT-02 | a reversed input range, a reversed output range | runs backward, runs down | interpolate.feature |
+| INT-03 | `a == b` | `c` before `a`, `d` from `a` onward | interpolate.feature |
+| INT-04 | the infinities and `NaN` as the input | an end value at each infinity. **pinned**: `NaN` gives `d` | interpolate.feature |
+| INT-05 | the right edge | reaches as far as it can; parentheses end the form | interpolate.feature |
+| INT-06 | an input and bounds that read a sibling, another object and a `let` | the value | interpolate.feature |
+| INT-07 | an `interpolate` inside the input or a bound of another | the outer values stand | interpolate.feature |
+| INT-08 | in a `WHEN` condition and value | applies like any expression | interpolate.feature |
+| INT-09 | `interpolate` as a name | a compile error | interpolate.feature |
+
 ## Bindings and functions
 
 | id | case | expected | covered by |
@@ -201,6 +215,7 @@ The last column holds one of:
 | EX-03 | `projectile`, before, at the ends and after | `2` | examples.feature |
 | EX-04 | `projectile`, on the arc | the source formula | examples.feature |
 | EX-05 | `scene`, both objects and the read between them | the source formula | examples.feature |
+| EX-06 | `interpolate`, before, inside and after both ranges | the source formula | examples.feature |
 | LIM-01 | a chain of twenty-one functions | runs | limits.feature |
 | LIM-02 | a read fan-out of sixteen levels | runs | limits.feature |
 | LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |
@@ -271,3 +286,5 @@ Each of these is a **pinned** row, or a place where two sources disagree.
 4. BIF-06: what should `clamp` give when `lo > hi`?
 5. NUM-08: the handbook §09 says that a declared `e6` gives the first-order error. A
    zero-parameter `e6` does not. Which should change?
+6. INT-04: `interpolate` of a `NaN` input gives the output end `d`, so a fault in the input is hidden.
+   Should it give `NaN`, like `max`, `min` and `clamp`?

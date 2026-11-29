@@ -21,6 +21,7 @@ import type {
     Expression,
     FieldDecl,
     FunDecl,
+    Interpolate,
     ObjectDecl,
     Program as AstProgram,
     StateDecl,
@@ -34,6 +35,7 @@ import {
     isFieldDecl,
     isIfElse,
     isImplicitMul,
+    isInterpolate,
     isLetIn,
     isNameKind,
     isNegate,
@@ -202,6 +204,26 @@ const ARITHMETIC: Record<string, Nullary> = {
     '^': 'Pow',
 };
 
+/**
+ * The frame slots of one `interpolate`, as offsets from its first slot. The five operands come
+ * first, in the order `interpolateOperands` gives them, then the progress `u`.
+ */
+const INTERPOLATE_SLOT = {
+    input: 0,
+    inputStart: 1,
+    inputEnd: 2,
+    outputStart: 3,
+    outputEnd: 4,
+    progress: 5,
+} as const;
+
+const INTERPOLATE_SLOTS = Object.keys(INTERPOLATE_SLOT).length;
+
+/** The five operands of an `interpolate`, in source order. */
+function interpolateOperands(e: Interpolate): Expression[] {
+    return [e.input, e.inputStart, e.inputEnd, e.outputStart, e.outputEnd];
+}
+
 /** One unit to emit: an output leaf, or a named `let` function. */
 interface EmitUnit {
     name: string;
@@ -223,6 +245,8 @@ type Resolved =
     | { kind: 'leaf'; name: string }
     /** A call of, or a bare read of, a zero-parameter `let` function. */
     | { kind: 'func'; name: string; arity: number }
+    /** An `interpolate`: `base` is the first of its frame slots. */
+    | { kind: 'interpolation'; base: number }
     /** A fault the resolve stage already reported; emit keeps the stack shape. */
     | { kind: 'zero' };
 
@@ -766,6 +790,15 @@ function resolveUnit(
             return;
         }
 
+        if (isInterpolate(e)) {
+            interpolateOperands(e).forEach((operand) => resolveExpr(operand, s));
+            // Fresh slots for each occurrence, and no name for any of them. So a nested
+            // `interpolate` cannot overwrite the outer one, and no program can read them.
+            targets.set(e, { kind: 'interpolation', base: s.frame.n });
+            s.frame.n += INTERPOLATE_SLOTS;
+            return;
+        }
+
         if (isCall(e)) {
             const builtin = builtinOf(e.callee);
             if (builtin) {
@@ -885,6 +918,76 @@ function emitFunction(
         });
     };
 
+    /**
+     *   <condition>
+     *   JumpIfFalse  →  else
+     *   <whenTrue>
+     *   Jump         →  join
+     *   <whenFalse>
+     *   join:
+     *
+     * Each of the three pieces leaves exactly one value.
+     */
+    const emitBranch = (condition: () => void, whenTrue: () => void, whenFalse: () => void): void => {
+        condition();
+        const toElse = code.length;
+        code.push({ op: 'JumpIfFalse', target: -1 });
+        whenTrue();
+        const toJoin = code.length;
+        code.push({ op: 'Jump', target: -1 });
+        patch(code, toElse, code.length);
+        whenFalse();
+        patch(code, toJoin, code.length);
+    };
+
+    /**
+     * `interpolate x: a..b -> c..d`, as
+     *
+     *   u = (x - a) / (b - a)
+     *   if u <= 0 then c else if u < 1 then c + (d - c) * u else d
+     *
+     * When `a == b`, `u` is infinite, or NaN at `x == a`. NaN fails both tests, so the result
+     * is `d`: the form is a step at `a`.
+     */
+    const emitInterpolate = (e: Interpolate, base: number): void => {
+        const load = (slot: keyof typeof INTERPOLATE_SLOT): void => {
+            code.push({ op: 'LoadLocal', index: base + INTERPOLATE_SLOT[slot] });
+        };
+        const compareProgress = (limit: number, op: 'Le' | 'Lt'): void => {
+            load('progress');
+            code.push({ op: 'Push', value: limit }, { op });
+        };
+
+        // Strict, and in reading order: each operand runs once, before any branch.
+        interpolateOperands(e).forEach((operand, offset) => {
+            walk(operand);
+            code.push({ op: 'StoreLocal', index: base + offset });
+        });
+
+        load('input');
+        load('inputStart');
+        code.push({ op: 'Sub' });
+        load('inputEnd');
+        load('inputStart');
+        code.push({ op: 'Sub' }, { op: 'Div' });
+        code.push({ op: 'StoreLocal', index: base + INTERPOLATE_SLOT.progress });
+
+        const between = (): void => {
+            load('outputStart');
+            load('outputEnd');
+            load('outputStart');
+            code.push({ op: 'Sub' });
+            load('progress');
+            code.push({ op: 'Mul' }, { op: 'Add' });
+        };
+
+        emitBranch(
+            () => compareProgress(0, 'Le'),
+            () => load('outputStart'),
+            () => emitBranch(() => compareProgress(1, 'Lt'), between, () => load('outputEnd')),
+        );
+    };
+
     const walk = (e: Expression): void => {
         if (isNumberLiteral(e)) {
             code.push({ op: 'Push', value: e.value });
@@ -949,21 +1052,17 @@ function emitFunction(
         }
 
         if (isIfElse(e)) {
-            //   <condition>
-            //   JumpIfFalse  →  else
-            //   <whenTrue>
-            //   Jump         →  join
-            //   <whenFalse>
-            //   join:
-            walk(e.condition);
-            const toElse = code.length;
-            code.push({ op: 'JumpIfFalse', target: -1 });
-            walk(e.whenTrue);
-            const toJoin = code.length;
-            code.push({ op: 'Jump', target: -1 });
-            patch(code, toElse, code.length);
-            walk(e.whenFalse);
-            patch(code, toJoin, code.length);
+            emitBranch(
+                () => walk(e.condition),
+                () => walk(e.whenTrue),
+                () => walk(e.whenFalse),
+            );
+            return;
+        }
+
+        if (isInterpolate(e)) {
+            const t = targets.get(e)! as { kind: 'interpolation'; base: number };
+            emitInterpolate(e, t.base);
             return;
         }
 
