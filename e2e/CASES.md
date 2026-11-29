@@ -164,6 +164,16 @@ The last column holds one of:
 | INT-14 | an unknown curve, also a name an object inherits | a diagnostic that names the curve | interpolate.feature |
 | INT-15 | a curve name as an ordinary name | legal | interpolate.feature |
 | INT-16 | an operator after the curve clause | a parse error | interpolate.feature |
+| INT-17 | `NaN` and infinite bounds and ends, a `-0` end | IEEE 754 values, no error | interpolate.feature |
+| INT-18 | two bounds that round to one `f32` value | the step of INT-03 | interpolate.feature |
+| INT-19 | a part missing or out of place, an unparenthesised comparison or nested form | a parse error | interpolate.feature |
+| INT-20 | one curve at two inputs in one frame, a frame drawn twice | two values, equal frames | interpolate.feature |
+| INT-21 | a read cycle through the input or any bound | the recursion diagnostic | interpolate.feature |
+| INT-22 | an unknown curve beside a second fault | parse, then duplicates, then the cycle report first; an unknown name reports with it | interpolate.feature |
+| INT-23 | a bound that reads an overridden output, read twice | the override, one value for each reader | interpolate.feature |
+| INT-24 | each spring just before `b` | at most 0.01% of the move left | interpolate.feature |
+| INT-25 | a curve helper in the frame and in the manifest | n/a: the path form cannot spell `$spring_gentle`, and no sentence reads the manifest. `test/compile.test.ts`, `interpolate: curves` |
+| INT-26 | more frame slots or call depth than the verifier allows | gap P2: `compile` and `evaluate` accept the program, `runtime/` rejects it. No test for `interpolate` |
 
 ## Bindings and functions
 

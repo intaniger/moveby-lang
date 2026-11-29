@@ -29,6 +29,14 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | 30       | 200 | 1          |
       | 99       | 200 | 1          |
 
+    # One `f32` step each side of the two ends of `y`.
+    Examples:
+      | position  | y         | third |
+      | 19.999998 | 100       | 1     |
+      | 20.000002 | 100.000015 | 1    |
+      | 29.999998 | 199.99998 | 1     |
+      | 30.000002 | 200       | 1     |
+
   @INT-02
   Scenario Outline: a reversed range runs the other way
     Given the program:
@@ -124,14 +132,15 @@ Feature: Interpolate — one range of an input maps onto a range of values
     Then in frame "f", sign.sibling is 0.5
     And in frame "f", sign.dotted is 4
 
+  # Each inner form has its own input and bounds, so a value it left in an outer slot would show.
   @INT-07
   Scenario: an interpolate inside another keeps the outer values
     Given the program:
       """
       state { position }
       out field inInput = interpolate (interpolate position: 0..10 -> 0..100): 0..100 -> 1000..2000
-      out field inBound = interpolate position: 0 .. (interpolate position: 0..1 -> 0..10) -> 100..200
-      out field inValue = interpolate position: 0..10 -> (interpolate position: 0..10 -> 0..8) .. 100
+      out field inBound = interpolate position: 1 .. (interpolate 100: 0..1 -> 0..9) -> 100..200
+      out field inValue = interpolate position: 1..9 -> (interpolate 100: 0..1 -> 0..8) .. 100
       """
     When the program is compiled
     And the program is initialised
@@ -139,7 +148,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | position | 5 |
     Then in frame "f", inInput is 1500
     And in frame "f", inBound is 150
-    And in frame "f", inValue is 52
+    And in frame "f", inValue is 54
 
   @INT-08
   Scenario Outline: interpolate in a WHEN condition and value
@@ -165,15 +174,22 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: interpolate is a reserved word
     Given the program:
       """
+      let interpolated = 1 out field y = 2
+      """
+    When the program is compiled
+    Given the program:
+      """
       <program>
       """
     When the program is compiled
     Then compilation fails with "interpolate"
 
     Examples:
-      | program                                        |
-      | let interpolate = 1 out field y = 2            |
-      | state { interpolate } out field y = 2          |
+      | program                               |
+      | let interpolate = 1 out field y = 2   |
+      | state { interpolate } out field y = 2 |
+      | out field interpolate = 2             |
+      | let f interpolate = 1 out field y = 2 |
 
   # Spring values: `100 - 100·y(S·u)`, `y(v) = e^-4v (cos Ωv + (4/Ω) sin Ωv)`, with Ω from the
   # preset's stiffness and damping and S its stretch, worked in `f64` outside the compiler.
@@ -268,18 +284,28 @@ Feature: Interpolate — one range of an input maps onto a range of values
     Given the program:
       """
       state { position }
+      out field y = interpolate position: 0..1 -> 0..1 [stiff]
+      """
+    When the program is compiled
+    Given the program:
+      """
+      state { position }
       out field y = interpolate position: 0..1 -> 0..1 [<curve>]
       """
     When the program is compiled
     Then compilation fails with "unknown curve `<curve>`"
 
     Examples:
-      | curve       |
-      | wobly       |
-      | Gentle      |
-      | constructor |
-      | toString    |
-      | __proto__   |
+      | curve          |
+      | wobly          |
+      | Gentle         |
+      | sin            |
+      | _gentle        |
+      | constructor    |
+      | toString       |
+      | valueOf        |
+      | hasOwnProperty |
+      | __proto__      |
 
   @INT-15
   Scenario: a curve name is still free for a program to use
@@ -287,15 +313,24 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
       let stiff = 1
       let linear = 2
-      out field gentle = stiff + linear
+      let interpolated = 4
+      let to = 8
+      let with = 16
+      out field gentle = stiff + linear + interpolated + to + with
       """
     When the program is compiled
     And the program is initialised
     And frame "f" is drawn
-    Then in frame "f", gentle is 3
+    Then in frame "f", gentle is 31
 
   @INT-16
   Scenario: nothing follows the curve clause without parentheses
+    Given the program:
+      """
+      state { position }
+      out field y = (interpolate position: 0..1 -> 0..1 [gentle]) + 5
+      """
+    When the program is compiled
     Given the program:
       """
       state { position }
@@ -303,3 +338,195 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     Then compilation fails with "`+`"
+
+  # Each value follows from `u = (x - a) / (b - a)` in IEEE arithmetic. A `NaN` bound makes
+  # `u` NaN. An infinite input end makes `u` zero for a finite input.
+  @INT-17
+  Scenario Outline: bounds and ends that are NaN, infinite or a negative zero
+    Given the program:
+      """
+      state { position }
+      out field nanStart = interpolate position: 0/0..10 -> 1..2
+      out field infiniteEnd = interpolate position: 0..1/0 -> 1..2
+      out field nanValue = interpolate position: 0..10 -> 1..0/0
+      out field negativeZero = interpolate position: 0..1 -> -0..1
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | position | <position> |
+    Then in frame "f", nanStart is 2
+    And in frame "f", infiniteEnd is <infiniteEnd>
+    And in frame "f", nanValue is <nanValue>
+    And in frame "f", negativeZero is <negativeZero>
+
+    Examples:
+      | position | infiniteEnd | nanValue | negativeZero |
+      | -1       | 1           | 1        | -0           |
+      | -0       | 1           | 1        | -0           |
+      | 5        | 1           | NaN      | 1            |
+      | Infinity | 2           | NaN      | 1            |
+
+  @INT-18
+  Scenario Outline: two bounds that round to one f32 value are an empty range
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 16777216..16777217 -> 1..2
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | position | <position> |
+    Then in frame "f", y is <y>
+
+    Examples:
+      | position | y |
+      | 16777214 | 1 |
+      | 16777216 | 2 |
+      | 16777218 | 2 |
+
+  @INT-19
+  Scenario Outline: a form with a part missing or out of place does not parse
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 0..1 -> 0..1
+      """
+    When the program is compiled
+    Given the program:
+      """
+      state { position }
+      out field y = <form>
+      """
+    When the program is compiled
+    Then compilation fails with "Expecting"
+
+    Examples:
+      | form                                                                    |
+      | interpolate: 0..1 -> 0..1                                               |
+      | interpolate position 0..1 -> 0..1                                       |
+      | interpolate position: 0 -> 0..1                                         |
+      | interpolate position: 0.1 -> 0..1                                       |
+      | interpolate position: 0..1                                              |
+      | interpolate position: 0..1 -> 0                                         |
+      | interpolate position: 0..1 -> 0..1 []                                   |
+      | interpolate position: 0..1 -> 0..1 [gentle                              |
+      | interpolate position: 0..1 -> 0..1 ["gentle"]                           |
+      | interpolate position: 0..1 -> 0..1 [if]                                 |
+      | interpolate position > 0: 0..1 -> 0..1                                  |
+      | interpolate position: 0..1 > 0 -> 0..1                                  |
+      | 1 + interpolate position: 0..1 -> 0..1                                  |
+      | interpolate position: 0..interpolate position: 0..1 -> 0..1 -> 0..1     |
+
+  # The curve helper takes an argument, so the one-value cache of a frame must not reach it.
+  @INT-20
+  Scenario: one curve at two inputs in one frame, and the same frame twice
+    Given the program:
+      """
+      state { position }
+      let ramp = interpolate position: 0..1 -> 0..8
+      out field low = interpolate position - 0.5: 0..1 -> 0..100 [gentle]
+      out field high = interpolate position: 0..1 -> 0..100 [gentle]
+      out field twice = ramp + ramp
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "first" is drawn with state:
+      | position | 0.75 |
+    And frame "between" is drawn with state:
+      | position | 0.25 |
+    And frame "again" is drawn with state:
+      | position | 0.75 |
+    Then in frame "first", low is about 106.09
+    And in frame "first", high is about 99.95
+    And in frame "first", twice is 12
+    And frames "first" and "again" are equal
+
+  @INT-21
+  Scenario Outline: a read cycle through an interpolate is recursion
+    Given the program:
+      """
+      state { position }
+      let g = 1
+      out field y = interpolate g: 0..g -> 0..g
+      """
+    When the program is compiled
+    Given the program:
+      """
+      state { position }
+      out field y = <form>
+      """
+    When the program is compiled
+    Then compilation fails with "is recursive"
+
+    Examples:
+      | form                              |
+      | interpolate y: 0..1 -> 0..1       |
+      | interpolate position: y..1 -> 0..1 |
+      | interpolate position: 0..y -> 0..1 |
+      | interpolate position: 0..1 -> y..1 |
+      | interpolate position: 0..1 -> 0..y |
+
+  @INT-22
+  Scenario Outline: which stage reports an unknown curve beside a second fault
+    Given the program:
+      """
+      state { position }
+      <program>
+      """
+    When the program is compiled
+    Then compilation fails with "<message>"
+
+    Examples:
+      | program                                                  | message                |
+      | out field y = interpolate y: 0..1 -> 0..1 [wobly]        | is recursive           |
+      | out field y = interpolate q: 0..1 -> 0..1 [wobly]        | unknown curve `wobly`  |
+      | out field y = interpolate q: 0..1 -> 0..1 [wobly]        | unknown name `q`       |
+      | out field y = 1 out field y = interpolate q: 0..1 -> 0..1 [wobly] | duplicate field output |
+      | out field y = interpolate q: 0..1 -> 0..1 [wobly] +      | Expecting              |
+
+  @INT-23
+  Scenario Outline: a bound that reads an overridden output sees the override
+    Given the program:
+      """
+      state { position, far }
+      out field edge = 10
+      WHEN far { edge = 20 }
+      out field y = interpolate position: 0..edge -> 0..100
+      object o = text("O") { first = y, second = y }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | position | 5     |
+      | far      | <far> |
+    Then in frame "f", y is <y>
+    And in frame "f", o.first is <y>
+    And in frame "f", o.second is <y>
+
+    Examples:
+      | far | y  |
+      | 0   | 50 |
+      | 1   | 25 |
+
+  # `100 - 100·y(S · 0.99995)`: past each curve's settle point, and not yet forced to `d`.
+  @INT-24
+  Scenario Outline: just before b, at most 0.01% of the move remains
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 0..1 -> 0..100 [<curve>]
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | position | 0.99995 |
+    Then in frame "f", y is about <y>
+
+    Examples:
+      | curve    | y       |
+      | gentle   | 100.010 |
+      | wobbly   | 100.010 |
+      | stiff    | 100.010 |
+      | noWobble | 99.990  |

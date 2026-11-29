@@ -25,7 +25,8 @@ object tree_1 = tree {
 
 object hello = text("HELLO") {
     x = 0, y = 6, z = tree_1.z + 30,
-    alpha = 0, height = 3 ramp(20, 35)
+    alpha = 0, height = 3 ramp(20, 35),
+    lateral = interpolate position: 20..35 -> -13..-14 [gentle]
 }
 
 WHEN position > 20 { hello.alpha = 1 }
@@ -43,7 +44,7 @@ the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 | Part | For |
 |------|-----|
 | [1 Overview](docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
-| [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, grammar, precedence, the twelve builtins |
+| [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `interpolate`, grammar, precedence, the twelve builtins |
 | [3 Compiler](docs/03-compiler.md) | the six stages, frame layout, the diagnostic contract |
 | [4 Bytecode](docs/04-bytecode.md) | all 31 instructions and their stack effects |
 | [5 Verification](docs/05-verification.md) | Proof A, Proof B, the twenty-two error codes |
@@ -181,7 +182,7 @@ answers. Until one is chosen, the language stays single-type.
 
 ## Status
 
-A scaffold, and green: 119 front-end tests, 39 runtime tests, 3 differential tests, 1 doctest.
+A scaffold, and green: 142 front-end tests, 39 runtime tests, 4 differential tests, 1 doctest.
 The grammar, the six compiler stages, both proofs, the evaluator and the differential harness
 are in place. A program states its results as outputs — fields and objects — with `static
 input` values bound at init, dotted reads across outputs, and `WHEN` overrides; `compileSource`

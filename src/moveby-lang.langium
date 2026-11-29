@@ -8,6 +8,10 @@
 // one output leaf against the input record yields one number; a frame's result is the record
 // of every output under its name.
 //
+// `interpolate x: a..b -> c..d [curve]` maps one range of a value onto another, and holds at
+// each end. It is syntax, not a function: the compiler lowers it to branches and builtins, and
+// to one helper per spring curve used. No instruction and no proof is involved.
+//
 // Four properties are load-bearing. Each one buys something the runtime depends on, and
 // breaking any of them invalidates a proof in `runtime/src/verify.rs`.
 //

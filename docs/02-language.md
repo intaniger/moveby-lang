@@ -68,7 +68,7 @@ where both conditions hold.
 
 ## 02 · Declarations
 
-Seven forms appear at the top level. `src/moveby-lang.langium:40`
+Seven forms appear at the top level. `src/moveby-lang.langium:44`
 
 ### `state { … }`
 
@@ -78,7 +78,7 @@ state { s, t, clock }
 
 The record the host supplies every frame. **Field order is the wire order.** The host writes
 the fields in this order, and the instruction `LoadState(i)` reads the i-th one.
-`src/moveby-lang.langium:84`
+`src/moveby-lang.langium:91`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
@@ -98,7 +98,7 @@ out field value = road_width / 2
 The values the host supplies once, at init. They are appended to the input record **after the
 state fields**, so a read costs the same `LoadState`. The host binds them with
 `init(bytecode, statics)`; a declared static input with no value throws `InitError` with the
-stable code `static_input_missing` and the name. `src/moveby-lang.langium:92`, `src/evaluate.ts:61`
+stable code `static_input_missing` and the name. `src/moveby-lang.langium:99`, `src/evaluate.ts:61`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
@@ -114,9 +114,9 @@ out field focus = camera_y + 1
 
 A named numeric result. Each field compiles to its own **leaf function**, and the result record
 carries it under its own name. Another output reads it by its bare name — that read is a call
-to the leaf. `src/moveby-lang.langium:55`
+to the leaf. `src/moveby-lang.langium:62`
 
-A program that declares no output is rejected: nothing would be computed. `src/compile.ts:346`
+A program that declares no output is rejected: nothing would be computed. `src/compile.ts:443`
 
 ### `object <name> = <kind> { <prop> = <expr>, … }`
 
@@ -127,24 +127,24 @@ object tree_1 = tree { x = 1, y = 0 }
 
 A named result that is a record of numeric properties. One leaf per property, and the leaf is
 named `object.property` — `tree_1.x` above. The `ID` terminal cannot spell a dot, so no user
-name can ever collide with a leaf. `src/moveby-lang.langium:61`
+name can ever collide with a leaf. `src/moveby-lang.langium:68`
 
 The **kind** says what the object is. A bare kind must be a declared static input; a call kind
 names its kind and carries literal arguments the language does not check.
-`src/moveby-lang.langium:68`, kind check at `src/compile.ts:335`
+`src/moveby-lang.langium:75`, kind check at `src/compile.ts:429`
 
 ```moveby-lang
 object hello = text("HELLO") { x = 0, y = 6 }
 ```
 
 A call-kind argument is a literal only: a `NUMBER` or a `STRING`. `-1` is not a literal, so
-`cell(-1)` does not parse. `src/moveby-lang.langium:79`
+`cell(-1)` does not parse. `src/moveby-lang.langium:86`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
-| No duplicate property in one object | `src/compile.ts:302` | `object t = tree { x = 1, x = 2 }` |
-| A bare kind is a declared static input | `src/compile.ts:335` | `object t = tree { … }` with no `static input { tree }` |
-| One top-level namespace | `src/compile.ts:323` | An object and a `let` with one name |
+| No duplicate property in one object | `src/compile.ts:389` | `object t = tree { x = 1, x = 2 }` |
+| A bare kind is a declared static input | `src/compile.ts:429` | `object t = tree { … }` with no `static input { tree }` |
+| One top-level namespace | `src/compile.ts:413` | An object and a `let` with one name |
 
 ### `let <name> <params…> = <expr>`
 
@@ -153,7 +153,7 @@ let phase x = 0.6133x - 220.788
 out field value = phase(400)
 ```
 
-A named function. Parameters are written bare and juxtaposed. `src/moveby-lang.langium:107`
+A named function. Parameters are written bare and juxtaposed. `src/moveby-lang.langium:114`
 
 **The declaration syntax does not make the language curried.** A call site always uses
 parentheses. §05 explains why that distinction carries the implicit-multiplication rule.
@@ -175,10 +175,10 @@ WHEN position > 50 { camera_y = 3 }
 ```
 
 An override of one or more outputs while the condition holds. The condition is false only when
-it is `0.0`; a `NaN` condition counts as true. `src/moveby-lang.langium:46`
+it is `0.0`; a `NaN` condition counts as true. `src/moveby-lang.langium:53`
 
 A target names an output: an object's property as `object.property`, or a field by its bare
-name. Anything else is rejected, and the message names the target. `src/compile.ts:359`
+name. Anything else is rejected, and the message names the target. `src/compile.ts:450`
 
 The compiler folds every block that targets one output into that output's leaf, as nested
 `if`. **The last block in the file is the outermost, so it wins where two conditions both
@@ -192,14 +192,14 @@ reads a top-level name, never the target's sibling — the sibling is written do
 import { spring, lerp } from './lib/fn.moveby'
 ```
 
-The grammar accepts this form. `src/moveby-lang.langium:100`
+The grammar accepts this form. `src/moveby-lang.langium:107`
 
 **The compiler does not follow it.** See §10.
 
 ### Reserved words
 
 `state`, `static`, `input`, `out`, `field`, `object`, `WHEN`, `let`, `in`, `if`, `then`,
-`else`, `import`, `from`. No program can use one of them as a name. `WHEN` keeps the owner's
+`else`, `import`, `from`, `interpolate`. No program can use one of them as a name. `WHEN` keeps the owner's
 capital spelling; the other keywords are lowercase.
 
 ---
@@ -226,7 +226,7 @@ either key: the `ID` terminal has no `$`.
 
 The manifest beside the bytecode lists the same declarations for a host that validates the
 program against its own rules: `state`, `static`, and one entry per output with its type, kind,
-property names and `file:line`. `src/compile.ts:517`
+property names and `file:line`. `src/compile.ts:623`
 
 ---
 
@@ -235,7 +235,8 @@ property names and `file:line`. `src/compile.ts:517`
 ```mermaid
 flowchart TD
   E["Expression"] --> L["LetIn<br/><code>let x = e in body</code>"]
-  L --> I["IfElse<br/><code>if c then a else b</code>"]
+  L --> IP["Interpolate<br/><code>interpolate x: a..b -&gt; c..d</code>"]
+  IP --> I["IfElse<br/><code>if c then a else b</code>"]
   I --> CP["Comparison<br/><code>&lt; &gt; &lt;= &gt;= ==</code>"]
   CP --> AD["Additive<br/><code>+ -</code>"]
   AD --> ML["Multiplicative<br/><code>* /</code>"]
@@ -247,7 +248,7 @@ flowchart TD
 
 **Fig 1** The chain is the precedence ladder, loosest at the top. Each rule delegates to the next,
 so a `let` body can hold anything and a `Primary` can hold a parenthesised `let`.
-`src/moveby-lang.langium:113-149`
+`src/moveby-lang.langium:120-174`
 
 ### `let … in` — a local binding
 
@@ -258,7 +259,7 @@ out field value =
     2 + 25.7u - 4.9(u^2)
 ```
 
-The binding is scoped to the body. `src/moveby-lang.langium:118`
+The binding is scoped to the body. `src/moveby-lang.langium:125`
 
 Two reasons to use it, and the first is the stronger one.
 
@@ -283,11 +284,106 @@ out field value =
     else 1.2933s - 161.181
 ```
 
-**The `else` is mandatory.** `src/moveby-lang.langium:123`
+**The `else` is mandatory.** `src/moveby-lang.langium:144`
 
 A branch with no `else` could produce no value. Part 5 §02 shows the proof that this requirement
 serves: both arms must leave the operand stack at the same height, and an arm that produces
 nothing has a different height.
+
+### `interpolate x: a..b -> c..d [curve]` — one range onto another
+
+```moveby-lang
+state { position }
+out field alpha = interpolate position: 20..35 -> 0..1
+out field lateral = interpolate position: 20..35 -> -13..-14 [gentle]
+```
+
+As `x` moves from `a` to `b`, the value moves from `c` to `d`. The value is exactly `c` at and
+before `a`, and exactly `d` at and after `b`, for every curve. `x` and the four bounds are
+expressions, so a bound can read a state field, a sibling or `tree_1.z`.
+`src/moveby-lang.langium:136`
+
+It lowers to instructions the language already has. All five operands run once each, before any
+branch.
+
+```
+u = (x - a) / (b - a)
+if u <= 0 then c else if u < 1 then c + (d - c) * u else d
+```
+
+| Case | Result |
+|------|--------|
+| `b < a` | The input range runs backward: `c` at and above `a`, `d` at and below `b`. |
+| `d < c` | The value runs down. |
+| `a == b` | A step: `c` before `a`, `d` from `a` onward. |
+| `x` is `NaN` | `d`. Both comparisons are false. |
+
+Three rules of shape:
+
+- The right edge reaches as far as it can, like `if`. `-> 0..1 + 5` ends the output range at 6.
+  Write `(interpolate x: 0..1 -> 0..1) + 5` to add to the result.
+- Each bound is an additive expression. A comparison or another `interpolate` in a bound needs
+  parentheses.
+- `]` closes the form. `-> 0..1 [gentle] + 5` is a syntax error.
+
+#### Curves
+
+The curve is optional. With none, or with `[linear]`, the move is a straight line. The other
+four are the spring presets of beat-lang. A curve name is not a reserved word.
+
+| Curve | Passes `d` by at most | Left to move just before `b` | Stretch |
+|-------|-----------------------|------------------------------|---------|
+| `gentle` | 7.35% | 0.0099% | 2.273 |
+| `wobbly` | 20.79% | 0.0099% | 2.154 |
+| `stiff` | 5.00% | 0.0100% | 2.378 |
+| `noWobble` | none before `b` | 0.0100% | 2.897 |
+
+Percentages are of `d - c`. A spring approaches its target for ever, so each curve is run
+**stretch** times faster than beat runs it. It has then all but arrived at `b`, where the value
+becomes exactly `d`.
+
+```
+if u <= 0 then c else if u < 1 then d + (c - d) * y(stretch * u) else d
+y(v) = exp(-4v) (cos(w v) + (4 / w) sin(w v))      w from the preset's stiffness and damping
+```
+
+The compiler writes one helper function for each spring curve a program uses, named
+`$spring_gentle` and so on. A helper is not an output, and no program can name it.
+
+> ### Two ceilings the compiler does not check
+>
+> One `interpolate` takes six frame slots, of the 64 the runtime has. A spring adds one level to
+> the call depth, of 16. `compile` and `evaluate` accept a program past either ceiling. The Rust
+> verifier rejects it with `frame_overflow` or `call_depth_overflow`.
+
+#### Porting from beat-lang
+
+A beat spring released at a trigger, with `OVER L`, keeps its motion when the input range starts
+at the trigger and is `L` times the stretch long. Beat's default preset is `gentle`, and its
+default `OVER` is 15 m.
+
+```moveby-lang
+// 1.beat-i.beat:45 — lateral BY SPRING(to -14m) OVER 15m, rest -13, trigger 30 m before the sign
+state { position }
+object cleverse = text("CLEVERSE") {
+    s = 50,
+    lateral = interpolate position: s - 30 .. s - 30 + 15 * 2.273 -> -13 .. -14 [gentle]
+}
+```
+
+`EXPR … OVER L RANGE t0..t1` needs no stretch. It is the straight form, into the formula's own
+clock.
+
+```moveby-lang
+// 10.languages-selection.beat:105 — EXPR(motion_projectile(16, 0, t)) OVER 32.2222975719m
+// RANGE 0..1.5649215929
+state { position }
+let motion_projectile e0 v0 t = e0 + v0 t - 4.9(t^2)
+let start = 100    // a placeholder for this line's trigger position
+out field elevation =
+    let t = interpolate position: start .. start + 32.2222975719 -> 0 .. 1.5649215929
+    in motion_projectile(16, 0, t)
+```
 
 ### `f(a, b)` — a call
 
@@ -298,7 +394,7 @@ out field height = arc(2, 20, 0.5)
 
 Parentheses are required. This is the only application form in the language, and a call always
 names a function — a call never reads a sibling or an output.
-`src/moveby-lang.langium:149`
+`src/moveby-lang.langium:170`
 
 ### `object.property` — a dotted read
 
@@ -320,7 +416,7 @@ state { t }
 out field value = 15exp(-1.2 t) + 4.9(t^2)
 ```
 
-A term next to a term means multiplication. `src/moveby-lang.langium:146`
+A term next to a term means multiplication. `src/moveby-lang.langium:167`
 
 ---
 
@@ -330,19 +426,20 @@ Loosest first. Every row cites the grammar rule that sets it.
 
 | Level | Operators | Associativity | Grammar |
 |-------|-----------|---------------|---------|
-| 1 | `let … in` | — | `src/moveby-lang.langium:118` |
-| 2 | `if … then … else` | — | `src/moveby-lang.langium:123` |
-| 3 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/moveby-lang.langium:128` |
-| 4 | `+` `-` | Left | `src/moveby-lang.langium:131` |
-| 5 | `*` `/` | Left | `src/moveby-lang.langium:134` |
-| 6 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:138` |
-| 7 | unary `-` | Prefix | `src/moveby-lang.langium:141` |
-| 8 | juxtaposition | Left | `src/moveby-lang.langium:146` |
-| 9 | call · number · name · dotted name · `( … )` | — | `src/moveby-lang.langium:149` |
+| 1 | `let … in` | — | `src/moveby-lang.langium:125` |
+| 2 | `interpolate … : a..b -> c..d [curve]` | — | `src/moveby-lang.langium:136` |
+| 3 | `if … then … else` | — | `src/moveby-lang.langium:144` |
+| 4 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/moveby-lang.langium:149` |
+| 5 | `+` `-` | Left | `src/moveby-lang.langium:152` |
+| 6 | `*` `/` | Left | `src/moveby-lang.langium:155` |
+| 7 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:159` |
+| 8 | unary `-` | Prefix | `src/moveby-lang.langium:162` |
+| 9 | juxtaposition | Left | `src/moveby-lang.langium:167` |
+| 10 | call · number · name · dotted name · `( … )` | — | `src/moveby-lang.langium:170` |
 
 > ### Comparison is not chainable, and that is deliberate
 >
-> `src/moveby-lang.langium:128` uses `?` and not `*`. So the rule accepts **at most one** comparison
+> `src/moveby-lang.langium:149` uses `?` and not `*`. So the rule accepts **at most one** comparison
 > operator.
 >
 > `1 < 2 < 3` is therefore a syntax error, not a silently grouped expression. In a language that
@@ -397,7 +494,7 @@ real branch evaluates one arm.
 
 One namespace holds every top-level name: state fields, static inputs, `let` functions, fields
 and objects. Two top-level declarations with one name are a compile error, and the message says
-so. `src/compile.ts:323`
+so. `src/compile.ts:413`
 
 A bare name resolves in this order. `src/compile.ts` (`resolveUnit`)
 
@@ -430,10 +527,10 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 
 | Invariant | Where in the grammar | What enforces it |
 |-----------|----------------------|------------------|
-| **First-order** | No lambda rule exists. `Param` is a bare `name=ID` at `:110`. The only application form is `ID '(' args ')'` at `:149`. | The grammar cannot express a function value. The compiler also rejects a mention of a function name outside a call, in `resolveUnit`. |
+| **First-order** | No lambda rule exists. `Param` is a bare `name=ID` at `:117`. The only application form is `ID '(' args ')'` at `:170`. | The grammar cannot express a function value. The compiler also rejects a mention of a function name outside a call, in `resolveUnit`. |
 | **Strict** | Not in the grammar. There is no `lazy` form and no thunk syntax. | The evaluator. `runtime/src/eval.rs` evaluates operands before the operation. |
-| **No recursion** | Not in the grammar. The grammar cannot express the restriction. | Two layers: the compiler finds the cycle over the resolved call edges (`src/compile.ts:996`), and `runtime/src/verify.rs` rejects it on the call graph. The compiler's check covers leaves and value reads, not only functions. |
-| **Total branches** | `IfElse` at `:123` requires `'else' whenFalse=Expression`. There is no optional-else alternative. | The grammar. A missing `else` is a parse error. |
+| **No recursion** | Not in the grammar. The grammar cannot express the restriction. | Two layers: the compiler finds the cycle over the resolved call edges (`src/compile.ts:1205`), and `runtime/src/verify.rs` rejects it on the call graph. The compiler's check covers leaves and value reads, not only functions. |
+| **Total branches** | `IfElse` at `:144` requires `'else' whenFalse=Expression`. There is no optional-else alternative. | The grammar. A missing `else` is a parse error. |
 
 > ### Two invariants the grammar cannot state
 >
@@ -452,13 +549,13 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 ## 09 · Terminals and comments
 
 ```
-hidden terminal WS:         /\s+/              src/moveby-lang.langium:155
-hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\// src/moveby-lang.langium:156
-hidden terminal SL_COMMENT: /\/\/[^\n\r]*/     src/moveby-lang.langium:157
+hidden terminal WS:         /\s+/              src/moveby-lang.langium:176
+hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\// src/moveby-lang.langium:177
+hidden terminal SL_COMMENT: /\/\/[^\n\r]*/     src/moveby-lang.langium:178
 
-terminal NUMBER:            /[0-9]+(\.[0-9]+)?/  src/moveby-lang.langium:159
-terminal ID:                /[_a-zA-Z][\w_]*/    src/moveby-lang.langium:160
-terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:161
+terminal NUMBER:            /[0-9]+(\.[0-9]+)?/  src/moveby-lang.langium:180
+terminal ID:                /[_a-zA-Z][\w_]*/    src/moveby-lang.langium:181
+terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:182
 ```
 
 | Terminal | What it accepts | What it rejects, and the consequence |
@@ -469,11 +566,11 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:161
 
 > ### `1e6` parses, and it does not mean a million
 >
-> `src/moveby-lang.langium:159` accepts digits and one optional decimal point. There is no exponent
+> `src/moveby-lang.langium:180` accepts digits and one optional decimal point. There is no exponent
 > form.
 >
 > The interesting part is that `1e6` **does not fail at the lexer**. `NUMBER` matches `1`, `ID`
-> matches `e6`, and the juxtaposition rule at `:146` reads the pair as multiplication. So `1e6`
+> matches `e6`, and the juxtaposition rule at `:167` reads the pair as multiplication. So `1e6`
 > compiles as `1 * e6` and the error is:
 >
 > ```
@@ -500,7 +597,7 @@ import { spring, lerp } from './lib/fn.moveby'
 out field value = 1
 ```
 
-`src/moveby-lang.langium:100` defines `ImportDecl`. The compiler's collect stage never reads it,
+`src/moveby-lang.langium:107` defines `ImportDecl`. The compiler's collect stage never reads it,
 and the imported names are then **unknown names**:
 
 ```

@@ -1256,17 +1256,18 @@ describe('interpolate: linear', () => {
         );
         expect(yAt(inInput, 5)).toBe(1500);
 
-        // The inner one reaches 10 and ends the outer input range, so u is 0.5.
+        // Each inner form has its own input and bounds, so a value it left in an outer slot
+        // would show. The inner one gives 9, the outer input end, so u is (5 - 1) / 8.
         const inInputEnd = await overPosition(
-            'interpolate position: 0 .. (interpolate position: 0..1 -> 0..10) -> 100..200',
+            'interpolate position: 1 .. (interpolate 100: 0..1 -> 0..9) -> 100..200',
         );
         expect(yAt(inInputEnd, 5)).toBe(150);
 
-        // The inner one gives 4, which is the outer output start: 4 + (100 - 4) * 0.5.
+        // The inner one gives 8, the outer output start: 8 + (100 - 8) * 0.5.
         const inOutputStart = await overPosition(
-            'interpolate position: 0..10 -> (interpolate position: 0..10 -> 0..8) .. 100',
+            'interpolate position: 1..9 -> (interpolate 100: 0..1 -> 0..8) .. 100',
         );
-        expect(yAt(inOutputStart, 5)).toBe(52);
+        expect(yAt(inOutputStart, 5)).toBe(54);
         // Six slots for each occurrence, none shared.
         expect(inOutputStart.funcs[0].frame).toBe(12);
     });
@@ -1427,22 +1428,35 @@ describe('interpolate: curves', () => {
 // ── the documentation ───────────────────────────────────────────────────────────
 
 describe('docs', () => {
-    test('every moveby block in docs/02-language.md compiles', async () => {
+    /** The handbook's tagged blocks. Each one is a complete program, so a reader can paste it. */
+    const handbookBlocks = async (): Promise<string[]> => {
         const text = await readFile(new URL('../docs/02-language.md', import.meta.url), 'utf8');
-        const blocks = [...text.matchAll(/```moveby-lang\n([\s\S]*?)```/g)].map((m) => m[1]);
-        // The handbook keeps every tagged block a complete program, so a reader can paste it.
-        expect(blocks.length).toBeGreaterThan(5);
-        for (const block of blocks) {
-            const result = await compileSource(block);
-            if (!result.ok) {
-                throw new Error(
-                    'a docs block did not compile:\n' +
-                        block +
-                        '\n  ' +
-                        result.errors.map((e) => e.message).join('\n  '),
-                );
-            }
+        return [...text.matchAll(/```moveby-lang\n([\s\S]*?)```/g)].map((m) => m[1]);
+    };
+
+    const expectToCompile = async (block: string): Promise<void> => {
+        const result = await compileSource(block);
+        if (!result.ok) {
+            throw new Error(
+                'a docs block did not compile:\n' +
+                    block +
+                    '\n  ' +
+                    result.errors.map((e) => e.message).join('\n  '),
+            );
         }
+    };
+
+    test('every moveby block in docs/02-language.md compiles', async () => {
+        const blocks = await handbookBlocks();
+        expect(blocks.length).toBeGreaterThan(5);
+        for (const block of blocks) await expectToCompile(block);
+    });
+
+    test('every interpolate example in docs/02-language.md compiles', async () => {
+        const blocks = (await handbookBlocks()).filter((b) => b.includes('interpolate'));
+        // One block that shows both forms, and one for each port from beat-lang.
+        expect(blocks).toHaveLength(3);
+        for (const block of blocks) await expectToCompile(block);
     });
 });
 
