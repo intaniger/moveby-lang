@@ -18,7 +18,14 @@ import type { Program as AstProgram } from './generated/ast.js';
 import { compile, type CompileResult, type Diagnostic } from './compile.js';
 
 export * from './compile.js';
-export { evaluate } from './evaluate.js';
+export {
+    evaluate,
+    init,
+    InitError,
+    type DrawResult,
+    type Instance,
+    type StaticValues,
+} from './evaluate.js';
 
 /** Build the language services. One set is enough for a whole process. */
 export function createMovebyLangServices(): {

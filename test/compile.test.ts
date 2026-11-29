@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { compileSource, evaluate, type Bytecode } from '../src/index.js';
+import {
+    compileSource,
+    evaluate,
+    init,
+    InitError,
+    type Bytecode,
+} from '../src/index.js';
 
 /** Compile and fail the test on any diagnostic. */
 async function build(source: string): Promise<Bytecode> {
@@ -116,6 +122,92 @@ describe('outputs: fields', () => {
         expect(errors.join(' ')).toMatch(/`value` is declared more than once/);
         const vsState = await errorsOf('state { x }\nout field x = 1');
         expect(vsState.join(' ')).toMatch(/`x` is declared more than once/);
+    });
+});
+
+// ── static inputs ───────────────────────────────────────────────────────────────
+
+describe('static input', () => {
+    test('a static input is read like a state field', async () => {
+        const b = await build(`
+            state { position }
+            static input { road_width }
+            out field value = position + road_width
+        `);
+        expect(b.stateFields).toEqual(['position']);
+        expect(b.staticInputs).toEqual(['road_width']);
+        // The width of the whole input record: state fields first, then static inputs.
+        expect(b.stateArity).toBe(2);
+        expect(run(b, [3, 4]).value).toBe(7);
+        // And through init, with the static bound once and the state supplied per call.
+        const instance = init(b, { road_width: 4 });
+        expect(instance.draw([3])).toEqual({ value: 7 });
+        expect(instance.draw([10])).toEqual({ value: 14 });
+    });
+
+    test('a static input takes the slot after the last state field', async () => {
+        const b = await build(`
+            state { a, b }
+            static input { c, d }
+            out field value = a + b + c + d
+        `);
+        expect(b.code).toEqual([
+            { op: 'LoadState', index: 0 },
+            { op: 'LoadState', index: 1 },
+            { op: 'Add' },
+            { op: 'LoadState', index: 2 },
+            { op: 'Add' },
+            { op: 'LoadState', index: 3 },
+            { op: 'Add' },
+            { op: 'Ret' },
+        ]);
+        expect(b.stateArity).toBe(4);
+    });
+
+    test('init stops on a missing static input and names it', async () => {
+        const b = await build(`
+            static input { tree, road_width }
+            out field value = road_width
+        `);
+        expect(() => init(b, { tree: 1 })).toThrow(InitError);
+        expect(() => init(b, { tree: 1 })).toThrow(/`road_width`/);
+        try {
+            init(b, { tree: 1 });
+        } catch (e) {
+            const initError = e as InitError;
+            expect(initError.code).toBe('static_input_missing');
+            expect(initError.name).toBe('road_width');
+        }
+    });
+
+    test('init ignores a value the program does not declare', async () => {
+        const b = await build(`
+            static input { road_width }
+            out field value = road_width * 2
+        `);
+        const instance = init(b, { road_width: 5, nope: 99 });
+        expect(instance.draw([]).value).toBe(10);
+    });
+
+    test('a static input is rounded to f32 at init', async () => {
+        const f32 = Math.fround;
+        const b = await build('static input { r }\nout field value = r');
+        const instance = init(b, { r: 0.1 });
+        expect(instance.draw([]).value).toBe(f32(0.1));
+    });
+
+    test('a static input and a state field with one name are rejected', async () => {
+        const errors = await errorsOf('state { x }\nstatic input { x }\nout field value = 1');
+        expect(errors.join(' ')).toMatch(/`x` is declared more than once/);
+    });
+
+    test('static and input are reserved words', async () => {
+        const asLet = await errorsOf('let static = 1\nout field value = 1');
+        expect(asLet.length).toBeGreaterThan(0);
+        const asName = await errorsOf('let input = 1\nout field value = 1');
+        expect(asName.length).toBeGreaterThan(0);
+        const asOutput = await errorsOf('out field input = 1');
+        expect(asOutput.length).toBeGreaterThan(0);
     });
 });
 

@@ -38,9 +38,11 @@ export type MovebyLangKeywordNames =
     | "if"
     | "import"
     | "in"
+    | "input"
     | "let"
     | "out"
     | "state"
+    | "static"
     | "then"
     | "{"
     | "}";
@@ -83,7 +85,7 @@ export function isCall(item: unknown): item is Call {
     return reflection.isInstance(item, Call.$type);
 }
 
-export type Declaration = FieldDecl | FunDecl | ImportDecl | StateDecl;
+export type Declaration = FieldDecl | FunDecl | ImportDecl | StateDecl | StaticDecl;
 
 export const Declaration = {
     $type: 'Declaration'
@@ -315,6 +317,36 @@ export function isStateField(item: unknown): item is StateField {
     return reflection.isInstance(item, StateField.$type);
 }
 
+export interface StaticDecl extends langium.AstNode {
+    readonly $container: Program;
+    readonly $type: 'StaticDecl';
+    fields: Array<StaticField>;
+}
+
+export const StaticDecl = {
+    $type: 'StaticDecl',
+    fields: 'fields'
+} as const;
+
+export function isStaticDecl(item: unknown): item is StaticDecl {
+    return reflection.isInstance(item, StaticDecl.$type);
+}
+
+export interface StaticField extends langium.AstNode {
+    readonly $container: StaticDecl;
+    readonly $type: 'StaticField';
+    name: string;
+}
+
+export const StaticField = {
+    $type: 'StaticField',
+    name: 'name'
+} as const;
+
+export function isStaticField(item: unknown): item is StaticField {
+    return reflection.isInstance(item, StaticField.$type);
+}
+
 export type MovebyLangAstType = {
     Binary: Binary
     Call: Call
@@ -333,6 +365,8 @@ export type MovebyLangAstType = {
     Ref: Ref
     StateDecl: StateDecl
     StateField: StateField
+    StaticDecl: StaticDecl
+    StaticField: StaticField
 }
 
 export class MovebyLangAstReflection extends langium.AbstractAstReflection {
@@ -524,6 +558,25 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             properties: {
                 name: {
                     name: StateField.name
+                }
+            },
+            superTypes: []
+        },
+        StaticDecl: {
+            name: StaticDecl.$type,
+            properties: {
+                fields: {
+                    name: StaticDecl.fields,
+                    defaultValue: []
+                }
+            },
+            superTypes: [Declaration.$type]
+        },
+        StaticField: {
+            name: StaticField.$type,
+            properties: {
+                name: {
+                    name: StaticField.name
                 }
             },
             superTypes: []

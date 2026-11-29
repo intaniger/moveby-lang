@@ -22,11 +22,54 @@ export class EvaluateError extends Error {}
 /** One frame's result: each field output under its own name. */
 export type DrawResult = Record<string, number>;
 
+/** The static values a host passes to `init`, keyed by declared name. */
+export type StaticValues = Record<string, number>;
+
+/**
+ * A static value is missing. `code` is stable (`static_input_missing`) so a host can branch on
+ * the fault; `name` is the declared static input that had no value.
+ *
+ * This is a property of the init call — host input, not source — so it throws rather than
+ * coming back as a compile diagnostic.
+ */
+export class InitError extends Error {
+    readonly code = 'static_input_missing';
+    constructor(readonly name: string) {
+        super(`no value for the declared static input \`${name}\``);
+    }
+}
+
+/** One compiled program, bound to its static values. */
+export interface Instance {
+    /** Evaluate every output against one STATE record. */
+    draw(state: readonly number[]): DrawResult;
+}
+
+/**
+ * Bind a compiled program to its static values. The program declares what it needs in
+ * `static input { … }`; a value the program does not declare is ignored.
+ *
+ * `draw` appends the bound values after the state fields of each call, so a read costs the
+ * same `LoadState` either way.
+ */
+export function init(bytecode: Bytecode, statics: StaticValues): Instance {
+    const tail: number[] = bytecode.staticInputs.map((name) => {
+        const value = statics[name];
+        if (value === undefined) throw new InitError(name);
+        return f32(value);
+    });
+    return {
+        draw(state: readonly number[]): DrawResult {
+            return evaluate(bytecode, [...state, ...tail]);
+        },
+    };
+}
+
 /**
  * Evaluate every output of a compiled program against one input record.
  *
  * `input` is indexed by the wire order: the `state { … }` declaration first, then the static
- * inputs once this plan adds them. `Bytecode.stateArity` records the width the program needs.
+ * inputs. `Bytecode.stateArity` records the width the program needs.
  *
  * Each output runs from its own leaf function. A read of one output by another is a plain
  * call, so leaves re-run when they are read — nothing caches a value inside a frame.

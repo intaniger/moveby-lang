@@ -38,7 +38,7 @@ entry Program:
     (declarations+=Declaration)*;
 
 Declaration:
-    StateDecl | ImportDecl | FunDecl | FieldDecl;
+    StateDecl | StaticDecl | ImportDecl | FunDecl | FieldDecl;
 
 // A named result. One leaf function per output; the result record carries it under `name`.
 FieldDecl:
@@ -50,6 +50,14 @@ StateDecl:
     'state' '{' fields+=StateField (',' fields+=StateField)* '}';
 
 StateField:
+    name=ID;
+
+// The values the host supplies once, at init. They are appended to the input record after
+// the state fields, so a read costs the same `LoadState` a state field costs.
+StaticDecl:
+    'static' 'input' '{' fields+=StaticField (',' fields+=StaticField)* '}';
+
+StaticField:
     name=ID;
 
 // Take named functions from another file. There is no `export`: every top-level

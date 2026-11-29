@@ -19,6 +19,7 @@ import type {
     FunDecl,
     Program as AstProgram,
     StateDecl,
+    StaticDecl,
 } from './generated/ast.js';
 import {
     isBinary,
@@ -32,6 +33,7 @@ import {
     isNumberLiteral,
     isRef,
     isStateDecl,
+    isStaticDecl,
 } from './generated/ast.js';
 
 // ── the instruction set, mirroring runtime/src/op.rs ────────────────────────────
@@ -76,8 +78,13 @@ export interface Bytecode {
     code: Op[];
     funcs: Func[];
     stateArity: number;
-    /** Field names in wire order, so a host knows what to write and in which slot. */
+    /** State-field names in wire order, so a host knows what to write and in which slot. */
     stateFields: string[];
+    /**
+     * Static-input names in wire order. They sit in the slots directly after the state
+     * fields; the host supplies their values once, at `init`.
+     */
+    staticInputs: string[];
     /** The output table: one entry per output value, in output order. */
     outputs: OutputEntry[];
 }
@@ -148,6 +155,17 @@ export function compile(ast: AstProgram): CompileResult {
         errors.push({ message: `duplicate state field \`${n}\``, at: n }),
     );
 
+    const staticDecls = ast.declarations.filter(isStaticDecl) as StaticDecl[];
+    if (staticDecls.length > 1) {
+        errors.push({ message: 'more than one `static input` declaration' });
+    }
+    const staticInputs = staticDecls[0]?.fields.map((f) => f.name) ?? [];
+    duplicates(staticInputs).forEach((n) =>
+        errors.push({ message: `duplicate static input \`${n}\``, at: n }),
+    );
+    // The whole input record, in wire order: state fields first, then static inputs.
+    const inputWidth = stateFields.length + staticInputs.length;
+
     const fields = ast.declarations.filter(isFieldDecl) as FieldDecl[];
     duplicates(fields.map((f) => f.name)).forEach((n) =>
         errors.push({ message: `duplicate field output \`${n}\``, at: n }),
@@ -158,13 +176,13 @@ export function compile(ast: AstProgram): CompileResult {
         errors.push({ message: `duplicate function \`${n}\``, at: n }),
     );
 
-    // One top-level namespace. State fields, outputs and functions cannot share a name.
-    duplicates([...stateFields, ...fields.map((f) => f.name), ...funcs.map((f) => f.name)]).forEach(
+    // One top-level namespace. Inputs, outputs and functions cannot share a name.
+    duplicates([...stateFields, ...staticInputs, ...fields.map((f) => f.name), ...funcs.map((f) => f.name)]).forEach(
         (n) =>
             errors.push({
                 message:
                     `\`${n}\` is declared more than once. ` +
-                    'moveby-lang has one top-level namespace: state fields, outputs and `let` functions share it.',
+                    'moveby-lang has one top-level namespace: state fields, static inputs, outputs and `let` functions share it.',
                 at: n,
             }),
     );
@@ -210,7 +228,10 @@ export function compile(ast: AstProgram): CompileResult {
     ];
     const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
     for (const unit of units) {
-        emitted.set(unit.name, emitFunction(unit, stateFields, byName, order(units), errors));
+        emitted.set(
+            unit.name,
+            emitFunction(unit, stateFields, staticInputs, byName, order(units), errors),
+        );
     }
     if (errors.length > 0) return { ok: false, errors };
 
@@ -253,8 +274,9 @@ export function compile(ast: AstProgram): CompileResult {
         bytecode: {
             code,
             funcs: layout,
-            stateArity: stateFields.length,
+            stateArity: inputWidth,
             stateFields,
+            staticInputs,
             outputs: fields.map((f) => ({
                 name: f.name,
                 type: 'field',
@@ -278,6 +300,7 @@ function order(units: EmitUnit[]): string[] {
 function emitFunction(
     unit: EmitUnit,
     stateFields: string[],
+    staticInputs: string[],
     byName: Map<string, FunDecl>,
     linkOrder: string[],
     errors: Diagnostic[],
@@ -303,7 +326,7 @@ function emitFunction(
         }
 
         if (isRef(e)) {
-            // Lexical scope: a local shadows a state field.
+            // Lexical scope: a local shadows a state field or a static input.
             const slot = slots.get(e.name);
             if (slot !== undefined) {
                 code.push({ op: 'LoadLocal', index: slot });
@@ -312,6 +335,12 @@ function emitFunction(
             const field = stateFields.indexOf(e.name);
             if (field >= 0) {
                 code.push({ op: 'LoadState', index: field });
+                return;
+            }
+            // A static input sits in the slot after the last state field.
+            const stat = staticInputs.indexOf(e.name);
+            if (stat >= 0) {
+                code.push({ op: 'LoadState', index: stateFields.length + stat });
                 return;
             }
             if (byName.has(e.name)) {
@@ -404,8 +433,12 @@ function emitFunction(
 
             const callee = byName.get(e.callee);
             if (!callee) {
-                // A parameter or local with this name is a value, not a function.
-                if (slots.has(e.callee) || stateFields.includes(e.callee)) {
+                // A parameter, local, or input with this name is a value, not a function.
+                if (
+                    slots.has(e.callee) ||
+                    stateFields.includes(e.callee) ||
+                    staticInputs.includes(e.callee)
+                ) {
                     errors.push({
                         message:
                             `\`${e.callee}\` is a number, not a function. ` +
