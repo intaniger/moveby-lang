@@ -663,7 +663,11 @@ to animate something evaluates it once per frame and does the animating itself.
 ```
 Test (front end):   npm test                 # vitest, test/
 Test (runtime):     npm run test:runtime     # cargo test, runtime/
-Test (both):        npm run check            # the gate; run this before any `verified`
+Test (behaviour):   npm run test:e2e         # Cucumber, features/
+Test (defects):     npm run test:expected-failures  # every @bug and @must-fail scenario fails
+Catalogue:          npm run cases:check      # features/CASES.md and the features agree
+Vocabulary:         npm run vocabulary       # after ANY edit to a step registration
+Test (all):         npm run check            # the gate; run this before any `verified`
 Differential:       node scripts/differential.mjs && npm run test:runtime
 Typecheck:          npx tsc --noEmit
 Codegen:            npm run langium:generate # after ANY edit to src/moveby-lang.langium
@@ -673,6 +677,13 @@ Build (wasm):       npm run build:wasm
 
 `npm run check` is the gate the lifecycle depends on. It must be green at every phase. The
 runtime half needs no network and no npm: `cargo test` runs against an empty dependency graph.
+The gate runs five checks before it: vitest, the Cucumber suite, the generated vocabulary, the
+case catalogue and the expected failures.
+
+**A behaviour change adds or changes a scenario and its row in `features/CASES.md`.** A known
+defect keeps a scenario that states the required behaviour, tagged `@bug` and its board id, with a
+`Fails with:` line. When you repair the defect, remove both. The gate stays red until you do. The
+step vocabulary is closed (`features/VOCABULARY.md`): one sentence for each meaning.
 
 **After editing `src/moveby-lang.langium` you must run `npm run langium:generate`.** The generated
 parser and AST in `src/generated/` are committed, and a stale generated directory makes the tests
@@ -764,6 +775,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 | `T` | tests | `test/**`, `runtime/tests/**` |
 | `D` | differential | `scripts/differential.mjs`, `runtime/tests/differential.rs` (generated) |
 | `X` | examples | `examples/*.moveby` — the differential harness sweeps these |
+| `A` | behaviour suite | `features/**`, `cucumber.mjs`, `scripts/vocabulary.mjs`, `scripts/cases.mjs`, `scripts/scenarios.mjs`, `scripts/expected-failures.mjs` |
 
 **The coupling that matters most:** adding an instruction touches `R`, `V` and `E` together.
 A new variant in `op.rs` is a compile error in `verify.rs` by design — the matches there are
