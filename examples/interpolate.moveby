@@ -5,6 +5,9 @@ state { position }
 // Straight from 100 to 200 while the position moves from 20 to 40.
 out field lift = interpolate position: 20..40 -> 100..200
 
+// A spring from -13 to -14. It may pass -14 on the way, and it holds -14 from position 40.
+out field drop = interpolate position: 10..40 -> -13..-14 [gentle]
+
 // A `let` body can take the interpolated value as its own clock.
 let projectile e0 v0 t = e0 + v0 * t - 4.9(t ^ 2)
 

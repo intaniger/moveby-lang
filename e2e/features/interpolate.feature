@@ -174,3 +174,132 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | program                                        |
       | let interpolate = 1 out field y = 2            |
       | state { interpolate } out field y = 2          |
+
+  # Spring values: `100 - 100·y(S·u)`, `y(v) = e^-4v (cos Ωv + (4/Ω) sin Ωv)`, with Ω from the
+  # preset's stiffness and damping and S its stretch, worked in `f64` outside the compiler.
+  @INT-10
+  Scenario Outline: each spring preset inside the range
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 0..1 -> 0..100 [<curve>]
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "a" is drawn with state:
+      | position | 0.25 |
+    And frame "b" is drawn with state:
+      | position | 0.5 |
+    And frame "c" is drawn with state:
+      | position | 0.75 |
+    Then in frame "a", y is about <quarter>
+    And in frame "b", y is about <half>
+    And in frame "c", y is about <threeQuarters>
+
+    Examples:
+      | curve    | quarter | half   | threeQuarters |
+      | gentle   | 106.09  | 99.91  | 99.95         |
+      | wobbly   | 109.90  | 100.44 | 99.83         |
+      | stiff    | 102.06  | 100.55 | 99.90         |
+      | noWobble | 78.76   | 98.02  | 99.85         |
+
+  @INT-11
+  Scenario Outline: every curve holds exactly at and outside the ends
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 20..30 -> -13..-14.5 [<curve>]
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "before" is drawn with state:
+      | position | -1000 |
+    And frame "start" is drawn with state:
+      | position | 20 |
+    And frame "end" is drawn with state:
+      | position | 30 |
+    And frame "after" is drawn with state:
+      | position | 1000 |
+    Then in frame "before", y is -13
+    And in frame "start", y is -13
+    And in frame "end", y is -14.5
+    And in frame "after", y is -14.5
+
+    Examples:
+      | curve    |
+      | linear   |
+      | gentle   |
+      | wobbly   |
+      | stiff    |
+      | noWobble |
+
+  # The peak of an under-damped step is at Ω·S·u = π, with Ω = 8 and S = 2.154 for `wobbly`,
+  # and it passes the target by e^(-4π/8) = 0.20788.
+  @INT-12
+  Scenario: wobbly passes the output end on its way
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 0..1 -> 0..100 [wobbly]
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "peak" is drawn with state:
+      | position | 0.1823116 |
+    Then in frame "peak", y is about 120.79
+
+  @INT-13
+  Scenario: [linear] gives the values of no curve
+    Given the program:
+      """
+      state { position }
+      out field named = interpolate position: 0..3 -> 0..1 [linear]
+      out field bare = interpolate position: 0..3 -> 0..1
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | position | 1 |
+    Then in frame "f", named is 0.33333334
+    And in frame "f", bare is 0.33333334
+
+  @INT-14
+  Scenario Outline: an unknown curve is rejected by name
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 0..1 -> 0..1 [<curve>]
+      """
+    When the program is compiled
+    Then compilation fails with "unknown curve `<curve>`"
+
+    Examples:
+      | curve       |
+      | wobly       |
+      | Gentle      |
+      | constructor |
+      | toString    |
+      | __proto__   |
+
+  @INT-15
+  Scenario: a curve name is still free for a program to use
+    Given the program:
+      """
+      let stiff = 1
+      let linear = 2
+      out field gentle = stiff + linear
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", gentle is 3
+
+  @INT-16
+  Scenario: nothing follows the curve clause without parentheses
+    Given the program:
+      """
+      state { position }
+      out field y = interpolate position: 0..1 -> 0..1 [gentle] + 5
+      """
+    When the program is compiled
+    Then compilation fails with "`+`"

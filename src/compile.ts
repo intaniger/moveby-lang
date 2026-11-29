@@ -196,6 +196,62 @@ function builtinOf(name: string): { arity: number; op: Nullary } | undefined {
     return Object.hasOwn(BUILTINS, name) ? BUILTINS[name] : undefined;
 }
 
+// ── interpolate curves ──────────────────────────────────────────────────────────
+
+/** The curve of an `interpolate` with no curve clause. `[linear]` names it too. */
+const LINEAR = 'linear';
+
+/**
+ * The spring curves: beat-lang's four presets as `stiffness` and `damping`
+ * (`wasm-engine/src/spring.rs`, `Preset::kc`), plus `stretch`. A spring approaches its target
+ * for ever, so each curve runs `stretch` times faster than beat's: `stretch` is the point after
+ * which at most 0.01% of the move remains, rounded up to three decimals.
+ */
+const SPRINGS: Record<string, { stiffness: number; damping: number; stretch: number }> = {
+    gentle: { stiffness: 120, damping: 14, stretch: 2.273 },
+    wobbly: { stiffness: 180, damping: 12, stretch: 2.154 },
+    stiff: { stiffness: 210, damping: 20, stretch: 2.378 },
+    noWobble: { stiffness: 170, damping: 26, stretch: 2.897 },
+};
+
+/** How fast every preset's envelope decays (`spring.rs`, `GAMMA_U`). */
+const SPRING_DECAY = 4;
+
+/** The name of a curve's helper function. `$` is outside `ID`, so no program can spell it. */
+function springHelper(curve: string): string {
+    return `$spring_${curve}`;
+}
+
+/**
+ * The body of one spring's helper: from the progress `u` to the part of the move that remains,
+ *
+ *   exp(-decay·u) · (cos(swing·u) + ratio · sin(swing·u))
+ *
+ * The three constants are the compiler's own. They are computed here once, in `f32` and in the
+ * order `spring.rs` uses, with `stretch` folded in.
+ */
+function springFunction(curve: string): { code: Op[]; frame: number; arity: number } {
+    const f32 = Math.fround;
+    const { stiffness, damping, stretch } = SPRINGS[curve];
+    const zeta = f32(damping / f32(2 * f32(Math.sqrt(stiffness))));
+    const omega = f32(f32(SPRING_DECAY / zeta) * f32(Math.sqrt(f32(1 - f32(zeta * zeta)))));
+    const decay = f32(SPRING_DECAY * f32(stretch));
+    const swing = f32(omega * f32(stretch));
+    const ratio = f32(SPRING_DECAY / omega);
+
+    const push = (value: number): Op => ({ op: 'Push', value });
+    const u = (): Op => ({ op: 'LoadLocal', index: 0 });
+    const code: Op[] = [
+        push(-decay), u(), { op: 'Mul' }, { op: 'Exp' },
+        push(swing), u(), { op: 'Mul' }, { op: 'Cos' },
+        push(ratio), push(swing), u(), { op: 'Mul' }, { op: 'Sin' }, { op: 'Mul' },
+        { op: 'Add' },
+        { op: 'Mul' },
+        { op: 'Ret' },
+    ];
+    return { code, frame: 1, arity: 1 };
+}
+
 const ARITHMETIC: Record<string, Nullary> = {
     '+': 'Add',
     '-': 'Sub',
@@ -245,8 +301,8 @@ type Resolved =
     | { kind: 'leaf'; name: string }
     /** A call of, or a bare read of, a zero-parameter `let` function. */
     | { kind: 'func'; name: string; arity: number }
-    /** An `interpolate`: `base` is the first of its frame slots. */
-    | { kind: 'interpolation'; base: number }
+    /** An `interpolate`: `base` is the first of its frame slots, `spring` its curve's helper. */
+    | { kind: 'interpolation'; base: number; spring: string | undefined }
     /** A fault the resolve stage already reported; emit keeps the stack shape. */
     | { kind: 'zero' };
 
@@ -517,12 +573,18 @@ export function compile(ast: AstProgram): CompileResult {
     if (errors.length > 0) return { ok: false, errors };
 
     // ── 5. emit ─────────────────────────────────────────────────────────────
-    const linkOrder = units.map((u) => u.name);
+    // One helper for each spring curve the program uses, laid out after the units. A helper is
+    // not a unit: it has no source, it is not an output, and it calls nothing.
+    const springs = Object.keys(SPRINGS).filter((curve) =>
+        [...resolved.values()].some((r) => r.callees.has(springHelper(curve))),
+    );
+    const linkOrder = [...units.map((u) => u.name), ...springs.map(springHelper)];
     const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
     for (const unit of units) {
         const r = resolved.get(unit.name)!;
         emitted.set(unit.name, emitFunction(unit, r, linkOrder, errors));
     }
+    for (const curve of springs) emitted.set(springHelper(curve), springFunction(curve));
 
     // ── 6. link ─────────────────────────────────────────────────────────────
     const layout: Func[] = [];
@@ -794,7 +856,21 @@ function resolveUnit(
             interpolateOperands(e).forEach((operand) => resolveExpr(operand, s));
             // Fresh slots for each occurrence, and no name for any of them. So a nested
             // `interpolate` cannot overwrite the outer one, and no program can read them.
-            targets.set(e, { kind: 'interpolation', base: s.frame.n });
+            const curve = e.curve ?? LINEAR;
+            // An own key only, so `[constructor]` is not found on `Object.prototype`.
+            const spring = Object.hasOwn(SPRINGS, curve) ? springHelper(curve) : undefined;
+            if (spring !== undefined) {
+                callees.add(spring);
+            } else if (curve !== LINEAR) {
+                const known = [LINEAR, ...Object.keys(SPRINGS)].map((c) => `\`${c}\``).join(', ');
+                errors.push({
+                    message:
+                        `unknown curve \`${curve}\`. A curve is one of ${known}. ` +
+                        'With no curve the form is linear.',
+                    at: curve,
+                });
+            }
+            targets.set(e, { kind: 'interpolation', base: s.frame.n, spring });
             s.frame.n += INTERPOLATE_SLOTS;
             return;
         }
@@ -944,12 +1020,13 @@ function emitFunction(
      * `interpolate x: a..b -> c..d`, as
      *
      *   u = (x - a) / (b - a)
-     *   if u <= 0 then c else if u < 1 then c + (d - c) * u else d
+     *   if u <= 0 then c else if u < 1 then <between> else d
      *
-     * When `a == b`, `u` is infinite, or NaN at `x == a`. NaN fails both tests, so the result
-     * is `d`: the form is a step at `a`.
+     * where `<between>` is `c + (d - c) * u` on the straight line, and
+     * `d + (c - d) * spring(u)` on a spring. When `a == b`, `u` is infinite, or NaN at
+     * `x == a`. NaN fails both tests, so the result is `d`: the form is a step at `a`.
      */
-    const emitInterpolate = (e: Interpolate, base: number): void => {
+    const emitInterpolate = (e: Interpolate, base: number, spring: string | undefined): void => {
         const load = (slot: keyof typeof INTERPOLATE_SLOT): void => {
             code.push({ op: 'LoadLocal', index: base + INTERPOLATE_SLOT[slot] });
         };
@@ -972,7 +1049,7 @@ function emitFunction(
         code.push({ op: 'Sub' }, { op: 'Div' });
         code.push({ op: 'StoreLocal', index: base + INTERPOLATE_SLOT.progress });
 
-        const between = (): void => {
+        const alongLine = (): void => {
             load('outputStart');
             load('outputEnd');
             load('outputStart');
@@ -980,6 +1057,16 @@ function emitFunction(
             load('progress');
             code.push({ op: 'Mul' }, { op: 'Add' });
         };
+        const alongSpring = (helper: string): void => {
+            load('outputEnd');
+            load('outputStart');
+            load('outputEnd');
+            code.push({ op: 'Sub' });
+            load('progress');
+            emitCall(helper, 1);
+            code.push({ op: 'Mul' }, { op: 'Add' });
+        };
+        const between = spring === undefined ? alongLine : (): void => alongSpring(spring);
 
         emitBranch(
             () => compareProgress(0, 'Le'),
@@ -1061,8 +1148,8 @@ function emitFunction(
         }
 
         if (isInterpolate(e)) {
-            const t = targets.get(e)! as { kind: 'interpolation'; base: number };
-            emitInterpolate(e, t.base);
+            const t = targets.get(e)! as { kind: 'interpolation'; base: number; spring: string | undefined };
+            emitInterpolate(e, t.base, t.spring);
             return;
         }
 

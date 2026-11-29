@@ -1297,6 +1297,133 @@ describe('interpolate: linear', () => {
     });
 });
 
+const SPRING_CURVES = ['gentle', 'wobbly', 'stiff', 'noWobble'];
+
+/** The move 0 -> 100 over the input range 0..1, so the input is the progress `u`. */
+const spring = (curve: string): Promise<Bytecode> =>
+    overPosition(`interpolate position: 0..1 -> 0..100 [${curve}]`);
+
+/** The spring helpers a program carries. */
+const helpersOf = (b: Bytecode): string[] =>
+    b.funcs.map((f) => f.name).filter((name) => name.startsWith('$'));
+
+describe('interpolate: curves', () => {
+    // The transcendentals are not bit-identical between evaluators, and each expected value
+    // here comes from the closed form worked in `f64` outside the compiler. Two decimals
+    // (±0.005 on a move of 100) is far above `f32` noise and far below any wrong constant.
+    test('with no curve, the form is linear', async () => {
+        const b = await overPosition('interpolate position: 0..1 -> 0..100');
+        expect(yAt(b, 0.25)).toBe(25);
+        expect(helpersOf(b)).toEqual([]);
+    });
+
+    test('gentle matches the stretched closed form at u = 0.25, 0.5 and 0.75', async () => {
+        const b = await spring('gentle');
+        // 100 - 100·y(2.273·u), y(v) = e^-4v (cos Ωv + (4/Ω) sin Ωv), Ω = 4.8149.
+        expect(yAt(b, 0.25)).toBeCloseTo(106.08944, 2);
+        expect(yAt(b, 0.5)).toBeCloseTo(99.90823, 2);
+        expect(yAt(b, 0.75)).toBeCloseTo(99.95277, 2);
+    });
+
+    test('every preset matches its own closed form at u = 0.25', async () => {
+        const at025: Record<string, number> = {
+            gentle: 106.08944,
+            wobbly: 109.89793,
+            stiff: 102.06279,
+            noWobble: 78.7615,
+        };
+        for (const curve of SPRING_CURVES) {
+            expect(yAt(await spring(curve), 0.25), curve).toBeCloseTo(at025[curve], 2);
+        }
+    });
+
+    test('wobbly peaks 20.79% past d at u = π/(8 × 2.154)', async () => {
+        const b = await spring('wobbly');
+        const peak = Math.PI / (8 * 2.154);
+        expect(yAt(b, peak)).toBeCloseTo(120.78796, 2);
+        // Lower on both sides: 119.07 before, 119.42 after.
+        expect(yAt(b, peak - 0.02)).toBeCloseTo(119.07293, 2);
+        expect(yAt(b, peak + 0.02)).toBeCloseTo(119.42435, 2);
+    });
+
+    test('each curve leaves at most 0.01% of the move just before b', async () => {
+        // 0.99995 is past every curve's exact settle point; `stiff` is the latest, 0.999922.
+        for (const curve of SPRING_CURVES) {
+            const left = Math.abs(yAt(await spring(curve), 0.99995) - 100);
+            expect(left, curve).toBeLessThanOrEqual(0.01);
+            // Not yet forced to `d`: the spring is still what runs here.
+            expect(left, curve).toBeGreaterThan(0.009);
+        }
+    });
+
+    test('every curve gives exactly c at and before a, and exactly d at and after b', async () => {
+        for (const curve of ['linear', ...SPRING_CURVES]) {
+            const b = await overPosition(`interpolate position: 20..30 -> -13..-14.5 [${curve}]`);
+            expect([-1000, 19, 20, 30, 31, 1000].map((p) => yAt(b, p)), curve).toEqual([
+                -13, -13, -13, -14.5, -14.5, -14.5,
+            ]);
+        }
+    });
+
+    test('[linear] is the same as no curve', async () => {
+        const named = await overPosition('interpolate position: 0..1 -> 0..100 [linear]');
+        const bare = await overPosition('interpolate position: 0..1 -> 0..100');
+        expect(named.code).toEqual(bare.code);
+        expect(named.funcs).toEqual(bare.funcs);
+    });
+
+    test('a curve clause closes the form: [gentle] + 5 is a parse error', async () => {
+        const errors = await errorsOf(
+            'state { position } out field y = interpolate position: 0..1 -> 0..1 [gentle] + 5',
+        );
+        expect(errors.join(' ')).toContain('+');
+        const grouped = await overPosition('(interpolate position: 0..1 -> 0..1 [gentle]) + 5');
+        expect(yAt(grouped, 1)).toBe(6);
+    });
+
+    test('an unknown curve is a diagnostic that lists the known curves', async () => {
+        // The last two sit on `Object.prototype`: a plain lookup would find them.
+        for (const curve of ['wobly', 'constructor', 'toString', '__proto__']) {
+            const errors = await errorsOf(
+                `state { position } out field y = interpolate position: 0..1 -> 0..1 [${curve}]`,
+            );
+            expect(errors, curve).toHaveLength(1);
+            expect(errors[0]).toContain(`unknown curve \`${curve}\``);
+            for (const known of ['linear', ...SPRING_CURVES]) expect(errors[0]).toContain(known);
+        }
+    });
+
+    test('a curve name is not a reserved word: let stiff = 1 is legal', async () => {
+        const b = await build(`
+            let stiff = 1
+            let gentle = 2
+            out field y = stiff + gentle
+        `);
+        expect(run(b).y).toBe(3);
+    });
+
+    test('two uses of one curve emit one helper', async () => {
+        const b = await build(`
+            state { position }
+            out field y = interpolate position: 0..1 -> 0..1 [stiff]
+            out field z = (interpolate position: 0..1 -> 0..2 [stiff])
+                          + (interpolate position: 0..1 -> 0..3 [gentle])
+        `);
+        // In the order of the curve table, after every function the author wrote.
+        expect(b.funcs.map((f) => f.name)).toEqual(['y', 'z', '$spring_gentle', '$spring_stiff']);
+    });
+
+    test('a curve helper is absent from the result and the manifest', async () => {
+        const result = await compileSource(
+            'state { position } out field y = interpolate position: 0..1 -> 0..1 [wobbly]',
+        );
+        if (!result.ok) throw new Error('expected a clean compile');
+        expect(helpersOf(result.bytecode)).toEqual(['$spring_wobbly']);
+        expect(Object.keys(run(result.bytecode, [0.5]))).toEqual(['y']);
+        expect(result.manifest.outputs.map((o) => o.name)).toEqual(['y']);
+    });
+});
+
 // ── the documentation ───────────────────────────────────────────────────────────
 
 describe('docs', () => {

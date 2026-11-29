@@ -36,6 +36,8 @@ export type MovebyLangKeywordNames =
     | ">"
     | ">="
     | "WHEN"
+    | "["
+    | "]"
     | "^"
     | "else"
     | "field"
@@ -221,6 +223,7 @@ export function isImportDecl(item: unknown): item is ImportDecl {
 export interface Interpolate extends langium.AstNode {
     readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Interpolate';
+    curve?: string;
     input: Expression;
     inputEnd: Expression;
     inputStart: Expression;
@@ -230,6 +233,7 @@ export interface Interpolate extends langium.AstNode {
 
 export const Interpolate = {
     $type: 'Interpolate',
+    curve: 'curve',
     input: 'input',
     inputEnd: 'inputEnd',
     inputStart: 'inputStart',
@@ -667,6 +671,10 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
         Interpolate: {
             name: Interpolate.$type,
             properties: {
+                curve: {
+                    name: Interpolate.curve,
+                    optional: true
+                },
                 input: {
                     name: Interpolate.input
                 },

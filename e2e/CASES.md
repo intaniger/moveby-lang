@@ -157,6 +157,13 @@ The last column holds one of:
 | INT-07 | an `interpolate` inside the input or a bound of another | the outer values stand | interpolate.feature |
 | INT-08 | in a `WHEN` condition and value | applies like any expression | interpolate.feature |
 | INT-09 | `interpolate` as a name | a compile error | interpolate.feature |
+| INT-10 | each spring preset inside the range | the stretched closed form | interpolate.feature |
+| INT-11 | each curve at and outside the ends of the range | exactly `c`, exactly `d` | interpolate.feature |
+| INT-12 | `wobbly` at its peak | 20.79% of the move past `d` | interpolate.feature |
+| INT-13 | `[linear]` beside no curve | the same values | interpolate.feature |
+| INT-14 | an unknown curve, also a name an object inherits | a diagnostic that names the curve | interpolate.feature |
+| INT-15 | a curve name as an ordinary name | legal | interpolate.feature |
+| INT-16 | an operator after the curve clause | a parse error | interpolate.feature |
 
 ## Bindings and functions
 

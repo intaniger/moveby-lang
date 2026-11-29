@@ -125,10 +125,15 @@ LetIn infers Expression:
 // As the input moves from `inputStart` to `inputEnd`, the value moves from `outputStart` to
 // `outputEnd`, and holds at each end. The right edge reaches as far as it can, like `if`.
 // Each bound is `Additive`, so a comparison or a nested `interpolate` needs parentheses.
+//
+// The curve is an `ID`, not a keyword: the compiler checks it, and `stiff` stays a legal name.
+// It is bracketed because `(gentle)` after a bound would already mean a product or a call.
+// `]` closes the form, so nothing can follow it without parentheses.
 Interpolate infers Expression:
     {infer Interpolate} 'interpolate' input=Additive ':'
     inputStart=Additive '..' inputEnd=Additive '->'
     outputStart=Additive '..' outputEnd=Additive
+    ('[' curve=ID ']')?
     | IfElse;
 
 // `else` is mandatory. A branch with no `else` could produce no value.
