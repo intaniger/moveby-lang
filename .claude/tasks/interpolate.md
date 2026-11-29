@@ -1,5 +1,30 @@
 # interpolate — map one range of an input onto a range of values
 
+## Status — latest (2026-11-30)
+
+All three phases are built. `npm run check` is green: 142 vitest tests, 678 scenarios, 200
+catalogue rows, 39 runtime tests, 4 differential tests and 1 doctest. `runtime/src` did not
+change. The board holds the lifecycle state.
+
+**Where the build differs from the plan as approved.**
+
+- The behaviour suite joined the gate after this plan was written. Each phase therefore also adds
+  its rows to `e2e/CASES.md` and its scenarios to `e2e/features/interpolate.feature` (`INT-01` to
+  `INT-24`, plus `EX-06`). `e2e/METHODOLOGY.md` appeared during the build, and the rows follow it.
+- Defect D3 was repaired before the build. The reason for fresh slots changed (Linear lowering).
+- The grammar names the four bounds `inputStart`, `inputEnd`, `outputStart` and `outputEnd`.
+- The two beat ports needed a `state` record, a concrete start value and no trailing comma.
+- `docs/02-language.md` also got a new precedence level, and current line citations. `README.md`
+  also got its test counts.
+- One vitest test was added: `every preset matches its own closed form at u = 0.25`.
+
+**One question for the owner.** A `NaN` input gives `d`, because both comparisons are false. This
+follows from the lowering, but it hides a fault in the input. `max`, `min` and `clamp` give `NaN`
+there, by the owner's rule of 2026-10-25. The row `INT-04` is **pinned** until the owner rules.
+
+**One gap.** `compile` and `evaluate` accept a program that needs more frame slots or call depth
+than the runtime has. The Rust verifier rejects it. The row `INT-26` records it.
+
 ## Summary
 
 moveby-lang has no form for "as the input moves from `a` to `b`, move the value from `c` to `d`".
@@ -44,7 +69,7 @@ SPRING v:  rest ─┼───── damped approach ───┼────�
   `at = trigger − object.s` (`beat-to-road-objects.ts:948`).
 
 moveby-lang can already write the linear case by hand, with `mix` and `clamp`
-(`src/compile.ts:176–177`):
+(`src/compile.ts:178–179`):
 
 ```
 let ramp a b = clamp((position - a) / (b - a), 0, 1)
@@ -88,8 +113,9 @@ out field y = mix(350, 400, ramp(20, 35))
 ```
 Interpolate infers Expression:
     {infer Interpolate} 'interpolate' input=Additive ':'
-        from=Additive '..' to=Additive '->' low=Additive '..' high=Additive
-        ('[' curve=ID ']')?
+    inputStart=Additive '..' inputEnd=Additive '->'
+    outputStart=Additive '..' outputEnd=Additive
+    ('[' curve=ID ']')?
     | IfElse;
 ```
 
@@ -102,7 +128,7 @@ Interpolate infers Expression:
 - Each bound is an `Additive`. A bound can read a state field, a sibling property, another
   object's property (`tree_1.z`) or a `let`, by the read rules of `state-to-outputs`.
 - `0..10` lexes as `0`, `..`, `10`, because a `NUMBER` needs a digit after its dot
-  (`src/moveby-lang.langium:162`). Langium tries the longer keyword first, so `..` wins over the
+  (`src/moveby-lang.langium:180`). Langium tries the longer keyword first, so `..` wins over the
   `.` of a property read.
 
 ### Why the curve is in square brackets
@@ -115,7 +141,7 @@ Interpolate infers Expression:
 ```
 
 `Juxtaposition` multiplies two adjacent primaries, and `Primary` includes `'(' Expression ')'`
-and a call (`src/moveby-lang.langium:149–156`). The parser gives no error. No expression starts
+and a call (`src/moveby-lang.langium:167–174`). The parser gives no error. No expression starts
 with `[`, so `[gentle]` has one reading.
 
 | curve spelling | verdict | reason |
@@ -134,12 +160,12 @@ if u <= 0 then c else if u < 1 then c + (d - c) * u else d
 - The compiler binds `x`, `a`, `b`, `c`, `d` and `u` to slots. Each one runs once per
   evaluation.
 - The slots are fresh for each `interpolate`. The compiler takes them from the unit's slot counter
-  (`src/compile.ts`, `resolveUnit`). It does not enter them in the name map. A `let` with a
-  repeated name reuses its slot there. A fixed compiler-made name would therefore let a nested
-  `interpolate` overwrite the outer one's values. With fresh slots, nesting is safe, a user name
-  cannot reach the values, and they do not take part in defect D3.
+  (`src/compile.ts`, `resolveUnit`). It enters no name for them.
+- An inner `interpolate` can run after the outer one has stored some values. Shared slots would
+  let the inner one overwrite them. A user name cannot reach a slot that has no name.
 - When `a == b`, `u` is ±∞, or NaN at `x == a`. NaN fails both tests, so the result is `d`. The
-  form becomes a step at `a`. Both evaluators give 0 for a comparison with NaN and branch on 0
+  form becomes a step at `a`.
+- A NaN input also gives `d`, for the same reason. Both evaluators give 0 for a comparison with NaN and branch on 0
   (`runtime/src/eval.rs:242–246`, `:272–275`; `src/evaluate.ts:196–200`, `:205–207`).
 - A reversed input range (`b < a`) runs backward. A reversed output range (`d < c`) runs down.
   Neither needs a special case.
@@ -176,7 +202,7 @@ y(v)              = exp(-4v) (cos(Ωv) + (4/Ω) sin(Ωv))        Ω and S per cu
   These are the compiler's constants, not the author's arithmetic.
 - A helper name holds a `$`, so it cannot collide with a user name.
 - A helper is not an output. The compiler builds the output table and the manifest from the
-  declarations only (`src/compile.ts:520–568`).
+  declarations only (`src/compile.ts:623–680`).
 
 | curve | ζ | Ω | past `d`, at most | peak at `u` | factor `S` | left at `b` |
 |-------|---|---|-------------------|-------------|------------|-------------|
@@ -241,6 +267,7 @@ Test gate: `npx vitest run test/compile.test.ts -t "interpolate: curves"`, then 
 
 - `with no curve, the form is linear`.
 - `gentle matches the stretched closed form at u = 0.25, 0.5 and 0.75`.
+- `every preset matches its own closed form at u = 0.25`.
 - `wobbly peaks 20.79% past d at u = π/(8 × 2.154)`.
 - `each curve leaves at most 0.01% of the move just before b`.
 - `[linear] is the same as no curve`.
@@ -269,40 +296,45 @@ Test gate: `npx vitest run test/compile.test.ts -t "docs"`, then `npm run check`
 
 Comprehension gate topic: how `AT sign - 30m … OVER 15m` becomes the input range of a port.
 
-```moveby
+```moveby-lang
 // 1.beat-i.beat:45 — lateral BY SPRING(to -14m) OVER 15m, rest -13, trigger 30 m before the sign
+state { position }
 object cleverse = text("CLEVERSE") {
     s = 50,
     // beat's OVER 15 × the gentle factor 2.273 keeps beat's motion
-    lateral = interpolate position: s - 30 .. s - 30 + 15 * 2.273 -> -13 .. -14 [gentle],
+    lateral = interpolate position: s - 30 .. s - 30 + 15 * 2.273 -> -13 .. -14 [gentle]
 }
-
-// 10.languages-selection.beat:105 — EXPR(motion_projectile(16, 0, t)) OVER 32.22m RANGE 0..1.565
-out field elevation = let t = interpolate position: start .. start + 32.22 -> 0 .. 1.565
-                      in motion_projectile(16, 0, t)
 ```
 
-`start` is a placeholder. The plan does not trace that line's trigger.
+```moveby-lang
+// 10.languages-selection.beat:105 — EXPR(motion_projectile(16, 0, t)) OVER 32.22m RANGE 0..1.565
+state { position }
+let motion_projectile e0 v0 t = e0 + v0 t - 4.9(t^2)
+let start = 100    // a placeholder: this plan does not trace that line's trigger
+out field elevation =
+    let t = interpolate position: start .. start + 32.2222975719 -> 0 .. 1.5649215929
+    in motion_projectile(16, 0, t)
+```
 
 ## Requirements
 
 Functional:
 
-- [ ] `interpolate x: a..b -> c..d` parses in every expression position.
-- [ ] The value is exactly `c` at and before `a`, and exactly `d` at and after `b`, for every curve.
-- [ ] When `a == b`, the value is `c` before `a` and `d` from `a` onward, in both evaluators.
-- [ ] Each of the four curves matches its stretched closed form between `a` and `b`.
-- [ ] Just before `b`, each curve is within 0.01% of `|d − c|` from `d`.
-- [ ] A nested `interpolate` does not change the values of the outer one.
-- [ ] An unknown curve is a compile-time diagnostic. It names the known curves.
-- [ ] A curve name stays a legal user name.
+- [x] `interpolate x: a..b -> c..d` parses in every expression position.
+- [x] The value is exactly `c` at and before `a`, and exactly `d` at and after `b`, for every curve.
+- [x] When `a == b`, the value is `c` before `a` and `d` from `a` onward, in both evaluators.
+- [x] Each of the four curves matches its stretched closed form between `a` and `b`.
+- [x] Just before `b`, each curve is within 0.01% of `|d − c|` from `d`.
+- [x] A nested `interpolate` does not change the values of the outer one.
+- [x] An unknown curve is a compile-time diagnostic. It names the known curves.
+- [x] A curve name stays a legal user name.
 
 Non-functional:
 
-- [ ] `runtime/src/op.rs`, `verify.rs` and `eval.rs` do not change.
-- [ ] One helper per curve that the program uses, and none for a curve that it does not use.
-- [ ] A curve helper does not appear in the result or in the manifest.
-- [ ] The differential test covers one linear and one spring `interpolate`.
+- [x] `runtime/src/op.rs`, `verify.rs` and `eval.rs` do not change.
+- [x] One helper per curve that the program uses, and none for a curve that it does not use.
+- [x] A curve helper does not appear in the result or in the manifest.
+- [x] The differential test covers one linear and one spring `interpolate`.
 
 ## Non-goals
 
@@ -354,7 +386,7 @@ None.
 
 **Tier 3 — code, read on 2026-11-29.**
 
-- `src/moveby-lang.langium:121–156`, `:162`; `src/compile.ts:176–177`, `resolveUnit` at `:593–740`.
+- `src/moveby-lang.langium:125–174`, `:180`; `src/compile.ts:178–179`, `:233`, `resolveUnit` at `:706`.
 - `runtime/src/verify.rs:33–35`, `:91–92`, `:134–137`.
 - `src/evaluate.ts:196–207`; `runtime/src/eval.rs:242–275`; `runtime/src/verify.rs:29–37`.
 - `~/works/interactive-resume/packages/wasm-engine/src/spring.rs:19`, `:23`, `:34–48`, `:65–76`;

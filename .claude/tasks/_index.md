@@ -10,7 +10,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7: where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
 | [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 5 | state-to-outputs | `W` `F` `T`; ph4 regen `D`; ph5 also `CLAUDE.md` §10 + `README.md` | — |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
-| [interpolate](interpolate.md) | `proposed` | 4 | 0 of 3 | state-to-outputs (`approved`) | `G` `g` `C` `T` `X` `D` (regen); ph3 also `docs/02-language.md` + `README.md` | — |
+| [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
 
 `state-to-outputs`: written 2026-11-29 from `.claude/docs/moveby-lang-redesign-20261129.md` §7.
 OQ1–6 answered 2026-11-29 (T1), folded (T2): `out field` · `$kind` key, every frame, call name as
@@ -72,8 +72,19 @@ owner.** Branch `worktree-cucumber-e2e` still exists, fully merged.
 (https://claude.ai/artifact/UkzGHnpN248BTjzhaocJjB). Picks I1 (a) no chains first · I2 (c) force
 `d` at `b` · I3 (a) linear default · I4 (c) symbol form · I5 (b) = the existing D1 ruling, no new
 work here. OQ1–2 answered 2026-11-29 (T1), folded (T2): curve = `[gentle]` · each spring stretched
-to settle at `b` (factors 2.273 / 2.154 / 2.378 / 2.897). OQ = ∅. **Awaiting owner `approve`
-(T3)**; `begin` (T4) also waits on the dep. Lowers to existing ops: no `R` `V` `E`. Priority 4 + dep on `state-to-outputs` `approved` are the
+to settle at `b` (factors 2.273 / 2.154 / 2.378 / 2.897). OQ = ∅.
+**Executive order 2026-11-30 (R8):** the owner compressed T3+T4 into one event and granted a
+standing deferral over every phase ("every phase continuously, no T5 interruption"). `proposed →
+in-progress:1`. The order waives the dep on `state-to-outputs` `approved` (that dep was the
+agent's proposal). Each phase still runs `npm run check`; each comprehension question is booked
+into `D`. No commit was ordered. **Built, `implemented` (T7), 2026-11-30.** Committed on the owner's order, on branch
+`interpolate` (not `main`, not pushed), one commit per phase, each gated in a clean export:
+`b9e6231` linear · `55af18c` springs · `5d141be` docs + edge cases. Final gate: 142 TS + 678
+scenarios + 200 rows + 39 runtime + 4 differential + 1 doctest. `runtime/src` untouched. Behaviour rows
+`INT-01..26` + `EX-06`. Open: `INT-04` pinned (`NaN` input gives `d`; owner ruling wanted) ·
+`INT-26` gap P2 (compile accepts past `MAX_FRAME`/`MAX_CALLS`). `e2e/METHODOLOGY.md` + the
+`feedback_tests_from_a_case_catalogue.md` line came from another writer (`ff003e0`), not this build. **T8, then T9, wait on the
+owner.** Lowers to existing ops: no `R` `V` `E`. Priority 4 + dep on `state-to-outputs` `approved` are the
 agent's proposal. Collides with: `state-to-outputs` on `G` `g` `C` `T` `X` `D` (until T9) ·
 `wasm-backend` on `T` · `cucumber-e2e` + `wasm-backend` on `README.md`. Since 2026-11-30 also owes
 rows in `e2e/CASES.md` + scenarios (surface `A`); `e2e/features/examples.feature` pins `X` values.
