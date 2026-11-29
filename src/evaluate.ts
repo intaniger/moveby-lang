@@ -19,8 +19,11 @@ const f32 = Math.fround;
 
 export class EvaluateError extends Error {}
 
-/** One frame's result: each field output under its own name. */
-export type DrawResult = Record<string, number>;
+/** One object's record in a frame result: its properties under their names. */
+export type ObjectRecord = Record<string, number>;
+
+/** One frame's result: fields and objects at the top level, under their own names. */
+export type DrawResult = Record<string, number | ObjectRecord>;
 
 /** The static values a host passes to `init`, keyed by declared name. */
 export type StaticValues = Record<string, number>;
@@ -83,7 +86,15 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
 
     const result: DrawResult = {};
     for (const out of bytecode.outputs) {
-        result[out.name] = runLeaf(bytecode, bytecode.funcs[out.func].entry, input);
+        if (out.type === 'field') {
+            result[out.name] = runLeaf(bytecode, bytecode.funcs[out.func].entry, input);
+        } else {
+            const record: ObjectRecord = {};
+            for (const p of out.properties) {
+                record[p.name] = runLeaf(bytecode, bytecode.funcs[p.func].entry, input);
+            }
+            result[out.name] = record;
+        }
     }
     return result;
 }

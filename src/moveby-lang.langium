@@ -38,11 +38,35 @@ entry Program:
     (declarations+=Declaration)*;
 
 Declaration:
-    StateDecl | StaticDecl | ImportDecl | FunDecl | FieldDecl;
+    StateDecl | StaticDecl | ImportDecl | FunDecl | FieldDecl | ObjectDecl;
 
 // A named result. One leaf function per output; the result record carries it under `name`.
 FieldDecl:
     'out' 'field' name=ID '=' value=Expression;
+
+// A named result that is a record of numeric properties. One leaf per property, named
+// `name.property`. The kind says what the object is: a bare name must be a declared static
+// input; a call names its kind and carries literal arguments the language does not check.
+ObjectDecl:
+    'object' name=ID '=' kind=ObjectKind '{' properties+=ObjectProperty
+    (',' properties+=ObjectProperty)* '}';
+
+ObjectProperty:
+    name=ID '=' value=Expression;
+
+ObjectKind:
+    CallKind | NameKind;
+
+NameKind:
+    name=ID;
+
+CallKind:
+    name=ID '(' args+=KindArg (',' args+=KindArg)* ')';
+
+// A call-kind argument is a literal only: a NUMBER or a STRING. `-1` is not a literal, so
+// `cell(-1)` does not parse — the minus would need an expression, and kinds take none.
+KindArg:
+    value=NUMBER | value=STRING;
 
 // The record the host supplies, declared once. Field order is the wire order: the host
 // writes the fields in this order, and `LoadState(i)` reads the i-th.

@@ -17,6 +17,7 @@ import type {
     Expression,
     FieldDecl,
     FunDecl,
+    ObjectDecl,
     Program as AstProgram,
     StateDecl,
     StaticDecl,
@@ -29,8 +30,10 @@ import {
     isIfElse,
     isImplicitMul,
     isLetIn,
+    isNameKind,
     isNegate,
     isNumberLiteral,
+    isObjectDecl,
     isRef,
     isStateDecl,
     isStaticDecl,
@@ -72,7 +75,21 @@ export interface FieldOutput {
     func: number;
 }
 
-export type OutputEntry = FieldOutput;
+/** One leaf of an object output: one property, computed by its own function. */
+export interface ObjectPropertyLeaf {
+    name: string;
+    /** Index into `funcs` of this property's leaf. */
+    func: number;
+}
+
+/** One object output: a named record of properties, one leaf per property. */
+export interface ObjectOutput {
+    name: string;
+    type: 'object';
+    properties: ObjectPropertyLeaf[];
+}
+
+export type OutputEntry = FieldOutput | ObjectOutput;
 
 export interface Bytecode {
     code: Op[];
@@ -171,26 +188,52 @@ export function compile(ast: AstProgram): CompileResult {
         errors.push({ message: `duplicate field output \`${n}\``, at: n }),
     );
 
+    const objects = ast.declarations.filter(isObjectDecl) as ObjectDecl[];
+    for (const o of objects) {
+        duplicates(o.properties.map((p) => p.name)).forEach((n) =>
+            errors.push({ message: `duplicate property \`${n}\` in \`${o.name}\``, at: o.name }),
+        );
+    }
+
     const funcs = ast.declarations.filter(isFunDecl) as FunDecl[];
     duplicates(funcs.map((f) => f.name)).forEach((n) =>
         errors.push({ message: `duplicate function \`${n}\``, at: n }),
     );
 
     // One top-level namespace. Inputs, outputs and functions cannot share a name.
-    duplicates([...stateFields, ...staticInputs, ...fields.map((f) => f.name), ...funcs.map((f) => f.name)]).forEach(
-        (n) =>
-            errors.push({
-                message:
-                    `\`${n}\` is declared more than once. ` +
-                    'moveby-lang has one top-level namespace: state fields, static inputs, outputs and `let` functions share it.',
-                at: n,
-            }),
-    );
-
-    if (fields.length === 0) {
+    duplicates([
+        ...stateFields,
+        ...staticInputs,
+        ...fields.map((f) => f.name),
+        ...objects.map((o) => o.name),
+        ...funcs.map((f) => f.name),
+    ]).forEach((n) =>
         errors.push({
             message:
-                'a program declares no output. Write `out field name = expression` to state a result.',
+                `\`${n}\` is declared more than once. ` +
+                'moveby-lang has one top-level namespace: state fields, static inputs, outputs and `let` functions share it.',
+            at: n,
+        }),
+    );
+
+    // The kind of an object: a bare name must be a declared static input; a call names its
+    // kind and the language does not check it.
+    for (const o of objects) {
+        if (isNameKind(o.kind) && !staticInputs.includes(o.kind.name)) {
+            errors.push({
+                message:
+                    `\`${o.kind.name}\` is not a declared static input. ` +
+                    'A bare kind names a static input: declare it with `static input { ' +
+                    o.kind.name + ' }`.',
+                at: o.name,
+            });
+        }
+    }
+
+    if (fields.length === 0 && objects.length === 0) {
+        errors.push({
+            message:
+                'a program declares no output. Write `out field name = expression` or `object name = kind { … }` to state a result.',
         });
     }
 
@@ -217,15 +260,28 @@ export function compile(ast: AstProgram): CompileResult {
     if (errors.length > 0) return { ok: false, errors };
 
     // ── 2 + 4. check and emit, one walk per unit ────────────────────────────
-    // Output leaves first, in output order; the `let` functions follow in declaration order.
-    const units: EmitUnit[] = [
-        ...fields.map((f) => ({ name: f.name, params: [] as string[], body: f.value })),
-        ...funcs.map((f) => ({
+    // Output leaves first, in output order: one leaf per field, one per object property, in
+    // the order the source declares them. The `let` functions follow in declaration order.
+    const outputDecls = ast.declarations.filter(
+        (d) => isFieldDecl(d) || isObjectDecl(d),
+    ) as (FieldDecl | ObjectDecl)[];
+    const units: EmitUnit[] = [];
+    for (const d of outputDecls) {
+        if (isFieldDecl(d)) {
+            units.push({ name: d.name, params: [], body: d.value });
+        } else {
+            for (const p of d.properties) {
+                units.push({ name: `${d.name}.${p.name}`, params: [], body: p.value });
+            }
+        }
+    }
+    for (const f of funcs) {
+        units.push({
             name: f.name,
             params: f.params.map((p) => p.name),
             body: f.body,
-        })),
-    ];
+        });
+    }
     const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
     for (const unit of units) {
         emitted.set(
@@ -277,11 +333,22 @@ export function compile(ast: AstProgram): CompileResult {
             stateArity: inputWidth,
             stateFields,
             staticInputs,
-            outputs: fields.map((f) => ({
-                name: f.name,
-                type: 'field',
-                func: funcIndex.get(f.name)!,
-            })),
+            outputs: outputDecls.map((d) =>
+                isFieldDecl(d)
+                    ? {
+                          name: d.name,
+                          type: 'field' as const,
+                          func: funcIndex.get(d.name)!,
+                      }
+                    : {
+                          name: d.name,
+                          type: 'object' as const,
+                          properties: d.properties.map((p) => ({
+                              name: p.name,
+                              func: funcIndex.get(`${d.name}.${p.name}`)!,
+                          })),
+                      },
+            ),
         },
     };
 }

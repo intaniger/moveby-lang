@@ -23,7 +23,12 @@ async function errorsOf(source: string): Promise<string[]> {
     return result.errors.map((e) => e.message);
 }
 
-const run = (b: Bytecode, state: number[] = []) => evaluate(b, state);
+/**
+ * Evaluate and return the result record. The return type is loose on purpose: tests read
+ * `.value`, `.ramp` and later `object.property` paths directly, and the compiler's `DrawResult`
+ * union would demand a narrowing check on every read.
+ */
+const run = (b: Bytecode, state: number[] = []): any => evaluate(b, state);
 
 // ── the shape of the language ───────────────────────────────────────────────────
 
@@ -124,6 +129,98 @@ describe('outputs: fields', () => {
         expect(vsState.join(' ')).toMatch(/`x` is declared more than once/);
     });
 });
+
+// ── objects ─────────────────────────────────────────────────────────────────────
+
+describe('objects', () => {
+    test('an object returns a record of its properties', async () => {
+        const b = await build(`
+            static input { tree }
+            object tree_1 = tree { x = 1, y = 2, scale = 3 }
+            out field base = 0
+        `);
+        expect(run(b, [17])).toEqual({ base: 0, tree_1: { x: 1, y: 2, scale: 3 } });
+        // One leaf per property, named `object.property`, laid out in declaration order.
+        expect(b.outputs).toEqual([
+            {
+                name: 'tree_1',
+                type: 'object',
+                properties: [
+                    { name: 'x', func: 0 },
+                    { name: 'y', func: 1 },
+                    { name: 'scale', func: 2 },
+                ],
+            },
+            {
+                name: 'base',
+                type: 'field',
+                func: 3,
+            },
+        ]);
+        expect(b.funcs.map((f) => f.name)).toEqual([
+            'tree_1.x',
+            'tree_1.y',
+            'tree_1.scale',
+            'base',
+        ]);
+        // A leaf takes no parameter.
+        expect(b.funcs[0].arity).toBe(0);
+    });
+
+    test('an object expression reads the input record like any expression', async () => {
+        const b = await build(`
+            state { position }
+            static input { tree, road_width }
+            object tree_1 = tree { x = road_width / 2, y = position + 1 }
+        `);
+        expect(run(b, [10, 1, 8]).tree_1).toEqual({ x: 4, y: 11 });
+    });
+
+    test('a bare kind must be a declared static input', async () => {
+        const errors = await errorsOf('object t = tree { x = 1 }');
+        expect(errors[0]).toMatch(/`tree` is not a declared static input/);
+        expect(errors[0]).toMatch(/static input/);
+    });
+
+    test('a call kind takes literal arguments and is not checked', async () => {
+        // `text` is declared nowhere: the language knows no call name. The arguments stay
+        // literals, a NUMBER or a STRING.
+        const b = await build('object hello = text("HELLO") { x = 0, y = 6 }');
+        expect(run(b, []).hello).toEqual({ x: 0, y: 6 });
+        const numeric = await build('object marker = cell(17) { x = 1 }');
+        expect(run(numeric, []).marker).toEqual({ x: 1 });
+    });
+
+    test('a duplicate property is rejected', async () => {
+        const errors = await errorsOf('static input { tree }\nobject t = tree { x = 1, x = 2 }');
+        expect(errors).toContain('duplicate property `x` in `t`');
+    });
+
+    test('object is a reserved word', async () => {
+        const asLet = await errorsOf('let object = 1\nout field value = 1');
+        expect(asLet.length).toBeGreaterThan(0);
+        const asProperty = await errorsOf('static input { tree }\nobject t = tree { object = 1 }');
+        expect(asProperty.length).toBeGreaterThan(0);
+    });
+
+    test('an object and a let with one name are rejected', async () => {
+        const errors = await errorsOf('let t = 1\nobject t = tree { x = 2 }');
+        expect(errors.join(' ')).toMatch(/`t` is declared more than once/);
+    });
+
+    test('a let named tree_1_z does not collide with the leaf of tree_1.z', async () => {
+        // The ID terminal cannot spell a dot, so no user name can ever collide with a leaf.
+        const b = await build(`
+            static input { tree }
+            let tree_1_z = 5
+            object tree_1 = tree { z = tree_1_z() }
+        `);
+        expect(b.funcs.map((f) => f.name)).toEqual(['tree_1.z', 'tree_1_z']);
+        expect(run(b, [1]).tree_1).toEqual({ z: 5 });
+    });
+});
+
+// ── reads ───────────────────────────────────────────────────────────────────────
 
 // ── static inputs ───────────────────────────────────────────────────────────────
 
