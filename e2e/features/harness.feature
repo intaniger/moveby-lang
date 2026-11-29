@@ -1,7 +1,7 @@
 Feature: Harness — no check passes on nothing
 
   # Every scenario here must fail, with the message on its `Fails with:` line.
-  # `scripts/expected-failures.mjs` runs each one in its own process and demands that.
+  # `e2e/scripts/expected-failures.mjs` runs each one in its own process and demands that.
 
   Background:
     Given the program:

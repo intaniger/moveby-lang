@@ -1,7 +1,7 @@
-// Generates `features/VOCABULARY.md` from the doc comment on each step registration.
+// Generates `e2e/VOCABULARY.md` from the doc comment on each step registration.
 //
-//   node scripts/vocabulary.mjs --write    regenerate the file
-//   node scripts/vocabulary.mjs --check    fail when the file differs from a fresh export
+//   node e2e/scripts/vocabulary.mjs --write    regenerate the file
+//   node e2e/scripts/vocabulary.mjs --check    fail when the file differs from a fresh export
 //
 // A registration without a doc comment, or without one of `@does`, `@reads` and `@writes`,
 // fails both modes, so a new sentence cannot ship without its entry.
@@ -9,8 +9,8 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import ts from 'typescript';
 
-const STEPS = 'features/steps';
-const TARGET = 'features/VOCABULARY.md';
+const STEPS = 'e2e/steps';
+const TARGET = 'e2e/VOCABULARY.md';
 const KEYWORDS = ['Given', 'When', 'Then'];
 const TAGS = ['does', 'reads', 'writes'];
 
@@ -96,7 +96,7 @@ async function fresh() {
 
 const mode = process.argv[2];
 if (mode !== '--write' && mode !== '--check') {
-    console.error('usage: node scripts/vocabulary.mjs --write | --check');
+    console.error('usage: node e2e/scripts/vocabulary.mjs --write | --check');
     process.exit(2);
 }
 

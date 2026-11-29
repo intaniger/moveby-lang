@@ -11,9 +11,9 @@ records today's behaviour, and the question is the owner's.
 
 The last column holds one of:
 
-- a feature file in `features/`;
+- a feature file in `e2e/features/`;
 - `n/a` and the reason, with the test that owns the case when one does;
-- `gap` and a priority. **P1** is an unproven rule that protects something.
+- `gap` and a priority. **P1** is a fault that can give a host a wrong answer, or stop it, with nothing to catch it.
 
 ## Outputs and the frame
 
@@ -251,7 +251,7 @@ The vocabulary is thirteen registrations. A case it cannot express stays out of 
 | NA-08 | the size ceilings of the verifier | n/a: `runtime/tests/runtime.rs` |
 | NA-09 | files an `import` names | n/a: not built |
 | NA-10 | concurrent `compileSource` calls | n/a: parsing is synchronous. Probed once, 200 calls, no cross-talk |
-| NA-11 | credentials, tenancy, persistence, audit, money, stored files, time zones | n/a: the language has none of these |
+| NA-11 | anything that needs input and output, an identity or a clock | n/a: a program is a pure function of its inputs |
 | GAP-01 | `draw` with too many state values shifts the static inputs. **Defect D8** | gap P1: the draw step sends exactly the declared fields. No test in the tree |
 | GAP-02 | a compile that throws spoils the next compile. **Defect D10** | gap P1: the throwing step ends the scenario. No test in the tree |
 | GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |

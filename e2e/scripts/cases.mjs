@@ -1,11 +1,11 @@
-// Keeps `features/CASES.md` and the feature files in step, in both directions:
+// Keeps `e2e/CASES.md` and the feature files in step, in both directions:
 //
 //   - a row covered by a feature file has a scenario in that file with the row's id as a tag;
 //   - every scenario carries exactly one case id, and the catalogue holds that row;
 //   - a row marked `n/a` or `gap` has no scenario;
 //   - no id appears in two rows.
 //
-// Usage: node scripts/cases.mjs --check
+// Usage: node e2e/scripts/cases.mjs --check
 
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
@@ -23,7 +23,7 @@ function readRows(markdown) {
         .map((cells) => ({ id: cells[0], cover: cells.at(-1) }));
 }
 
-const rows = readRows(await readFile('features/CASES.md', 'utf8'));
+const rows = readRows(await readFile('e2e/CASES.md', 'utf8'));
 const scenarios = await listScenarios();
 const problems = [];
 
@@ -57,7 +57,7 @@ for (const [id, cover] of byId) {
     }
 }
 
-if (rows.length === 0) problems.push('features/CASES.md holds no case row');
+if (rows.length === 0) problems.push('e2e/CASES.md holds no case row');
 if (problems.length > 0) {
     console.error(problems.join('\n'));
     process.exit(1);

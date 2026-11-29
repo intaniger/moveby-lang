@@ -11,14 +11,14 @@
 
 import { execFile } from 'node:child_process';
 import { availableParallelism } from 'node:os';
-import { CUCUMBER, listScenarios } from './scenarios.mjs';
+import { CUCUMBER, EXPECTED, listScenarios } from './scenarios.mjs';
 
 /** Run one scenario. Resolves with the exit code and the output, and never rejects. */
 function runOne({ uri, line }) {
     return new Promise((resolve) => {
         execFile(
             CUCUMBER,
-            ['--profile', 'expected', `${uri}:${line}`],
+            [...EXPECTED, `${uri}:${line}`],
             { maxBuffer: 16 * 1024 * 1024 },
             (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr }),
         );

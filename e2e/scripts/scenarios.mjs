@@ -6,12 +6,13 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 export const CUCUMBER = 'node_modules/.bin/cucumber-js';
+export const EXPECTED = ['--config', 'e2e/cucumber.mjs', '--profile', 'expected'];
 
 /** One entry per runnable scenario. An outline gives one entry per Examples row. */
 export async function listScenarios() {
     const { stdout } = await run(
         CUCUMBER,
-        ['--profile', 'expected', '--dry-run', '--format', 'message'],
+        [...EXPECTED, '--dry-run', '--format', 'message', 'e2e/features/**/*.feature'],
         { maxBuffer: 64 * 1024 * 1024 },
     );
     const envelopes = stdout

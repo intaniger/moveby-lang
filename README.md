@@ -79,7 +79,7 @@ runtime/                 the runtime — Rust, no dependencies, compiles to WASM
   src/verify.rs          Proof A (operand stack) and Proof B (frames, call depth)
   src/eval.rs            the dispatch loop, on three fixed arrays
 test/                    front-end tests
-features/                behaviour scenarios (Cucumber), their steps and the case catalogue
+e2e/                     behaviour scenarios (Cucumber), their steps and the case catalogue
 examples/                programs the differential harness sweeps
 scripts/differential.mjs generates a Rust test from the TS evaluator's output
 ```
@@ -121,7 +121,7 @@ npm run check                # every check — the gate
 | `npm run test:e2e` | behaviour scenarios (Cucumber) |
 | `npm run test:expected-failures` | each known defect and each harness trap still fails as stated |
 | `npm run cases:check` | the case catalogue and the scenarios agree |
-| `npm run vocabulary` | regenerate `features/VOCABULARY.md` from the step doc comments |
+| `npm run vocabulary` | regenerate `e2e/VOCABULARY.md` from the step doc comments |
 | `npm run check` | all of the above and the runtime; the gate the lifecycle depends on |
 | `npm run langium:generate` | regenerate the parser and AST from the grammar |
 | `npm run build` | generate, then compile TypeScript |
@@ -129,7 +129,7 @@ npm run check                # every check — the gate
 
 ### Behaviour scenarios
 
-A file in `features/` states behaviour in Gherkin: a program, its inputs, and the frame or the
+A file in `e2e/features/` states behaviour in Gherkin: a program, its inputs, and the frame or the
 diagnostic you expect.
 
 ```gherkin
@@ -145,8 +145,8 @@ Scenario: a constant output
   Then in frame "f", total is 14
 ```
 
-The sentences are a closed set, listed in [`features/VOCABULARY.md`](features/VOCABULARY.md). To
-add a case, add a row to [`features/CASES.md`](features/CASES.md) and a scenario tagged with the
+The sentences are a closed set, listed in [`e2e/VOCABULARY.md`](e2e/VOCABULARY.md). To
+add a case, add a row to [`e2e/CASES.md`](e2e/CASES.md) and a scenario tagged with the
 row's id. `is` is exact in `f32`. `is about 404.175` allows half a unit of the last written digit,
 for `sin`, `cos`, `exp`, `pow` and `sqrt`. After a change to a step registration, run
 `npm run vocabulary`. The suite drives `src/` directly, so it needs no build, but a grammar edit
