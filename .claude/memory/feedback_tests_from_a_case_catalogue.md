@@ -13,7 +13,8 @@ never leave it out. Keep the catalogue and the scenarios traceable in both direc
 methodology from elsewhere and said: "keep in minds that the goal is to write tests that cover
 EVERY POSSIBLE edge-cases." The methodology file is private: use its procedure, quote none of it.
 
-**How to apply:** for a language change, add rows to `e2e/CASES.md` first, then scenarios.
+**How to apply:** follow `e2e/METHODOLOGY.md`, the procedure adapted to this repo on 2026-11-30.
+For a language change, add rows to `e2e/CASES.md` first, then scenarios.
 Take expected values from the handbook, §10 or an owner ruling, never from a run of the code.
 Probe hostile inputs (names a JS object inherits, deep and wide nesting, wrong host input): that
 is where most of the defects were.
