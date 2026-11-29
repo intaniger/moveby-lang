@@ -558,6 +558,68 @@ describe('when', () => {
     });
 });
 
+// ── the manifest ────────────────────────────────────────────────────────────────
+
+describe('manifest', () => {
+    /** Compile and return the manifest, failing on any diagnostic. */
+    async function manifestOf(source: string) {
+        const result = await compileSource(source, 'file:///scene.moveby');
+        if (!result.ok) {
+            throw new Error(
+                'expected a clean compile, got:\n  ' +
+                    result.errors.map((e) => e.message).join('\n  '),
+            );
+        }
+        return result.manifest;
+    }
+
+    test('the manifest lists both inputs in declaration order', async () => {
+        const m = await manifestOf(`
+            state { position, time }
+            static input { tree, road_width }
+            out field value = 1
+        `);
+        expect(m.state).toEqual(['position', 'time']);
+        expect(m.static).toEqual(['tree', 'road_width']);
+    });
+
+    test('each output has its type, kind, properties and line', async () => {
+        const m = await manifestOf(`
+            state { position }
+            static input { tree }
+            out field camera_y = 2
+            object tree_1 = tree { x = 0, y = 0 }
+        `);
+        expect(m.outputs).toEqual([
+            { name: 'camera_y', type: 'field', at: 'scene.moveby:4' },
+            {
+                name: 'tree_1',
+                type: 'object',
+                kind: { name: 'tree' },
+                properties: ['x', 'y'],
+                at: 'scene.moveby:5',
+            },
+        ]);
+    });
+
+    test('a call kind\'s literal arguments appear in the manifest', async () => {
+        const m = await manifestOf(`
+            object hello = text("HELLO") { x = 0 }
+        `);
+        expect(m.outputs).toEqual([
+            {
+                name: 'hello',
+                type: 'object',
+                kind: { name: 'text', args: ['HELLO'] },
+                properties: ['x'],
+                at: 'scene.moveby:2',
+            },
+        ]);
+        // The quotes are the STRING terminal's, not the argument's.
+        expect((m.outputs[0].kind as { args: unknown[] }).args[0]).toBe('HELLO');
+    });
+});
+
 // ── operators ───────────────────────────────────────────────────────────────────
 
 describe('operators', () => {

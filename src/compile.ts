@@ -118,8 +118,40 @@ export interface Diagnostic {
     at?: string;
 }
 
+/** One field output as the manifest reports it. */
+export interface FieldManifestOutput {
+    name: string;
+    type: 'field';
+    /** `file:line` of the declaration, from the CST. */
+    at: string;
+}
+
+/** One object output as the manifest reports it. */
+export interface ObjectManifestOutput {
+    name: string;
+    type: 'object';
+    /** A bare kind names a static input; a call kind carries its literal arguments. */
+    kind: { name: string; args?: (number | string)[] };
+    /** Property names in declaration order. */
+    properties: string[];
+    /** `file:line` of the declaration, from the CST. */
+    at: string;
+}
+
+export type ManifestOutput = FieldManifestOutput | ObjectManifestOutput;
+
+/**
+ * What the program declares, for a host that validates the program against its own rules:
+ * the kind names, the required properties, the assets. The language checks none of that.
+ */
+export interface Manifest {
+    state: string[];
+    static: string[];
+    outputs: ManifestOutput[];
+}
+
 export type CompileResult =
-    | { ok: true; bytecode: Bytecode }
+    | { ok: true; bytecode: Bytecode; manifest: Manifest }
     | { ok: false; errors: Diagnostic[] };
 
 // ── builtins ────────────────────────────────────────────────────────────────────
@@ -475,6 +507,29 @@ export function compile(ast: AstProgram): CompileResult {
     }
 
     const funcIndex = new Map(layout.map((f, i) => [f.name, i]));
+
+    const manifest: Manifest = {
+        state: stateFields,
+        static: staticInputs,
+        outputs: outputDecls.map((d) => {
+            const at = `${fileOf(ast)}:${(d.$cstNode?.range.start.line ?? 0) + 1}`;
+            return isFieldDecl(d)
+                ? { name: d.name, type: 'field' as const, at }
+                : {
+                      name: d.name,
+                      type: 'object' as const,
+                      kind: isNameKind(d.kind)
+                          ? { name: d.kind.name }
+                          : {
+                                name: d.kind.name,
+                                // A STRING terminal's value arrives without its quotes.
+                                args: d.kind.args.map((a) => a.value),
+                            },
+                      properties: d.properties.map((p) => p.name),
+                      at,
+                  };
+        }),
+    };
     return {
         ok: true,
         bytecode: {
@@ -500,7 +555,15 @@ export function compile(ast: AstProgram): CompileResult {
                       },
             ),
         },
+        manifest,
     };
+}
+
+/** The file name a parsed program came from, for the manifest's `at` entries. */
+function fileOf(ast: AstProgram): string {
+    const path = ast.$document?.uri.path;
+    if (!path) return '?';
+    return path.split('/').pop() ?? '?';
 }
 
 /**
