@@ -291,7 +291,9 @@ Comprehension gate topic: the NaN path through the lowering of one builtin.
 
 Build:
 
-- `Sin`, `Cos`, `Exp` and `Pow`, as calls to the four imports;
+- `Sin`, `Cos`, `Exp` and `Pow`, as calls to the four imports. `Pow` carries the question-8
+  special case (owner ruling, 2026-11-30): ±1 to a NaN or infinite power is `1`; bare
+  `Math.pow` gives `NaN` there;
 - an amendment to `CLAUDE.md` §10, commitments 3, 5 and 6, that states what holds on the wasm path;
 - one line for `src/wasm.ts` in the `README.md` layout;
 - the module size of each example, recorded in this plan's status section.

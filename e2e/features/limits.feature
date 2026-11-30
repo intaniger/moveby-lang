@@ -61,8 +61,8 @@ Feature: Limits — a legal program of a large shape still runs
     Then in frame "f", y is 65536
 
   # A zero-argument call is computed once per frame, so the work of this program grows with
-  # its size, not with its readers, and the step ceiling does not fire. §10 commitment 8
-  # demands that for every legal program. A fan-out through a call with arguments: LIM-06.
+  # its size, not with its readers. §10 commitment 8 demands that for every legal program.
+  # A fan-out through a call with arguments: LIM-06.
   @LIM-03
   Scenario: a read fan-out of twenty levels
     Given the program:
@@ -126,9 +126,8 @@ Feature: Limits — a legal program of a large shape still runs
   # and a stack of four. Measured 2026-11-30 in a scratch copy of `runtime/`: it verifies and
   # gives 4^9 = 262144. §10 commitment 8: every error is a compile-time or verify-time error, so
   # `draw` must give the value.
-  @LIM-06 @bug @D15
+  @LIM-06
   Scenario: a call fan-out through a function with an argument
-    Fails with: step limit exceeded
     Given the program:
       """
       state { s }

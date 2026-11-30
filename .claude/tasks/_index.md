@@ -11,6 +11,23 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 5 | state-to-outputs | `W` `F` `T`; ph4 regen `D`; ph5 also `CLAUDE.md` §10 + `README.md` | — |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
+| [leaf-memo](leaf-memo.md) | `proposed` | 5 | 0 of 2 (3 under OQ3 b) | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md`; ph3 (OQ3 b only) `E` `D` | — |
+| [mod-pi-tau](mod-pi-tau.md) | `proposed` | 6 | 0 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | — |
+
+`mod-pi-tau`: written 2026-11-30 from the owner's request ("`mod` and `pi` … to OSCILLATE like
+beat lang"). Picks: `a % b` infix · Euclidean (`rem_euclid`) · `pi` + `tau`, never shadowed ·
+no `oscillate` form · `time` is a plain `state` field (a `delta` keyword under `WHEN` is planned,
+separately). OQ1 open: which declarations may take `pi`/`tau` (agent proposes none). One new instruction `Mod`, bit-exact (198,393 pairs measured).
+Priority 6 is the agent's proposal. Collides with: `wasm-backend` on `F` `T` `D` (and it owes a
+`Mod` lowering: wasm has no float remainder) · `leaf-memo` on `C` `F` `T` `A`.
+
+`leaf-memo`: written 2026-11-30 from the owner's request (per-field dependency analysis, skip a
+field whose deps did not change, "same concept to `useMemo`"). OQ1–5 open: split logical vs
+physical · always-on vs opt-in · Rust none / `reads` / cache · how a skip is observed · static vs
+run-time read-set. Priority 5 is the agent's proposal. Bytecode unchanged, so no differential
+regen in ph1–2. Collides with: `wasm-backend` on `F` `T` (ph3: `D`) · `state-to-outputs` +
+`interpolate` on `C` `T` (until their T9) · the uncommitted D15 repair on `src/evaluate.ts` +
+`test/compile.test.ts` (commit it first).
 
 `state-to-outputs`: written 2026-11-29 from `.claude/docs/moveby-lang-redesign-20261129.md` §7.
 OQ1–6 answered 2026-11-29 (T1), folded (T2): `out field` · `$kind` key, every frame, call name as
@@ -35,7 +52,8 @@ see `git log`) · `806af3f` (WHEN) · manifest · kind entry · docs. Final gate
 
 `wasm-backend` also: its ph4 no longer owes the D2 fix — D2 was repaired 2026-11-30 outside
 that plan (see Known defects), and `@bug @D2` is gone from BIF-07
-(`e2e/features/builtins.feature`).
+(`e2e/features/builtins.feature`). Its `Pow` import owes the question-8 special case
+(±1 to a NaN or infinite power → `1`), noted in the plan.
 
 `wasm-backend`: OQ1–3 answered 2026-10-25 (T1) → NaN in/NaN out · host `Math` imports · delivery
 path only. Folded in (T2). **Decision H (2026-11-29): no T3 until it is revised in place to the
@@ -148,18 +166,31 @@ bit-identical. `@bug @D13` / `@bug @D14`, their `Fails with:` lines and the CASE
 notes are gone. No `src/` file but `compile.ts`, no `runtime/src` change.
 
 Found by the `e2e/METHODOLOGY.md` walk of every area but interpolate, measured 2026-11-30,
-Node 22.18, `3c5ea26` sources; the Rust side in a scratch copy of `runtime/`. Still open:
+Node 22.18, `3c5ea26` sources; the Rust side in a scratch copy of `runtime/`. **Nothing left
+open.**
 
-- **D15** `draw` throws `step limit exceeded` on a legal program: a call fan-out through a
-  function **with an argument** (D11's memo holds zero-argument calls only).
-  `let f0 a = a`, `let fN a = f(N-1)(a)` ×4 summed, `out field y = f9(s)`: `runtime/` verifies it
-  (depth 10 of 16, stack 4) and gives 262144; `evaluate` passes 1 000 000 steps. Breaks §10
-  commitment 8. `F` (`src/evaluate.ts`, `LIMIT`). `@bug @D15` on `LIM-06`.
-- **D16** `^` at `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity`: `evaluate` → `NaN` (`Math.pow`),
-  `runtime/` → `1` (`f32::powf`, the op handbook part 4 names). `F` vs `E`, like D1. **Rule owed
-  by the owner** (`e2e/CASES.md` question 8); `wasm-backend` routes `pow` to `Math.pow`, so its
-  choice rides on this ruling. Pinned on `OP-07` (today's `NaN`); `OP-09` n/a records the Rust
-  value. No example sweeps these operands, so the differential harness cannot see it.
+**D16 closed 2026-11-30** — the owner answered question 8: **`1`**. IEEE `pow` and `runtime/`
+stand; the handbook needs no change. `src/evaluate.ts` (`Pow`) now special-cases ±1 to a NaN or
+infinite power — `Math.pow` gives `NaN` at exactly those five cells; `@OP-07` asserts `1`, and
+its title no longer says "today". The wasm-backend plan's `Math.pow` import owes the same
+special case, noted in the plan. Gate + regenerated differential green.
+
+**D15 repaired 2026-11-30** — owner order ("fix the `@bug` at `limits.feature`"), no RFC; the
+repair fork went to the owner, who picked **remove the ceiling** over init-time structural
+checks and over extending D11's memo to argument calls. `steps` / `LIMIT` and the throw are
+gone from `src/evaluate.ts`: a legal program's work grows with the path count of its call
+graph, so no fixed ceiling spares every legal program, and §10 commitment 8 permits no
+draw-time error. Termination is trusted from the compiler (forward jumps only, acyclic calls —
+the facts `runtime/src/verify.rs` proves). The vitest unit test that pinned the ceiling for
+hand-built bytecode is deleted; `docs/06-runtime.md` and the CASES.md harness note reworded;
+`@bug @D15` and its `Fails with:` line are off LIM-06. No `runtime/src` change.
+
+**Tag filter, owner decision 2026-11-30: `e2e/cucumber.mjs` stays at `not @must-fail` — do not
+restore `not @bug` again.** This supersedes the twice-recorded restore above (committed in
+`c27a279`). With no `@bug` scenario left, both filters behave the same; if one is filed later,
+the gate's main run includes it and goes red there. Counts after the repair: catalogue 257
+rows, 1338 scenarios that must pass, 29 `@must-fail`, no `@bug`. Uncommitted on
+`e2e-methodology-walk`.
 
 Same walk, 2026-11-30: `e2e/cucumber.mjs` had lost `not @bug` again (`de55060`, the filter read
 `" not @must-fail"`); restored to `not @bug and not @must-fail`. Catalogue 257 rows, 1337

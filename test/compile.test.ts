@@ -893,14 +893,6 @@ describe('if / then / else', () => {
         expect(run(await build('out field value = if 0 then 1 else 2')).value).toBe(2);
     });
 
-    test('the step ceiling stops bytecode that did not come from the compiler', async () => {
-        // A compiled program always ends. Point its Jump at itself, and it would not.
-        const b = await build('state { s }\nout field value = if s < 10 then 1 else 2');
-        const at = b.code.findIndex((o) => o.op === 'Jump');
-        const code = [...b.code];
-        code[at] = { op: 'Jump', target: at };
-        expect(() => run({ ...b, code }, [3])).toThrow(/step limit exceeded/);
-    });
 });
 
 // ── local bindings ──────────────────────────────────────────────────────────────

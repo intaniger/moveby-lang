@@ -152,13 +152,12 @@ function runLeaf(
 
     let fp = 0;
     let pc = entry;
-    // A step ceiling. The runtime proves termination from forward-only jumps plus an acyclic
-    // call graph; this evaluator is a reference, so it guards instead of proving.
-    let steps = 0;
-    const LIMIT = 1_000_000;
+    // No step ceiling. The compiler emits only forward jumps over an acyclic call graph — the
+    // two facts `runtime/src/verify.rs` proves — so every run ends. A fixed ceiling cannot hold
+    // anyway: a legal program's work grows with the path count of its call graph, and commitment
+    // 8 permits no error at draw time. That ceiling fired on just such a program (D15).
 
     for (;;) {
-        if (++steps > LIMIT) throw new EvaluateError('step limit exceeded');
         const instr: Op = code[pc];
 
         switch (instr.op) {
@@ -183,7 +182,16 @@ function runLeaf(
             case 'Sub': bin(stack, (a, b) => a - b); pc++; break;
             case 'Mul': bin(stack, (a, b) => a * b); pc++; break;
             case 'Div': bin(stack, (a, b) => a / b); pc++; break;
-            case 'Pow': bin(stack, (a, b) => Math.pow(a, b)); pc++; break;
+            case 'Pow':
+                // IEEE 754 `pow` — what `f32::powf` computes, per the handbook — gives 1 for
+                // ±1 to a NaN or infinite power, and the owner ruled the language follows it
+                // (question 8, D16, closed 2026-11-30). `Math.pow` gives NaN at exactly those
+                // five cells; on every other value the two agree.
+                bin(stack, (a, b) =>
+                    (a === 1 || a === -1) && !Number.isFinite(b) ? 1 : Math.pow(a, b),
+                );
+                pc++;
+                break;
             case 'Neg': un(stack, (a) => -a); pc++; break;
 
             case 'Sin': un(stack, Math.sin); pc++; break;

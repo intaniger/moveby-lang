@@ -82,9 +82,9 @@ The steps stand on these facts about the tree:
   manifest lists the `state` names and the `static` names in that order (`src/compile.ts:153-157`).
   So a step maps each named cell to its index through the manifest.
 - `draw` throws only `EvaluateError`, which has no code (`src/evaluate.ts:20`). It throws on a
-  record that is too short (`src/evaluate.ts:84-88`), on the step limit (`:137`), and on an unknown
-  instruction (`:242`). The steps always pass every declared field. The other two are internal
-  faults.
+  record that is too short (`src/evaluate.ts:88-92`) and on an unknown instruction (`:282`); the
+  latter is an internal fault. The step limit is gone (D15, 2026-11-30): a legal program's work
+  is unbounded, so there is no ceiling. The steps always pass every declared field.
 - One frame is a record. Fields are at the top level, objects beside them. Each object carries
   `$kind`: a number for a name kind, a string for a call kind. A call kind also carries `$args`.
   A name kind has no `$args` key (`src/evaluate.ts:26-29`).

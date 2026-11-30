@@ -23,6 +23,9 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-30 D13/D14 repairs](session_log_20261130_d13_d14_repairs.md) — owner order, no RFC: the interpolate end rule now runs before the lowering (`Eq`+`Lt`, six slots, existing ops); CASES.md question 7 answered; gate + regenerated differential green- [2026-11-30 interpolate build](session_log_20261130_interpolate_build.md) — R8 order; 3 phases, `implemented`, on branch `interpolate` (b9e6231..5d141be, not pushed); 3 questions in `D`; `NaN` input ruling owed (INT-04); nesting cases need distinct inner values
 - [2026-11-30 interpolate e2e](session_log_20261130_interpolate_e2e.md) — METHODOLOGY walk: INT-27..46, D13 (`+0..-0`) + D14 (infinite `a`) as `@bug`; `not @bug` restored in `e2e/cucumber.mjs`; uncommitted on `main`
 - [2026-11-30 e2e walk, all areas](session_log_20261130_e2e_all_areas.md) — METHODOLOGY over every feature but interpolate: 257 rows, 1337 scenarios; D15 (step ceiling on a legal fan-out, `@bug`) + D16 (`^` NaN vs 1, pinned, question 8); uncommitted
+- [2026-11-30 leaf-memo plan](session_log_20261130_leaf_memo_plan.md) — RFC `leaf-memo` (`proposed`, OQ1–5 open): per-leaf read-sets from bytecode, `draw` skips leaves whose reads did not change (`useMemo` + `Object.is`)
+- [2026-11-30 D15 repair](session_log_20261130_d15_step_ceiling.md) — owner order, no RFC: step ceiling removed (owner picked from a menu), ceiling unit test deleted, LIM-06 green at 262144; D16 closed — `^` follows IEEE `pow` (`1`); filter stays `not @must-fail`
+- [2026-11-30 `%`, `pi`, `tau`](session_log_20261130_mod_pi_tau.md) — RFC `mod-pi-tau` (`proposed`, OQ1 open — `pi`/`tau` name scope): Euclidean `%` (new bit-exact `Mod`), `pi`/`tau` as constants, no `oscillate` form, `time` a state field
 
 ## Feedback
 
@@ -32,6 +35,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [moveby-lang is the core syntax](feedback_moveby_lang_is_the_core_syntax.md) — one language (formerly ride); every scene value follows its rules; flag forms that break moveby-lang's rules; new-form spelling is Tiger's call
 - [Explicit forms over name conventions](feedback_explicit_forms_over_name_conventions.md) — Tiger replaces magic names and prefix rules with explicit generic declarations
 - [The old entry form is gone](feedback_old_entry_form_is_gone.md) — removed for good; never offer it as an option again
+- [e2e tag filter](feedback_e2e_tag_filter.md) — `not @must-fail` only, the owner's call; never restore `not @bug`
 
 ## Project / reference
 

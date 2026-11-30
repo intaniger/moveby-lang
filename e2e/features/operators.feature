@@ -279,11 +279,11 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | NaN       | NaN      | 0  | 0  | 0  | 0  | 0  |
       | 1         | NaN      | 0  | 0  | 0  | 0  | 0  |
 
-  # The handbook gives `^` no special cases. Part 4 says `Pow` is `f32::powf`, which gives 1
-  # here (measured in `runtime/`); the wasm-backend plan routes `pow` to `Math.pow`, which gives
-  # NaN. The sources disagree (owner question 8, defect D16). This pins what `evaluate` gives.
+  # The owner ruled question 8 (defect D16) on 2026-11-30: `^` follows IEEE 754 `pow`, which is
+  # what `f32::powf` computes (handbook part 4) and what `runtime/` gives here, so the answer is
+  # 1. `evaluate` special-cases these cells; `Math.pow` alone would give NaN.
   @OP-07
-  Scenario Outline: 1 to a NaN or infinite power, and -1 to an infinite power, give NaN today
+  Scenario Outline: 1 to a NaN or infinite power, and -1 to an infinite power, give 1
     Given the program:
       """
       state { a, b }
@@ -294,7 +294,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
     And frame "f" is drawn with state:
       | a | <a> |
       | b | <b> |
-    Then in frame "f", y is NaN
+    Then in frame "f", y is 1
 
     Examples:
       | a  | b         |

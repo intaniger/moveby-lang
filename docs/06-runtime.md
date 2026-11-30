@@ -258,11 +258,14 @@ A second evaluator exists at `src/evaluate.ts:28`. It is not the shipped path.
 |---|---|---|
 | Role | ships | reference, for tests and differential checking |
 | Arrays | fixed, 512 bytes | `number[]`, grows |
-| Termination | proven: forward jumps + acyclic graph | guarded: a step limit of 1 000 000 at `src/evaluate.ts:45` |
+| Termination | proven: forward jumps + acyclic graph | trusted: the compiler emits only forward jumps over an acyclic graph |
 | Precision | `f32` natively | `f64`, rounded through `Math.fround` at `src/evaluate.ts:18` |
 
 The TypeScript side exists so the front end can be tested without a Rust toolchain. Part 7 §03
-describes the harness that keeps the two together.
+describes the harness that keeps the two together. Until 2026-11-30 this side also carried a
+fixed step ceiling of 1 000 000; D15 showed it firing on a legal program, whose work grows with
+the path count of its call graph and is therefore unbounded, so it came off — every error must
+come from compile or verify time.
 
 > ### The two evaluators are bit-exact except for five instructions
 >

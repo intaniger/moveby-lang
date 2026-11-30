@@ -134,9 +134,9 @@ The last column holds one of:
 | OP-04 | `-0 == 0`, `NaN == NaN`, two values that round together | `1`, `0`, `1` | operators.feature |
 | OP-05 | a chain, or an operator the language has not | a diagnostic | operators.feature |
 | OP-06 | an incomplete or unbalanced expression | a parse diagnostic | operators.feature |
-| OP-07 | `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity` | **pinned**: `NaN`. `runtime/` gives `1`. **Defect D16** (the evaluators disagree); owner question 8 | operators.feature |
+| OP-07 | `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity` | `1` — IEEE `pow`; owner ruling 2026-11-30 (question 8 closed) | operators.feature |
 | OP-08 | five comparisons of `-0` with `0`, of the infinities, and with `NaN` | IEEE 754: `-0 == 0`, `NaN` unordered | operators.feature |
-| OP-09 | `^` in `runtime/` at the cells of OP-07 | n/a: the suite does not reach `runtime/`. Measured 2026-11-30 in a scratch copy: `1.0` for each. No example has `^` with these operands, so the differential harness does not see it |
+| OP-09 | `^` in `runtime/` at the cells of OP-07 | n/a: the suite does not reach `runtime/`. Measured 2026-11-30 in a scratch copy: `1.0` for each — the value the owner ruled (question 8). No example has `^` with these operands, so the differential harness does not see it |
 | JUX-01 | a term next to a term | their product | operators.feature |
 | JUX-02 | juxtaposition against unary minus, power and division | juxtaposition binds tightest | operators.feature |
 | JUX-03 | `2 -3` | a subtraction | operators.feature |
@@ -393,7 +393,7 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |
 | LIM-04 | parentheses twenty deep | compiles | limits.feature |
 | LIM-05 | parentheses two hundred deep | compiles, and never throws | limits.feature |
-| LIM-06 | a call fan-out through a function with an argument, 4 wide and 9 deep, inside every verifier ceiling | `262144` (commitment 8). **Defect D15**: `draw` throws `step limit exceeded` | limits.feature |
+| LIM-06 | a call fan-out through a function with an argument, 4 wide and 9 deep, inside every verifier ceiling | `262144` (commitment 8) | limits.feature |
 | LIM-07 | an `if` chain, a `let … in` chain, unary minus, `^`, a `WHEN` condition, each 200 deep; and the compile after it | compiles, never throws, gives the value; the next program is unaffected | limits.feature |
 | LIM-08 | 2000 terms in a sum and in a product; 100 fields, 100 properties, 100 `WHEN` blocks on one target | the value | limits.feature |
 
@@ -441,7 +441,7 @@ No form is new, so no word is newly reserved (§3.12).
 **Stage pairs** (§3.8). Parse beside collect, and lexer beside parse: DIAG-22. Collect beside
 the cycle, and the cycle beside resolve: DIAG-23. Two faults of collect, and of resolve with
 check: DIAG-24 and DIAG-12. Emit and link have no user fault. Init beside draw: IN-05..07, IN-15.
-Draw has one fault a legal program can reach: D15.
+Draw has no fault a legal program can reach (D15's ceiling is gone).
 
 **Lifecycle** (§2.3). The harness refuses a step out of order (HARN-01, 02, 05), so those cells
 are its rows.
@@ -492,8 +492,8 @@ IN-10..12, functions FN-07..09, parameters and bindings RD-15, builtins FN-08, c
   a value, `-(…)` and `o.v(…)` stayed flat, 25–33 ms, from depth 6 to 12. Parentheses in a `WHEN`
   were measured at depth 200 only: 290 ms.
 - §3.6: an extra, a missing and a wrong-type host value are NA-03, NA-04 and GAP-04.
-- §3.11: the differential harness has no example with `^` at the cells of OP-07, so it cannot see
-  D16 (OP-09).
+- §3.11: the differential harness has no example with `^` at the cells of OP-07 (OP-09). The gap
+  hid D16; the disagreement is closed by the owner's ruling, so it hides nothing now.
 
 **Negative controls**, each a fault put into `src/` and then reverted. `git status src/` was
 empty after the last one.
@@ -553,12 +553,12 @@ Requirement.
 The Requirements of `cucumber-e2e` describe the harness, not the language. HARN-01..19 and the
 gate hold them. None asks for a behaviour row.
 
-**Disagreements.** `^` at the cells of OP-07: handbook part 4 names `f32::powf` (`1`), the
-wasm-backend plan names `Math.pow` (`NaN`), and `evaluate` gives `NaN`. The row is pinned, and
-the owner owes question 8. NUM-08 keeps its disagreement with handbook §09.
+**Disagreements.** None left from this walk: question 8 closed 2026-11-30, the owner ruled `1`,
+the handbook stands, and `evaluate` was repaired to match (D16). NUM-08 keeps its disagreement
+with handbook §09.
 
-**Defects.** D15 (LIM-06, `@bug`): a legal call fan-out through a function with an argument makes
-`draw` throw. D16 (OP-07 pinned, OP-09 n/a): `evaluate` and `runtime/` disagree on `^`.
+**Defects.** D16 (OP-07 pinned, OP-09 n/a): `evaluate` and `runtime/` disagree on `^`. D15
+(LIM-06) was repaired 2026-11-30; see the harness section below.
 
 **Faults seen in the tree, not caused by this change.**
 
@@ -598,10 +598,11 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-18 | a compile failure with another message | fails | harness.feature |
 | HARN-19 | an init failure with another code | fails | harness.feature |
 
-A `draw` that throws also fails its step. The step ceiling is the one fault a draw can still
-raise. A unit test covers it for bytecode that did not come from the compiler:
-`test/compile.test.ts`, `the step ceiling stops bytecode that did not come from the compiler`.
-LIM-06 shows that a legal program reaches it too (D15).
+A `draw` that throws also fails its step. After D15's repair (2026-11-30) the step ceiling is
+gone: a legal program's work grows with the path count of its call graph, so no fixed ceiling
+spares every legal program, and commitment 8 permits no draw-time error. Termination is trusted
+from the compiler, which emits only forward jumps over an acyclic call graph. `draw` raises no
+fault a legal program can reach.
 
 ## Not reached by this suite
 
@@ -639,8 +640,5 @@ Each of these is a **pinned** row, or a place where two sources disagree.
 6. INT-04: `interpolate` of a `NaN` input gives the output end `d`, so a fault in the input is hidden.
    Should it give `NaN`, like `max`, `min` and `clamp`?
 7. Closed 2026-11-30: D13 and D14 were repaired, and the handbook stands.
-8. OP-07, defect D16: `1 ^ NaN`, `1 ^ ±Infinity` and `-1 ^ ±Infinity`. `evaluate` gives `NaN`
-   (`Math.pow`). `runtime/` gives `1` (`f32::powf`, which handbook part 4 names for `Pow`). The
-   wasm-backend plan routes `pow` to `Math.pow`, so it would give `NaN`. Which value is the
-   language's? `NaN` matches the D1 ruling's reason, "a NaN shows the fault". `1` matches
-   IEEE 754 `pow` and the runtime that ships.
+8. Closed 2026-11-30: the owner ruled `1`. IEEE `pow` and `runtime/` stand; `evaluate`
+   special-cases ±1 to a NaN or infinite power; OP-07 asserts `1`.
