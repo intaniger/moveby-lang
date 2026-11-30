@@ -33,8 +33,10 @@ Measured result: the final gate reads 288 vitest tests, 1503 cucumber scenarios,
 catalogue rows (329 covered, 65 n/a or gap), 14 vocabulary registrations, 33 expected
 failures, 12 differential tests, 55 runtime tests, 1 doctest — all green. The verification
 stage added the 17 `n/a` rows in `e2e/CASES.md` ("The editor and the links") and ran four
-negative controls, each red where it had to be and then reverted. No commit was ordered; the
-work sits uncommitted on top of `4580865`.
+negative controls, each red where it had to be and then reverted. Committed on the owner's
+order 2026-11-30 as four commits — `1bbc972` (the links map), `c34daeb` (the providers and
+the bundle), `0de9c6e` (the EDT rows), `98726b3` (the docs) — and pushed to `origin/main`,
+which departs from §4.3 R6 on that order, as the board records for the earlier builds.
 
 ## Summary
 

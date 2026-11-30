@@ -100,8 +100,9 @@ binding and that is how the compiler-only rule for locals was found and stated, 
 manifest's `main`), each red where it had to be, then reverted. Final gate: 288 TS + 1503
 scenarios + 394 rows (329 covered, 65 n/a or gap) + 14 vocabulary + 33 expected failures +
 12 differential + 55 runtime + 1 doctest. **`implemented` (T7). T8, then T9, wait on the
-owner: three questions in `D`.** No commit ordered; the work is uncommitted on top of
-`4580865`.
+owner: three questions in `D`.** Committed on the owner's order 2026-11-30 as four commits
+(`1bbc972` links map · `c34daeb` providers + bundle · `0de9c6e` EDT rows · `98726b3` docs)
+and pushed to `origin/main` (departs from R6 on that order, as before).
 
 `delta`: written 2026-11-30 from the owner's request (`delta <state field>` under `WHEN`). Queue
 picks: snapshots as extra inputs · from the rising edge · reset · dependency order · block values
