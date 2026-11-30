@@ -386,7 +386,7 @@ Non-functional:
 - **D8** (a long state shifts the statics). The cache compares the composed record that
   `evaluate` sees, so D8 behaves the same with and without the cache. `delta` phase 1 repaired
   it on 2026-11-30.
-- **The skip inside a wasm module.** `wasm-backend` phase 7 (under its OQ1 a) turns `reads` into
+- **The skip inside a wasm module.** `wasm-backend` phase 8 (under its OQ1 a) turns `reads` into
   constant code inside `$fill`. It depends on this plan's phase 1. This plan does not touch
   `src/wasm.ts`.
 

@@ -8,7 +8,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | plan | status | priority | phase | deps | writes | debt `D` |
 |------|--------|----------|-------|------|--------|----------|
 | [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7: where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
-| [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 7 (6 under OQ1 b/c) | state-to-outputs; ph7 on `leaf-memo` ph1 | `W` `F` (`src/index.ts` + the record helper in `src/evaluate.ts`) `T`; ph6 also `CLAUDE.md` §10 + `README.md` | — |
+| [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 8 (7 under OQ1 b/c; +1 under OQ5 a) | state-to-outputs; ph8 on `leaf-memo` ph1 (met: `implemented`) | `W` `F` (`src/index.ts` + the record helper in `src/evaluate.ts`) `T`; ph6 also `F` (new `src/math.ts`, the `Sin` `Cos` `Exp` `Pow` arms) + `A` (moved pins) + `D` (regen) + `CLAUDE.md` §10 + `docs/04`, `docs/06` + `README.md`; ph7 also `CLAUDE.md` §10 + `README.md` | — |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
 | [leaf-memo](leaf-memo.md) | `implemented` | 5 | 3 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md` + `CLAUDE.md` §10; ph3 `E` `D` + `runtime/src/lib.rs` | ph1: for `MEMO-24`'s `y = if a > 0 then 0 else b`, which slots are in `y`'s read-set, and which frame would show a stale `y` if `readSets` stopped at the first `JumpIfFalse`? · ph2: if the seed put every leaf's stored value into the memo, changed leaves too, what would `o.v` be in `PURE-01`'s frame "c", and which of its checks goes red? · ph3: `Verified::reads` walks the code and reads no set from `Program`. If its walk skipped `Call`, what would `reads(walk)` give for `examples/delta.moveby`, and what would a host that trusts it keep stale? |
@@ -16,7 +16,18 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [delta](delta.md) | `implemented` | 7 | 6 of 6 | — | `G` `g` `C` `F` `T` `A` `R` `V` `E` `D` `X`; ph6 also `CLAUDE.md` §10 + `docs/02`, `04`, `05`, `06` + `README.md` | ph1: what `delta time` gives on the second frame after a falling edge · ph2: which block runs first when the second block in the file feeds the first · ph3: which slots `step` writes for a block that is off · ph4: why `position - 50` and `delta position` differ under `position > 50` · ph5: what `snapshots()` gives after a falling edge · ph6: which two frames of one program can differ for the same `state` |
 | [fold](fold.md) | `implemented` | 6 | 5 of 5 | — | `C` (`src/compile.ts` + the new `src/fold.ts`) `T` `A` `D` (regen every phase); ph1 also `CLAUDE.md` §10 (commitment 7 + surface `C`); ph5 also `docs/03-compiler.md` + `docs/04-bytecode.md` + `docs/09-roadmap.md` + `README.md` + the `src/index.ts` header comment + the commitment-7 lines of `leaf-memo.md` and `wasm-backend.md` | ph1: for `(2 + 3) + position`, is `Push 5` emitted before or after `LoadState 0`, and which rule of `fold.md` forces the order? · ph2: in `let k = 4 + 3 in k * 2`, the `StoreLocal` leaves the code. What makes that safe, and what breaks when one binding can store twice? · ph3: `let f x = x * 2`, then `f(position)`. Why does the call stay? · ph4: `x + 0` stays. Name one value of `x` for which `x + 0` is not `x`. · ph5: a program has one `let`, called once with a constant argument, and nothing else calls it. Which function leaves `funcs`, and why does no index in `outputs` move? |
 | [vscode-extension](vscode-extension.md) | `implemented` | 8 | 1 of 1 | — | `S` `T` (`test/editor.test.ts` only); ph1 also `CLAUDE.md` §10 + `.gitignore` | ph1: in `moveby.tmLanguage.json`, the `builtins` rule sits before `function-call` — what color does `sin(30)` get, and which rule would win if the two swapped? |
-| [vscode-lsp](vscode-lsp.md) | `verified:1` | 7 | 1 of 3 | ph2/ph3 on `fold` at a boundary (worktree only on the owner's order) | `S` `T` (`test/editor.test.ts`); ph2 `C` `F` `T` (`test/compile.test.ts`); ph3 also `package.json`+`package-lock.json` | ph1: the outline and completion both read `scanDeclarations` — clicking the outline entry for `bird` selects which characters, and which provider consumes `objects[].properties`? |
+| [vscode-lsp](vscode-lsp.md) | `implemented` | 7 | 3 of 3 | all deps met | `S` `T` (`test/editor.test.ts`); ph2 `C` `F` `T` (`test/compile.test.ts`); ph3 also `package.json`+`package-lock.json` | ph1: the outline and completion both read `scanDeclarations` — clicking the outline entry for `bird` selects which characters, and which provider consumes `objects[].properties`? · ph2: `out field y = wave(1)` links the `wave` call before `wave`'s own body links its parameter. Which unit order puts the call's link first, and which branch of the bare-name walk gives a state field kind `input`? · ph3: find-references on the property `y` of `object bird = …` returns only itself, although `WHEN … { bird.y = … }` names it. Which entries of the links carry that WHEN write, and why? |
+| [instance-memory](instance-memory.md) | `proposed` | 9 | 0 of 3 | — | `F` (`src/evaluate.ts`) `T`; ph2 `E` (`runtime/src/eval.rs`) + `D` (regen, no diff); ph3 `docs/06-runtime.md` + the instance lines of `leaf-memo.md` and `delta.md` | — |
+
+`instance-memory`: written 2026-11-30 from the owner's request ("the outcome looks worth it"),
+design page https://claude.ai/artifact/YUynYkmHe86hWM8vaNVBCC. One kept record `rec` = state
+(also last frame's) ++ statics ++ snapshots (also `S`); no `last`, no statics compare, f32
+`stored`, scratch made once; Rust `Snapshots.on` as `[u64; 4]`. No observable change: records
+and `stats()` bit for bit against a reference copy of today's `draw`. OQ1–3 open: skip an
+unchanged condition (changes `calls`) · f32 state compare (changes `skips`) · 256-slot gap here
+or as a defect. Priority 9 is the agent's proposal. Collides with: `fold` on `T` (in progress,
+start after its boundary, R7) · `wasm-backend` on `F` `T` (its ph8 follows this layout since 2026-11-30; its OQ8 owns the state-slot fork) ·
+`vscode-lsp` ph2 on `F` `T`.
 
 `vscode-extension`: written 2026-11-30 from the owner's request ("generate VS code extension +
 syntax highlighting for `moveby` file + how to install"). OQ = ∅ — the fork (TextMate grammar vs
@@ -49,6 +60,49 @@ the table-sync test alone red → reverted). Full `npm run check` red only in fo
 failures in `test/compile.test.ts`, its WIP) — per the plan's collision rule the check re-runs
 at fold's boundary. `verified:1` on the named gate. Committed on the owner's order 2026-11-30
 (not pushed). One question in `D`.
+**Second executive order 2026-11-30 (R8): "Do EVERY phase in one continuous run. Then do the
+VERIFICATION STAGE."** Pre-flight re-run: OQ = ∅; `fold` reached its boundary (`implemented`,
+committed `4580865`) and `git status` showed `src/compile.ts` and `test/compile.test.ts`
+clean, so the ph2 collision rule was met and the build ran in this tree; baseline `npm run
+check` green first (268 TS + 1503 scenarios + 377 rows + 33 expected failures + 55 runtime +
+12 differential + 1 doctest). Standing deferral held; `npm run check` at every boundary; each
+comprehension question booked into `D`. No design flaw — no T10. No commit ordered.
+Phase 2 built 2026-11-30: `Range`/`LinkKind`/`Link` on `CompileResult.links`, both sides;
+the spans table over every declaration; links recorded beside every `targets.set` (reads,
+dotted halves, calls, builtins, the curve, the `delta` operand); `EmitUnit.decl` and a
+per-scope `binds` map for local targets; all four return sites carry links (`src/index.ts`
+re-exports through `export *`). Gate: vitest `links` (12 tests) then full check green
+(274 TS). Three findings written into the tests: a bare state field resolves through the
+walk's *input* branch, so its kind is `input`; the curve's ID is the rule's `curve=`
+assignment, not its last leaf; and a fault in one unit does not stop the others, so their
+links survive. One negative control (a one-character span change → red → restored).
+`verified:2`, question in `D`, then `in-progress:3`.
+Phase 3 built 2026-11-30: `definitionAt`/`referencesAt`/`spanHolds` in `core.cjs` (pure, and
+declared in `core.d.cts`); the two providers in `extension.js` over a per-document-version
+link cache; the esbuild bundle (`main` → `dist/extension.js`, the worker copied beside it,
+`import.meta.url` defined to the CJS equivalent); README build step and description. One
+bundle smoke in-session with a `vscode` stub (five providers, both providers' answers, the
+deep-stack worker through the shim). Two T5' self-loops: the test clicked one past a
+half-open span, and expected `bias` unread — both test faults, code unchanged; the end
+position now touches a span, where a caret rests after a typed name. Negative controls: a
+wrong definition target, the manifest's `main` back at the unbundled entry — each red, then
+restored. Gate: vitest editor 19/19, then full check green (286 TS). `verified:3`, question
+in `D`. The verification stage follows.
+**Verification stage, 2026-11-30 (T7):** the §1→§7 walk. No language form, so §2.1/§3.12
+have no card; no vocabulary sentence can carry an EDT id, so all 17 new rows are `n/a`,
+naming their vitest blocks (`CASES.md`, "The editor and the links", EDT-01..17 + derivation
+notes). The walk found the two vitest gaps the rows needed (an inherited name through every
+table; a parse error's empty links) and closed them. One new limitation recorded, not a
+gap: navigation on a WHEN target's name gives nothing — the plan scopes links to the resolve
+walk, where writes never appear. Four negative controls (NC1 span digit, NC2 definition
+target, NC3 the agreement test run strict — it failed on `interpolate.moveby`'s `let t`
+binding and that is how the compiler-only rule for locals was found and stated, NC4 the
+manifest's `main`), each red where it had to be, then reverted. Final gate: 288 TS + 1503
+scenarios + 394 rows (329 covered, 65 n/a or gap) + 14 vocabulary + 33 expected failures +
+12 differential + 55 runtime + 1 doctest. **`implemented` (T7). T8, then T9, wait on the
+owner: three questions in `D`.** No commit ordered; the work is uncommitted on top of
+`4580865`.
+
 `delta`: written 2026-11-30 from the owner's request (`delta <state field>` under `WHEN`). Queue
 picks: snapshots as extra inputs · from the rising edge · reset · dependency order · block values
 only · state fields only · warning · no save/restore, "snapshot can be read-only". OQ1–4 answered
@@ -241,7 +295,7 @@ Instructions unchanged; differential regen in ph3 only. Collides with: `wasm-bac
 `implemented` first and the owner committed it as `1e4d698` (21:45), so this plan's work sits
 on a commit of its own base, uncommitted · `state-to-outputs` + `interpolate` on `C` `T` (until
 their T9).
-`wasm-backend` ph7 waits on this plan's ph1 (`reads`).
+`wasm-backend` ph8 (was ph7) waits on this plan's ph1 (`reads`).
 
 **Executive order 2026-11-30 (R8), `leaf-memo`:** T3+T4 compressed, standing deferral over every
 phase, then the verification stage. **Stopped at the pre-flight, 21:14.** OQ = ∅ passes. The
@@ -348,6 +402,42 @@ the cache or a private `cache[]` · OQ3, added 2026-11-30: does the wasm instanc
 `leaf-memo`'s public `stats()`), so no T3 yet. Priority inversion: ph7 (priority 2) waits on
 `leaf-memo` ph1 (priority 5) — reported, not reordered. Collides with `mod-pi-tau` (second to
 land owes the `Mod` lowering) and `leaf-memo` on `src/evaluate.ts`.
+**Reviewed against the tree 2026-11-30 (`f485f33` + `fold` ph3 uncommitted), owner order "update
+the RFC":** citations re-pinned · D8 Non-goal dropped (repaired) · ph7 dep met, priority inversion
+gone · `mod-pi-tau` landed first, so this plan owes `Mod` (`oscillate.moveby`) → new OQ4 (5th import
+/ exact in-module / refuse) · `delta` makes `W = n + k + s` and adds a block step; stateless
+`evaluate` is no oracle for it → OQ5 (`$fill` steps / wrapper steps / refuse), OQ6 (`reset()` +
+`snapshots()`) · no D11 memo in the module, work grows with call paths, no ceiling (D15) → OQ7 ·
+fold makes every ph1 program one `Push` → ph1 arithmetic tests compile `{ fold: false }`, `Push`
+written by bits. `emitBranch` shape measured intact at fold ph3. Fold ph5 still owns Constraint 7,
+the `binaryen` row and the "Optimise" Non-goal. **OQ1–7 open, no T3.**
+**Took the `instance-memory` layout 2026-11-30 (owner order):** ph7 keeps each value once — no
+`last[0…W)`, static slots never compared (`$fresh` covers `$init`), snapshot slots of `in[]` are
+`delta`'s store with the change bit set on the rising-edge write (OQ5 a: `on[]` flags only).
+Exported `$memory` makes the state-slot compare a fork → **OQ8** (compare `in[i]` itself / private
+`last[0…n)`, rec. b). Wasm compares post-`f32` bits; TS compares raw host values — same records,
+`skips` may differ. No dep on `instance-memory`'s build. **OQ1–8 open, no T3.**
+**Standalone module 2026-11-30 (owner, picked option C of a menu):** no imports; the module's
+own `sin`/`cos`/`exp`/`pow` are the language's definition, `evaluate` runs the same algorithm
+(replaces the 2026-10-25 host-`Math` pick). New ph6 = the algorithm in TS (`src/math.ts`,
+`evaluate` arms, §10 Numbers rule, docs, moved pins, differential regen); old ph6→7, ph7→8.
+OQ4 (a) (host `Mod` import) closed → (b) in-module `$mod` now recommended. New **OQ9** (algorithm:
+musl f32 / fdlibm f64 / CORE-MATH correctly rounded) · **OQ10** (one source list run by `evaluate`
+and encoded by `toWasm` / two copies). Rust keeps `f32::sin` + tolerance (non-goal). Ph6 collides
+with `fold` on `T` `A` `D` (in progress) · `instance-memory` + `vscode-lsp` ph2 on `F` `T`.
+**OQ1–10 open, no T3.**
+**Final review 2026-11-30 (owner order):** new "What a host still needs" section (table · wrapper
+rules · contract · stack) + host contract into `README.md` in ph7 (Constraint 8 asked, no phase
+wrote it). New **OQ11** (host table in a custom section — reopens owner fork I "module carries no
+manifest" / two files) · **OQ12** (call-depth bound: measured large bound, rec. / Proof B's 16/64 — would refuse a `@LIM-03`-shaped chain, 21 deep, against D15's direction / none) ·
+**OQ13** (= the old Decision-H reading, was held as fact: wrapper `InitError` / `$init` returns
+index) · **OQ14** (leaf export: runs on `in[]` / returns `out[k]`) · **OQ15** (math as its own
+plan `language-math`, rec. — would move ph6 + OQ9/10 out). **OQ1–15 open, no T3.**
+OQ9/OQ10 corrected 2026-11-30 (musl opened): `expf`/`powf` need `u64` (TS emulates) ·
+`__rem_pio2_large` has a data-dependent `goto` (no proven bound for the no-loop module) · OQ10 (a)
+steps can't drift but each op is still twice · new option (c) one copy in wasm, `evaluate` calls
+it. Measured on an illustrative kernel: early round → 0.7% differ, reorder → 0 of 21.5M. (a) now
+recommended only weakly.
 
 `cucumber-e2e`: written 2026-11-29. OQ1–5 answered (T1), folded (T2): TS steps on `src/` via
 `tsx` · joins `npm run check` · after `state-to-outputs` · `features/`. OQ6–7 answered (T1),

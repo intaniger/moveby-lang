@@ -3,6 +3,39 @@
 > Prose only — the status lives on the board (`_index.md`). Written in ASD-STE100
 > (`CLAUDE.md` §5).
 
+## Status — latest (2026-11-30)
+
+`implemented` (T7). T8, then T9, wait on the owner — three questions in the board's debt `D`,
+none answered. Built under the second executive order of 2026-11-30 (R8): every phase in one
+continuous run, then the verification stage. `npm run check` ran green at every phase
+boundary and at the close; the test gate was never deferred.
+
+What shipped: phase 1 (already `verified` before this run) gave the extension its outline,
+hover and completion; phase 2 grew the compiler's resolve walk into a links side-output —
+`CompileResult.links` on both the passing and the failing result, one `Link` per resolved
+name, each `ref` the ID's own 0-based span and each `target` the declaration it names, or
+null for a builtin, a constant or a curve; phase 3 wired the links into the extension —
+`definitionAt` and `referencesAt` in `core.cjs`, a definition and a references provider in
+`extension.js`, and the esbuild bundle that carries the compiler into the extension host
+(`main` is `dist/extension.js`; the README install section states the build step).
+
+Where the build diverged from the plan: the plan said nothing about which kinds a state
+field read and a static input read carry (both resolve through the walk's input branch, so
+both link as kind `input`, and the target tells which declaration); the curve's span comes
+from the rule's `curve=` assignment, not from a token position; navigation on a WHEN
+target's name gives nothing, because a write never enters the resolve walk. The build also
+found and repaired its own fault before any boundary: the first span walk read a node's
+whole subtree, which is quadratic in nested `interpolate` and tripped the 5-second gate on
+`interpolate two hundred deep`; the walk now reads only the rule's own tokens, and the
+200-deep case measures ~250 ms.
+
+Measured result: the final gate reads 288 vitest tests, 1503 cucumber scenarios, 394
+catalogue rows (329 covered, 65 n/a or gap), 14 vocabulary registrations, 33 expected
+failures, 12 differential tests, 55 runtime tests, 1 doctest — all green. The verification
+stage added the 17 `n/a` rows in `e2e/CASES.md` ("The editor and the links") and ran four
+negative controls, each red where it had to be and then reverted. No commit was ordered; the
+work sits uncommitted on top of `4580865`.
+
 ## Summary
 
 Give the extension real language features: an outline, hover and completion first; then

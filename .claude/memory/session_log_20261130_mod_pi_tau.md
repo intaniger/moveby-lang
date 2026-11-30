@@ -32,6 +32,10 @@ first claimed that truncated `%` makes the wave run backwards. That was wrong fo
   `moveby-lang-queue-picks-r3`): 26 choices now, 3 later, 15 comprehension questions. Answers come
   back by copy-paste. IDs are plan-prefixed (`MPT-`, `WB-`, `LM-`, `CASES-`).
 
+- Later in the thread: discussed `delta`; published the delta decision queue and the shared memory
+  layout page; after both features were built, redesigned the layout against the build and wrote
+  `.claude/tasks/instance-memory.md` (`proposed`, OQ1–3 open), board priority 9.
+
 ## 4. What The Owner Changed Manually
 
 None.
@@ -58,6 +62,7 @@ directly (the triangle reaches −2.667). Corrected in the same session, after t
 2. Start phase 1 from `main`: the D15/D16 work it waited on is committed (`f58333c`) and
    merged (`68fbc2a`).
 3. Revise `.claude/tasks/wasm-backend.md` to owe a `Mod` lowering (no float remainder in wasm).
+4. Get answers to OQ1–3 of `.claude/tasks/instance-memory.md`, fold them in, then T3.
 
 ## 8. What Worked
 
