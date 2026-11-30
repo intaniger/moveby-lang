@@ -740,3 +740,52 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | let g a = a out field y = g + nope                      | `g` is a function           | unknown name `nope`            |
       | let g a b = a out field y = max(1) + g(1)               | `max` takes 2 argument(s), got 1 | `g` takes 2 argument(s), got 1 |
       | object o = text("o") { v = 1 } out field y = o + o.w    | `o` is an object            | `o` has no property `w`        |
+
+  # OQ1 (a), owner ruling 2026-11-30 (`mod-pi-tau`): no declaration slot may take `pi` or
+  # `tau`, so nothing can shadow a constant. Each row is its own program, and the message
+  # names the slot and states the rule. The good twin that reads the constants is CONST-01.
+  @CONST-04
+  Scenario Outline: no declaration slot takes pi or tau
+    Given the program:
+      """
+      <program>
+      """
+    When the program is compiled
+    Then compilation fails with "is a constant, so it cannot name"
+
+    Examples:
+      | program                            |
+      | state { pi } out field y = 1       |
+      | state { tau } out field y = 1      |
+      | static input { pi } out field y = 1 |
+      | out field pi = 1                   |
+      | out field tau = 1                  |
+      | object pi = text("P") { x = 0 }    |
+      | object t = text("T") { pi = 0 }    |
+      | object t = text("T") { tau = 0 }   |
+      | let pi = 1 out field y = 1         |
+      | let f tau = tau out field y = f(1) |
+      | out field y = let pi = 1 in pi     |
+
+  # A call names a function, and a constant is not one: the same first-order rule that
+  # refuses `s(1)` (FN-05). The good twin is CONST-01.
+  @CONST-05
+  Scenario Outline: a constant cannot be called
+    Given the program:
+      """
+      out field y = 2
+      """
+    When the program is compiled
+    Given the program:
+      """
+      out field y = <expression>
+      """
+    When the program is compiled
+    Then compilation fails with "is a constant, so it cannot be called"
+    And compilation fails with "first-order"
+
+    Examples:
+      | expression |
+      | pi(1)      |
+      | tau()      |
+      | pi(pi)     |

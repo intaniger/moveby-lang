@@ -236,3 +236,61 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
       | -0.00000000000000000000000000000000000000000000000001  | -0                     |
       | 340282346638528859811704183484516925440                | 3.4028234663852886e38  |
       | 340282346638528859811704183484516925440 * 2            | Infinity               |
+
+  # The constants: the f32 values nearest π and 2π (`mod-pi-tau`, Architecture; Rust
+  # std::f32::consts::PI and TAU). The full decimal pins the exact f32, bits and all.
+  @CONST-01
+  Scenario Outline: pi and tau read as their f32 values
+    Given the program:
+      """
+      out field y = <name>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is <value>
+
+    Examples:
+      | name | value              |
+      | pi   | 3.1415927410125732 |
+      | tau  | 6.2831854820251465 |
+
+  # A product by 2 is exact, so the three spellings of one turn agree bit for bit.
+  @CONST-02
+  Scenario: 2 * pi, tau and 2pi give one value
+    Given the program:
+      """
+      out field twice = 2 * pi
+      out field turn = tau
+      out field juxta = 2pi
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", twice is 6.2831854820251465
+    And in frame "f", turn is 6.2831854820251465
+    And in frame "f", juxta is 6.2831854820251465
+
+  # The constant wins only for the exact lower-case spelling. Every name beside it —
+  # one that starts like a constant, its upper-case twin, one that contains it — stays
+  # an ordinary name.
+  @CONST-06
+  Scenario Outline: names beside the constants are ordinary names
+    Given the program:
+      """
+      <declaration>
+      out field y = <read>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is <value>
+
+    Examples:
+      | declaration       | read  | value |
+      | let pin = 7       | pin   | 7     |
+      | let pi_2 = 7      | pi_2  | 7     |
+      | let PI = 7        | PI    | 7     |
+      | let TAU = 7       | TAU   | 7     |
+      | let tau_x = 7     | tau_x | 7     |
+      | out field pin = 7 | pin   | 7     |

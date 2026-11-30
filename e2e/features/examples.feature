@@ -134,3 +134,37 @@ Feature: Examples — each program in `examples/` gives the values its source st
       | 2    | -2 |
       | 3    | 0  |
       | 7    | 0  |
+
+  # The sine of the same oscillation, `amp · sin(tau · u)` — the engine's `TAU`, now the
+  # language's constant. The arm has a transcendental, so the arms use `is about` (EX-09);
+  # where the oracle gives an exact zero, `is` holds, and time = −1 gives −0, not 0: the
+  # fold leaves `m = -0`, and the fix branch never runs.
+  @EX-08
+  Scenario Outline: oscillate, a sine at its exact zeros
+    Given the example "oscillate"
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | time | <time> |
+    Then in frame "f", floater.y is <y>
+
+    Examples:
+      | time | y  |
+      | -1   | -0 |
+      | 7    | 0  |
+
+  @EX-09
+  Scenario Outline: oscillate, a sine on its arms
+    Given the example "oscillate"
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | time | <time> |
+    Then in frame "f", floater.y is about <y>
+
+    Examples:
+      | time | y       |
+      | -10  | -2.00000 |
+      | -3   | 0.00000  |
+      | 2    | -2.00000 |
+      | 4    | 2.00000  |

@@ -828,6 +828,79 @@ describe('operators: remainder', () => {
     });
 });
 
+describe('constants', () => {
+    /** The exact f32 bit pattern of a value. */
+    const bits = (v: number): string => {
+        const buf = new DataView(new ArrayBuffer(4));
+        buf.setFloat32(0, Math.fround(v));
+        return '0x' + buf.getUint32(0).toString(16).padStart(8, '0');
+    };
+
+    test('pi is 0x40490FDB and tau is 0x40C90FDB', async () => {
+        // The f32 values nearest π and 2π (Rust std::f32::consts::PI and TAU).
+        expect(bits(run(await build('out field value = pi')).value)).toBe('0x40490fdb');
+        expect(bits(run(await build('out field value = tau')).value)).toBe('0x40c90fdb');
+    });
+
+    test('2 * pi and tau are the same bits', async () => {
+        // A product by 2 is exact, so the two spellings of one turn agree bit for bit.
+        const b = await build('out field twice = 2 * pi\nout field turn = tau');
+        expect(bits(run(b).twice)).toBe(bits(run(b).turn));
+    });
+
+    test('2pi is 2 * pi', async () => {
+        // Juxtaposition binds tighter than %, so 2pi is the product, then the read below.
+        const juxta = await build('out field value = 2pi');
+        const explicit = await build('out field value = 2 * pi');
+        expect(juxta.code).toEqual(explicit.code);
+        expect(run(juxta).value).toBe(run(explicit).value);
+    });
+
+    test('pi and tau emit one Push each, with no call', async () => {
+        const b = await build('out field value = pi + tau');
+        expect(b.code).toEqual([
+            { op: 'Push', value: Math.fround(Math.PI) },
+            { op: 'Push', value: Math.fround(2 * Math.PI) },
+            { op: 'Add' },
+            { op: 'Ret' },
+        ]);
+        // No leaf and no call: a constant is not a function.
+        expect(b.funcs).toHaveLength(1);
+        expect(b.code.some((o) => o.op === 'Call')).toBe(false);
+    });
+
+    test('pi or tau cannot name a state field, a static input, a field, an object, a property, a function, a parameter or a local', async () => {
+        const rule = /is a constant, so it cannot name/;
+        // Each site is its own program, so exactly one diagnostic comes back per site.
+        expect((await errorsOf('state { pi }\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('state { tau }\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('static input { pi }\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('out field pi = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('out field tau = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('object pi = text("P") { x = 0 }')).join(' ')).toMatch(rule);
+        expect((await errorsOf('object t = text("T") { pi = 0 }')).join(' ')).toMatch(rule);
+        expect((await errorsOf('object t = text("T") { tau = 0 }')).join(' ')).toMatch(rule);
+        expect((await errorsOf('let pi = 1\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('let f tau = tau\nout field value = f(1)')).join(' ')).toMatch(rule);
+        expect((await errorsOf('out field value = let pi = 1 in pi')).join(' ')).toMatch(rule);
+        // The message names the slot as well as the rule.
+        expect((await errorsOf('state { pi }\nout field value = 1')).join(' ')).toMatch(/cannot name a state field/);
+        expect((await errorsOf('let f tau = tau\nout field value = f(1)')).join(' ')).toMatch(/cannot name a parameter/);
+        expect((await errorsOf('out field value = let pi = 1 in pi')).join(' ')).toMatch(/cannot name a local binding/);
+    });
+
+    test('pi(1) is a diagnostic', async () => {
+        expect(await errorsOf('out field value = pi(1)')).toEqual([
+            '`pi` is a constant, so it cannot be called. ' +
+                'moveby-lang is first-order: only a function can be called; a constant reads by its bare name.',
+        ]);
+        expect(await errorsOf('out field value = tau()')).toEqual([
+            '`tau` is a constant, so it cannot be called. ' +
+                'moveby-lang is first-order: only a function can be called; a constant reads by its bare name.',
+        ]);
+    });
+});
+
 describe('implicit multiplication', () => {
     // Legal only because the language is first-order: application is always parenthesised,
     // so a number next to a term can only mean multiplication.

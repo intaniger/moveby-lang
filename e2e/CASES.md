@@ -161,6 +161,20 @@ The last column holds one of:
 | BIF-10 | a state field, a static input, a property, a binding, a field, an object or a parameter named like a builtin | legal; the call still reaches the builtin | builtins.feature |
 | BIF-11 | a builtin read as a value in a field | unknown name. In the other positions: RD-16 | builtins.feature |
 
+## Constants `pi` and `tau`
+
+A bare `pi` or `tau` reads as the `f32` constant before every other name, and no declaration
+may take either name (OQ1 (a), owner, 2026-11-30, `.claude/tasks/mod-pi-tau.md`).
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| CONST-01 | `pi` and `tau` as a field's value | the `f32` values `0x40490FDB` and `0x40C90FDB` | numbers.feature |
+| CONST-02 | `2 * pi` beside `tau` in one frame, and `2pi` beside `2 * pi` | the same bits: a product by 2 is exact; the same bytecode | numbers.feature |
+| CONST-03 | the bytecode of a bare constant | one `Push`, no call, no second function | n/a: bytecode shape is vitest's. `test/compile.test.ts`, `constants` |
+| CONST-04 | `pi` or `tau` in each of the eight declaration slots, one site per program | one diagnostic that names the slot and states the rule | diagnostics.feature |
+| CONST-05 | `pi(…)` and `tau()` | a diagnostic that states the first-order rule | diagnostics.feature |
+| CONST-06 | names beside the constants: `pin`, `pi_2`, `PI`, `TAU`, `tau_x` | ordinary names: the constant wins only for the exact lower-case spelling | numbers.feature |
+
 ## Branches
 
 | id | case | expected | covered by |
@@ -391,6 +405,8 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | EX-05 | `scene`, both objects and the read between them | the source formula | examples.feature |
 | EX-06 | `interpolate`, before, inside and after both ranges | the source formula | examples.feature |
 | EX-07 | `oscillate`, a triangle oscillator through the `%` fold, at a negative and a positive time | the source formula, from the oracle outside the compiler; the amplitude holds where the truncated fold would leave it | examples.feature |
+| EX-08 | `oscillate`, the sine's exact zeros, one through `-0` | `is`, from the oracle: time −1 gives `-0` (the fold leaves `m = -0`), time 7 gives `0` | examples.feature |
+| EX-09 | `oscillate`, the sine on its arms, a transcendental on each | `is about`, from the oracle with `Math.fround` at every step: `amp · sin(tau · u)` | examples.feature |
 | LIM-01 | a chain of twenty-one functions | runs | limits.feature |
 | LIM-02 | a read fan-out of sixteen levels | runs | limits.feature |
 | LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |

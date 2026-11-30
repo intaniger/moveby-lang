@@ -1,5 +1,6 @@
-// A triangle oscillator, folded by `%`. The beat engine (spring.rs, eval_oscillation) folds
-// `time + phase` into u ∈ [0, 1) with the Euclidean remainder and reads the wave off u:
+// Two oscillators, folded by `%` — the beat engine's OSCILLATE (spring.rs, eval_oscillation).
+// The engine folds `time + phase` into u ∈ [0, 1) with the Euclidean remainder and reads the
+// wave off u:
 //
 //   time ──► + phase ──► rem_euclid(period) ──► ÷ period ──► u ∈ [0, 1) ──► wave(u) ──► × amp
 //
@@ -19,4 +20,14 @@ let osc_triangle time amp period phase =
 
 object bobber = text("BOB") {
     y = osc_triangle(time, 2, 4, -3)
+}
+
+// The sine of the same oscillation, written with `tau`: the engine's `sin(TAU · u)`.
+// `2 * pi` gives the same bits — a product by 2 is exact — but the engine spells the
+// constant `TAU`, and so does the language now.
+let osc_sine time amp period phase =
+    amp * sin(tau * ((time + phase) % period / period))
+
+object floater = text("FLOAT") {
+    y = osc_sine(time, 2, 4, -3)
 }

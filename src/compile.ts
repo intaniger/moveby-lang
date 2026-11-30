@@ -261,6 +261,39 @@ const ARITHMETIC: Record<string, Nullary> = {
     '^': 'Pow',
 };
 
+// ── constants ───────────────────────────────────────────────────────────────────
+
+/**
+ * The named constants: `pi`, the `f32` value nearest π — bits `0x40490FDB` — and `tau`, the
+ * `f32` value nearest 2π — bits `0x40C90FDB`. A bare name resolves here before every other
+ * name, and no declaration may take either name (OQ1 (a), owner, 2026-11-30), so nothing can
+ * shadow a constant. There is no instruction and no call: emit is one `Push`.
+ */
+const CONSTANTS: Record<string, number> = {
+    pi: Math.fround(Math.PI),
+    tau: Math.fround(2 * Math.PI),
+};
+
+/** The value the constant a name names holds, or `undefined`. An own-key check, like `builtinOf`. */
+function constantOf(name: string): number | undefined {
+    return Object.hasOwn(CONSTANTS, name) ? CONSTANTS[name] : undefined;
+}
+
+/**
+ * Reject a declaration that takes a constant's name. `site` names the declaration slot, so
+ * the message says what is wrong and what the rule is (§10, Craft rules).
+ */
+function rejectConstantName(errors: Diagnostic[], name: string, site: string): void {
+    if (!Object.hasOwn(CONSTANTS, name)) return;
+    errors.push({
+        message:
+            `\`${name}\` is a constant, so it cannot name ${site}. ` +
+            'moveby-lang keeps `pi` and `tau` for the f32 values nearest π and 2π; ' +
+            'no declaration can shadow one.',
+        at: name,
+    });
+}
+
 /**
  * The frame slots of one `interpolate`, as offsets from its first slot. The five operands come
  * first, in the order `interpolateOperands` gives them, then the progress `u`.
@@ -302,6 +335,8 @@ type Resolved =
     | { kind: 'leaf'; name: string }
     /** A call of, or a bare read of, a zero-parameter `let` function. */
     | { kind: 'func'; name: string; arity: number }
+    /** A bare `pi` or `tau`: one `Push` of the f32 constant. */
+    | { kind: 'constant'; value: number }
     /** An `interpolate`: `base` is the first of its frame slots, `spring` its curve's helper. */
     | { kind: 'interpolation'; base: number; spring: string | undefined }
     /** A fault the resolve stage already reported; emit keeps the stack shape. */
@@ -368,6 +403,7 @@ export function compile(ast: AstProgram): CompileResult {
     duplicates(stateFields).forEach((n) =>
         errors.push({ message: `duplicate state field \`${n}\``, at: n }),
     );
+    stateFields.forEach((n) => rejectConstantName(errors, n, 'a state field'));
 
     const staticDecls = ast.declarations.filter(isStaticDecl) as StaticDecl[];
     if (staticDecls.length > 1) {
@@ -377,6 +413,7 @@ export function compile(ast: AstProgram): CompileResult {
     duplicates(staticInputs).forEach((n) =>
         errors.push({ message: `duplicate static input \`${n}\``, at: n }),
     );
+    staticInputs.forEach((n) => rejectConstantName(errors, n, 'a static input'));
     // The whole input record, in wire order: state fields first, then static inputs.
     const inputWidth = stateFields.length + staticInputs.length;
 
@@ -384,11 +421,16 @@ export function compile(ast: AstProgram): CompileResult {
     duplicates(fields.map((f) => f.name)).forEach((n) =>
         errors.push({ message: `duplicate field output \`${n}\``, at: n }),
     );
+    fields.forEach((f) => rejectConstantName(errors, f.name, 'a field output'));
 
     const objects = ast.declarations.filter(isObjectDecl) as ObjectDecl[];
+    objects.forEach((o) => rejectConstantName(errors, o.name, 'an object'));
     for (const o of objects) {
         duplicates(o.properties.map((p) => p.name)).forEach((n) =>
             errors.push({ message: `duplicate property \`${n}\` in \`${o.name}\``, at: o.name }),
+        );
+        o.properties.forEach((p) =>
+            rejectConstantName(errors, p.name, `a property of \`${o.name}\``),
         );
     }
 
@@ -407,6 +449,7 @@ export function compile(ast: AstProgram): CompileResult {
                 at: f.name,
             });
         }
+        rejectConstantName(errors, f.name, 'a function');
     }
 
     const whens = ast.declarations.filter(isWhenDecl) as WhenDecl[];
@@ -716,6 +759,7 @@ function resolveUnit(
     duplicates(unit.params).forEach((n) =>
         errors.push({ message: `duplicate parameter \`${n}\` in \`${unit.name}\``, at: unit.name }),
     );
+    unit.params.forEach((p) => rejectConstantName(errors, p, 'a parameter'));
 
     const scope: WalkScope = {
         owner: unit.owner,
@@ -758,7 +802,12 @@ function resolveUnit(
                 return;
             }
 
-            // A bare name, in priority order: local, sibling, input, field, function.
+            // A bare name, in priority order: constant, local, sibling, input, field, function.
+            const constant = constantOf(e.name);
+            if (constant !== undefined) {
+                targets.set(e, { kind: 'constant', value: constant });
+                return;
+            }
             const slot = s.slots.get(e.name);
             if (slot !== undefined) {
                 targets.set(e, { kind: 'local', slot });
@@ -832,6 +881,9 @@ function resolveUnit(
         }
 
         if (isLetIn(e)) {
+            // OQ1 (a): no declaration site may take a constant's name, a local binding
+            // included. The bare reads inside the body still resolve to the constant.
+            rejectConstantName(errors, e.name, 'a local binding');
             resolveExpr(e.value, s);
             // A fresh slot per binding. Reusing a shadowed name's slot would overwrite the
             // value the outer body still reads after the inner body ends.
@@ -877,6 +929,21 @@ function resolveUnit(
         }
 
         if (isCall(e)) {
+            // A call names a function, and a constant is not one. There is no overloading
+            // and no shadowing: `pi(…)` is a fault at every call site.
+            if (Object.hasOwn(CONSTANTS, e.callee)) {
+                errors.push({
+                    message:
+                        `\`${e.callee}\` is a constant, so it cannot be called. ` +
+                        'moveby-lang is first-order: only a function can be called; ' +
+                        'a constant reads by its bare name.',
+                    at: e.callee,
+                });
+                e.args.forEach((a) => resolveExpr(a, s));
+                targets.set(e, ZERO);
+                return;
+            }
+
             const builtin = builtinOf(e.callee);
             if (builtin) {
                 if (e.args.length !== builtin.arity) {
@@ -1133,6 +1200,9 @@ function emitFunction(
                     return;
                 case 'leaf':
                     emitCall(t.name, 0);
+                    return;
+                case 'constant':
+                    code.push({ op: 'Push', value: t.value });
                     return;
                 case 'func':
                     emitCall(t.name, t.arity);
