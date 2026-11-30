@@ -1139,6 +1139,80 @@ with handbook §09.
 **Overlap with vitest** (§6). Every new row reads behaviour through the public API. No vitest
 case tests the same rule through the same entry point, so none was removed.
 
+## The editor and the links
+
+The extension reads the compiler's `links` — one entry per resolved name: the read's span
+(`ref`), what the name resolved to (`kind`, `path`), and the declaration's span (`target`,
+null when the name has none in this file). No sentence of the vocabulary can read a link, a
+span or a provider, so every row here is `n/a` and names the vitest block that owns it.
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| EDT-01 | one link per resolved name, in walk order: outputs and their WHEN pieces before `let` functions, a call's arguments before its callee | the IDs' own spans, 0-based, half-open | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-02 | a resolve fault: an unknown name, a wrong arity, a missing property | the names that resolved still link; the faulty read does not | n/a: no sentence compiles a broken program on purpose. `test/compile.test.ts`, `links` |
+| EDT-03 | a fault before the resolve stage, or a parse error | `links` is empty | n/a: no sentence reads a compile result. `test/compile.test.ts`, `links` |
+| EDT-04 | a cycle | the resolved names still link, beside the cycle error | n/a: no sentence reads a compile result. `test/compile.test.ts`, `links` |
+| EDT-05 | a state field read and a static input read | kind `input`, each targeting its own declaration | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-06 | a parameter and a `let … in` binding | kind `local`, targeting the binding's own ID | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-07 | a builtin call, the curve of an `interpolate`, a bare `pi` or `tau` | kind `builtin`, `curve` or `constant`, target null | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-08 | a dotted read | two links: the object half kind `object`, the property half kind `leaf` | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-09 | a sibling over a same-spelled state field, a local over a same-spelled field (§07 priority) | each read links its own declaration, not the shadowed one | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-10 | a name a JavaScript object inherits, in every declaration table | it links its own declaration like any name (§3.2) | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-11 | a `delta` operand, a spring curve, an unknown curve | the operand links its state field; the curve links with target null; the unknown links nothing | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-12 | a WHEN target's two names | no link: a write is not a read | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-13 | go-to-definition | a read goes to its declaration; a builtin or a constant goes nowhere; a declaration is not a read | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation` |
+| EDT-14 | find-references | from the declaration, from any read, and from a `let` binding the compiler alone tracks: the declaration, then every read; a name with neither gives nothing | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation` |
+| EDT-15 | the scanner and the compiler agree on declaration spans, over every example | every non-`local` target is a span the scanner names | n/a: no sentence reads spans. `test/editor.test.ts`, `editor navigation` |
+| EDT-16 | the extension loads the bundle | `main` is `dist/extension.js`, built by esbuild with the compiler in it, the worker copied beside it | n/a: no sentence reads a manifest. `test/editor.test.ts`, `editor navigation` |
+| EDT-17 | the caret resting just after a name still names it | the end position touches the span, like VS Code's word at a caret | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation` |
+
+### How the editor rows were derived
+
+**No language form was added or changed**, so §2.1 and §3.12 have no card: the grammar, the
+bytecode, the evaluator and `runtime/` are untouched, and the differential needed no
+regeneration — its 12 tests stayed green through every gate.
+
+The §3 matrix walk, per surface the RFC touched (`C` `F` `S` `T`):
+
+- §3.1 numbers: links carry integer spans only; every value-level suite stayed green
+  unchanged, so no row.
+- §3.2 names: the inherited-name class probed in the link tables (EDT-10), after the
+  methodology's warning that this class finds the most defects. No new reserved word, so
+  that class has no row.
+- §3.3 syntax shape: the parse-error row (EDT-03), beside the collect-fault row.
+- §3.4, §3.9: no comparison, threshold, frame key or diagnostic message changed.
+- §3.5 size: the one fault of the build was here — the first span walk read a node's whole
+  subtree, which is quadratic in nested `interpolate`, and the gate caught it
+  (`interpolate two hundred deep` timed out at 5 s against a sub-second baseline). The walk
+  now reads only the rule's own tokens; 200-deep measures ~250 ms. No timing assertion joins
+  the gate — the cucumber scenario is the guard, as for D12.
+- §3.6, §3.7: host input untouched; a second compile gives the same links, which the
+  exact-order assertions pin.
+- §3.8 stage order: EDT-03 and EDT-04 are the pairs (collect, resolve, acyclic).
+- §3.10, §3.11: values unchanged (differential green); the two spellings `g` and `g()`, and
+  the bare and dotted sibling, link to one target, as RD-11 says at the value level.
+
+Traceability: phase 1's outline, hover and completion stay owned by the `vscode-extension`
+vitest blocks; phase 2 maps to EDT-01..12; phase 3 maps to EDT-13..17. `cases:check` holds
+these rows in the `n/a` direction only — no scenario can carry an EDT id.
+
+Recorded limitations, not gaps: go-to-definition and find-references on a WHEN target's
+name (a write) give nothing, because the plan scopes links to the resolve walk, where
+writes never appear; the bundle's load in a real extension host was verified once,
+in-session, by a `vscode`-stubbed smoke of `dist/extension.js` (five providers, definition
+and references answers, the deep-stack worker through the CJS `import.meta` shim) — the
+vitest gate stays hermetic and cannot run esbuild, so the README's build step is the
+instruction.
+
+Disagreements: none — the handbook says nothing about links, and the plan's `Link` shape is
+the source. Defects: none filed; D10 and D12 stand untouched.
+
+Negative controls, each verified to fail and then reverted: NC1, a one-character change to
+an expected span in the full-program links test; NC2, a wrong definition target in the
+navigation suite; NC3, the agreement test run strict, with no `local` excuse — it failed on
+`interpolate.moveby`'s `let t` binding, which is how the compiler-only rule for locals was
+found and stated; NC4, the manifest's `main` pointed back at the unbundled entry.
+
 ## The harness itself
 
 Each row is a way a check could pass on nothing. All of these scenarios must fail.
