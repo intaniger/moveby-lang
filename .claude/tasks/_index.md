@@ -189,13 +189,14 @@ hand-built bytecode is deleted; `docs/06-runtime.md` and the CASES.md harness no
 restore `not @bug` again.** This supersedes the twice-recorded restore above (committed in
 `c27a279`). With no `@bug` scenario left, both filters behave the same; if one is filed later,
 the gate's main run includes it and goes red there. Counts after the repair: catalogue 257
-rows, 1338 scenarios that must pass, 29 `@must-fail`, no `@bug`. Uncommitted on
-`e2e-methodology-walk`.
+rows, 1338 scenarios that must pass, 29 `@must-fail`, no `@bug`. Committed `f58333c` on
+`e2e-methodology-walk`; fast-forwarded into local `main` on the owner's order, no PR (departs
+from R6 as before, 2026-11-30). `origin/main` not pushed.
 
 Same walk, 2026-11-30: `e2e/cucumber.mjs` had lost `not @bug` again (`de55060`, the filter read
 `" not @must-fail"`); restored to `not @bug and not @must-fail`. Catalogue 257 rows, 1337
 scenarios that must pass, 1 `@bug` + 29 `@must-fail`. No `src/` or `runtime/` change.
-Uncommitted on `main`.
+Committed `c27a279` on `e2e-methodology-walk`.
 
 ### Known gap, no plan written yet
 
