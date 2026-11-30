@@ -1,7 +1,7 @@
 // A reference port of musl's `__rem_pio2_large` for one `f32` input (nx = 1, prec = 0),
 // line for line from the C, with its `goto recompute` kept as a loop. It exists only for
-// the proof beside it: `rem-pio2-recompute.mjs` counts the passes over every large-path
-// input.
+// the proofs beside it: `rem-pio2-recompute.mjs` counts the passes over every large-path
+// input, and `rem-pio2-list.mts` holds the list in `src/math.ts` against it.
 
 const ipio2 = new Int32Array(
     (

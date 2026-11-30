@@ -117,10 +117,10 @@ interpolate section was.
 | DELTA-18 | `delta` of another field; a program with no `delta` | no warning; `warnings` is present and empty on every result | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
 | DELTA-19 | a failed compile; a recursive program; a parse error | the failure carries `warnings` — the reach walk stops on a recursive graph; a compile that stops before names are resolved carries an empty list | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
 | DELTA-20 | after `reset()`, the next frame that holds is a rising edge | `0`, then the difference from that frame | n/a: no sentence resets an instance. `test/compile.test.ts`, `delta: host` |
-| DELTA-21 | `snapshots()` with blocks on and off, in a program whose table runs the file's second block first | one entry per on-block, in file order, each with its file `index` and stored values | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-21 | `snapshots()` with blocks on and off, in a program whose table runs the file's second block first | one entry per on-block, in file order, each with its file `index` and stored values | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host`; `test/wasm.test.ts`, `wasm: delta` |
 | DELTA-22 | `snapshots()` before the first draw and after `reset()` | empty | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
 | DELTA-23 | a write into the returned entries | changes nothing the instance holds | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
-| DELTA-24 | two blocks on one line, both on | two entries with two indices | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-24 | two blocks on one line, both on | two entries with two indices | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host`; `test/wasm.test.ts`, `wasm: delta` |
 | DELTA-25 | a field named `__proto__` under `delta` | an own key in `values`, with its value | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
 | DELTA-26 | a `NaN` field and an infinite field under `delta` | IEEE 754 through the difference: `NaN − NaN` is `NaN`, `∞ − ∞` is `NaN`, `5 − ∞` is `−∞`, no error | delta.feature |
 | DELTA-27 | the sign of zero through the difference, each combination of `0` and `-0` as the field and as the snapshot | IEEE 754-2019 §6.3; at the rising edge the sign always dies: `x − x` is `+0` for either sign of `x` | delta.feature |
@@ -1213,14 +1213,122 @@ navigation suite; NC3, the agreement test run strict, with no `local` excuse —
 `interpolate.moveby`'s `let t` binding, which is how the compiler-only rule for locals was
 found and stated; NC4, the manifest's `main` pointed back at the unbundled entry.
 
-## The language's math
+## The language's math and the WebAssembly module
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
 | MATH-01 | `sin` and `cos` of a huge argument: `1e30`, the largest `f32`, the first input of the large path (`421657440`), an input that recomputes with one more term of 2/π, one of the 28 that recompute with two | the sine and cosine of the `f32` input. The definition is musl's (`CLAUDE.md` §10, Numbers), whose reduction is exact; oracle `Math.sin`, `Math.cos` in f64, rounded once; `is about` (a transcendental) | math.feature |
 | MATH-02 | `exp` at the edges of the `f32` range: a large finite result, the overflow, a small normal, the smallest subnormal, the underflow | `e^x` rounded once to `f32`; oracle `Math.exp` in f64. Infinity and `0` are settled by the range alone, so `is`. `exp(-103)` is the oracle's correctly rounded `2^-149`, 0.32 units from the true value, also `is`: `is about` cannot state a subnormal tolerance | math.feature |
 | MATH-03 | `^` off its exact cells, near the top of the `f32` range, at the overflow and the underflow | `a^b` rounded once to `f32`; oracle `Math.pow` in f64. The exact cells are OP-01 and OP-07 | math.feature |
+| MATH-04 | `sin`, `cos`, `exp` and `^` give the same bits in `evaluate` and in the module | the same bits, or both NaN: one list of exact steps on both sides (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `sin, cos, exp and pow agree with evaluate bit for bit` |
+| MATH-05 | each operation of the list gives the IEEE 754 bits, in the interpreter and in the module; the list calls no `Math` function but `fround`, `floor`, `trunc` and `sqrt` | the bits IEEE 754 defines for each operation; a source scan finds no other `Math` call (plan Requirements) | n/a: no sentence reads the list. `test/compile.test.ts`, `math: the definition`; `test/wasm.test.ts`, `each operation of the list gives the same bits in wasm as in the interpreter` |
 | MATH-06 | each function stays under one unit in the last place, over 100,000 seeded samples in every binade | at most one ulp against `Math.*` in f64 (plan, phase 7) | n/a: a measurement, not a value. `test/compile.test.ts`, `math: the definition`. Measured 2026-12-01: sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps |
+| MATH-07 | the reduction equals musl's `__rem_pio2_large` on every input of the large path, 834,072,613 of them, the 167,772,586 that recompute included | the same quadrant and the same remainder bits (plan, phase 7) | n/a: outside the gate, about 12 minutes. `test/proofs/rem-pio2-list.mts`: 0 differences, 2026-12-01 |
+| MATH-08 | every `f32` input of `sin`, `cos` and `exp`, 2^32 each, through the interpreter and the module | 0 differences (plan, phase 8) | n/a: outside the gate, about 30 core-hours. `test/proofs/math-exhaustive.mts`; the result is in the status section of `.claude/tasks/wasm-backend.md` |
+| MATH-09 | `%` gives the bits of `evaluate` in the module, over the pair classes of OP-10 and seeded pairs in every binade | the same bits: the truncated remainder is exact (plan, Why the tests may use exact equality) | n/a: no sentence runs the module. `test/wasm.test.ts`, `% agrees with evaluate bit for bit`. The value itself is OP-10 |
+| WASM-01 | every example over 400 samples, and every scenario program of `delta.feature` and `memo.feature` over its own frames, through the module | the oracle's frames, bit for bit: `evaluate`, or a fresh `init().draw` for `delta` (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `every example agrees with its oracle on 400 samples`, `wasm: delta`, `wasm: skip unchanged leaves` |
+| WASM-02 | an output named `fill`, `init`, `reset` or `memory`; no output name among the exports | compiles, validates and draws (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: fields and arithmetic` |
+| WASM-03 | a short state; a missing static input | the `evaluate` message; `InitError` with code `static_input_missing` (commitment 8) | n/a: the steps always send every field and every input. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: static inputs and objects` |
+| WASM-04 | a backward jump, a jump outside the `if/else` shape, a call cycle, each in hand-built bytecode; a legal call path over the stack bound | a throw (a compiler bug, §10); a diagnostic that names the path | n/a: no sentence builds bytecode or reads a `toWasm` result. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: functions and reads` |
+| WASM-05 | the module: no import section, one memory that never grows, no `loop`, no `memory.grow`, every address a constant below the memory size | plan Requirements (non-functional) | n/a: no sentence reads a module. `test/wasm.test.ts`, `the module validates and has one memory that never grows`, `the module of every example has no import section`, `no module holds a loop or a memory.grow, and every address is a constant below the memory` |
+| WASM-06 | the host table: a round trip for every example; no `file:line`; a missing section or an unknown version | the same table; `LoadError` | n/a: no sentence reads a module. `test/wasm.test.ts`, `wasm: fields and arithmetic`, `wasm: static inputs and objects` |
+| WASM-07 | `$fill` runs a leaf only after `$init` or when a slot it reads changed bits: `+0` to `-0`, a host write into `in[]`, a rising edge that stores the old value again | the rules of `Instance.draw` (plan, What `$fill` does) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
+| WASM-08 | the debug build's `stats()` against `Instance.stats()`; the release build | equal over every example and every `memo.feature` program; the release code is the debug code with the increments removed, and has no `stats()` | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
+| WASM-09 | `snapshots()` on the module | the entries of `evaluate`, `{ index, values }`, the same index every frame (DELTA-21, DELTA-24) | n/a: no sentence reads a snapshot. `test/wasm.test.ts`, `wasm: delta` |
+| WASM-10 | a host that writes into `out[]`, the memo or the math tables | a later value changes, with no error. The module may not trap, so it cannot refuse the write; `README.md` states the contract | gap P3: by design nothing catches it. `test/wasm.test.ts`, `a leaf whose reads did not change is not run`, shows the effect |
+| WASM-11 | an engine whose stack is smaller than Node's, such as JavaScriptCore, on a program near the depth bound | the bound is half of Node's measured budget (owner, OQ12, OQ17): such an engine can trap during a frame | gap P2: an accepted cost. No engine but Node runs in the tree |
+
+### How the math and module rows were derived
+
+By `METHODOLOGY.md` §1→§7, on 2026-12-01, for `.claude/tasks/wasm-backend.md`, after its nine
+phases.
+
+**Sources (§1).** MATH-01..03 take their values from an oracle outside the compiler: `Math.sin`,
+`Math.cos`, `Math.exp` and `Math.pow` in f64 on the `f32` input, rounded once with
+`Math.fround`. The rule they check is the definition in `CLAUDE.md` §10, Numbers. The written
+digits of each `is about` leave at least one `f32` step on each side of the oracle inside the
+tolerance, so the rows hold for any result within an ulp. The plan's Requirements settle the
+WASM rows.
+
+**The four tables (§2).** No form card: the plan adds no language form and no grammar rule.
+The stage order does not change: `toWasm` runs after `compile`, and no sentence reaches it.
+The lifecycle of a module instance (`toWasm` → `loadWasm` → `init` → `draw`) is owned by
+`test/wasm.test.ts`: two instances share no memory, a second `$init` runs every leaf. The
+name-resolution tables do not change: no name is added or resolved differently.
+
+**The matrix (§3), per surface the plan touched.**
+
+- `F`, the definition of `sin`, `cos`, `exp`, `pow`. §3.1 numbers: `0`, `-0`, `NaN` and the
+  infinities through each function are BIF-03, OP-01 and OP-07, unchanged and green under the
+  new definition; the range edges are MATH-02 and MATH-03; the huge arguments, where the new
+  reduction does its work, are MATH-01. §3.4 edges of a choice: the large path's first input
+  and the two recompute counts are MATH-01's rows. Every other §3 row does not apply: no name,
+  no syntax, no size and no host input changes.
+- `F`, `snapshots()` reports `{ index, values }`: DELTA-21 and DELTA-24, changed in phase 5.
+- `C`, `manifest.blocks`: NA-18.
+- `W`, the module: no sentence runs it, so every case is an `n/a` row that names its test
+  (WASM-01..09, MATH-04, MATH-09), or a gap (WASM-10, WASM-11). §3.11 applies: the module and
+  `evaluate` are two evaluators of one result, and `test/wasm.test.ts` owns their comparison.
+
+**Traceability (§7).** Each Requirement of the plan, and the rows that prove it:
+
+| Requirement | rows |
+|-------------|------|
+| `toWasm` output validates for every test program and example | WASM-05 |
+| the `loadWasm` record equals the oracle's | WASM-01 |
+| `loadWasm(bytes)` draws every example with no `Bytecode` | WASM-01 |
+| a short state; a missing static value | WASM-03 |
+| the refusals and the depth bound | WASM-04 |
+| an output named `fill`, `init`, `reset`, `memory` | WASM-02 |
+| no output name is an export | WASM-02 |
+| `delta`, `reset()`, `snapshots()` with the file index | WASM-01, WASM-09, DELTA-21, DELTA-24 |
+| `manifest.blocks` | NA-18 |
+| `max(sqrt(-1), 1)` is NaN in both | BIF-04 (`evaluate`); `test/wasm.test.ts`, `max, min and clamp give NaN for a NaN input` |
+| a folded `Push` of `-0`, `NaN`, `±Infinity` | NUM-09 (`evaluate`); `test/wasm.test.ts`, `a folded Push of -0, NaN and ±Infinity keeps its value` |
+| `pow` of ±1 to NaN or ±Infinity is `1` | OP-07 (`evaluate`); `test/wasm.test.ts`, `pow of ±1 to NaN or ±Infinity is 1` |
+| `%` gives `evaluate`'s bits | MATH-09, OP-10 |
+| no import section | WASM-05 |
+| `sin`, `cos`, `exp`, `pow` give the same bits | MATH-04, MATH-07, MATH-08 |
+| `src/math.ts` calls no `Math` function but four | MATH-05 |
+| `$fill` runs a leaf only after `$init` or on a changed slot | WASM-07 |
+| the debug build's `stats()`; the release build | WASM-08 |
+| `README.md` states the host contract | WASM-10, WASM-11 (the contract's two risks) |
+| no new dependency; one memory, no `grow`, no `loop`; constant addresses | WASM-05; `package.json` lists `langium` only |
+| `npm run check` green at every boundary | the board, `.claude/tasks/_index.md` |
+| the status section records sizes, the bound, the recompute count | `.claude/tasks/wasm-backend.md` |
+
+Each new scenario carries one row id: `math.feature` holds MATH-01..03 and nothing else.
+
+**Coverage.** 21 new rows, NA-18 included: 3 covered by 14 scenarios, 16 `n/a`, 2 gaps. Areas this change does
+not touch keep their rows: Outputs, Reads, WHEN, Constant folding, Inputs, Branches,
+Interpolate, Bindings, Diagnostics, the editor rows. The suite ran unchanged at 1503 scenarios
+through phases 7–9: the new definition moved no pinned value.
+
+**Gaps.** WASM-11 is new (P2, an accepted cost: the owner chose Node only). WASM-10 is new (P3,
+by design). GAP-02..06, DELTA-29, INT-26 and INT-45 stand as they were.
+
+**Defects.** None found by the new rows. One fault of this plan's own phase 7 was found and
+repaired during phase 8, and is not a defect of the tree: the list lacked musl's second pass of
+the reduction, and its proof driver fed the reduction the wrong input. The board records it.
+
+**Disagreements.** None between the handbook, the plan and the code. The handbook names `sin`,
+`cos` and `exp` and does not define their last bits; `CLAUDE.md` §10 now does.
+
+**Negative controls, each run and reverted.** MATH-01, MATH-02, MATH-03: one wrong expected
+value each (`-0.0000077520`, `2.802596928649634e-45`, `about 1.41431`): 3 of 14 red, each
+message naming the value. The walker of WASM-05: `end` taken out of its known opcodes, red.
+
+**Test-design findings.** Two Requirements had no test: "no `loop` and no `memory.grow`" and
+"every address a constant below the memory size". `test/wasm.test.ts` now walks every
+instruction of every example module, release and debug, for both. The `wasm: state and
+branches` test of a 200-deep `if` chain called `parse` directly, which overflows the test
+worker's stack; it now goes through `compileSource`, the D9 path.
+
+**Faults seen in the tree that this change did not cause.** The shell's default Node is v18,
+below `engines` (`>=22`): `Object.groupBy` is missing and Langium fails to construct, so 41 wasm
+tests went red before Node 22 was selected. A `parse` that overflows leaves the shared parser
+broken for the next compile in the same process (D10, GAP-02), seen again here. The `README.md`
+Status section still says that nothing delivers bytecode to a host.
 
 ## The harness itself
 
@@ -1283,7 +1391,7 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | NA-15 | `reset()` with the leaf cache: the change test is built after the snapshot step | n/a: no sentence resets an instance. `test/compile.test.ts`, `draw skips unchanged leaves` and `delta: host` |
 | NA-16 | `draw` against the stateless `evaluate`: 200 seeded frames of every example, bit for bit | n/a: no sentence calls `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves` and `draw reads stored leaves`. The Rust side is NA-06 |
 | NA-17 | the shape of `reads` on the bytecode: ascending, each once, through every call | n/a: no sentence reads bytecode. `test/compile.test.ts`, `leaf reads`; the Rust twin is NA-06 |
-| NA-18 | `manifest.blocks`: each `delta` block's file index beside its `file:line`, in file order; `[]` with no block | n/a: no sentence reads the manifest. `test/compile.test.ts`, `the manifest maps each block's index to its file:line, in file order` |
+| NA-18 | `manifest.blocks`: each `delta` block's file index beside its `file:line`, in file order; `[]` with no block | n/a: no sentence reads the manifest. `test/compile.test.ts`, `the manifest maps each block's index to its file:line, in file order`; `test/wasm.test.ts`, `wasm: delta` |
 
 ## Open questions for the owner
 

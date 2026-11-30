@@ -8,11 +8,11 @@
 // would be worthless.
 //
 // The transcendentals come from `src/math.ts`: musl's `f32` algorithms as one list of
-// operations, so every JavaScript engine gives the same bits. They are approximate against
-// the Rust runtime, which keeps its own `f32::sin` and the others until a later plan
-// retires it.
+// operations, which the wasm backend encodes too. They are bit-identical between the two
+// TypeScript paths by construction, and approximate against the Rust runtime, which keeps
+// its own `f32::sin` and the others until a later plan retires it.
 
-import type { Bytecode, Op } from './compile.js';
+import type { Bytecode, ObjectKind, Op } from './compile.js';
 import { cosf, expf, powf, sinf } from './math.js';
 
 const f32 = Math.fround;
@@ -47,8 +47,9 @@ export class InitError extends Error {
 
 /**
  * One on-block's snapshot, as `instance.snapshots()` reports it: the block's file index,
- * and the stored value of each field the block names with `delta`. No entry holds a
- * `file:line`: the manifest beside the bytecode maps the index to the line.
+ * and the stored value of each field the block names with `delta`. Both paths report the
+ * same shape — the interpreter and the wasm module — and neither holds a `file:line`:
+ * the manifest beside the bytecode maps the index to the line.
  */
 export interface SnapshotEntry {
     /** The block's position in its source file. Two blocks on one line report two indices. */
@@ -77,7 +78,8 @@ export type Stats = Record<string, LeafStats>;
 /**
  * Build the snapshot report: one entry per block that is on, in file order, keyed by the
  * block's file index. `isOn(i)` reads the `on[]` flag of the block at table position `i`;
- * `snapValue(slot)` reads the stored value of one snapshot slot.
+ * `snapValue(slot)` reads the stored value of one snapshot slot. Both paths come through
+ * here, so the two reports cannot drift.
  */
 export function buildSnapshots(
     blocks: readonly { when: number; fields: readonly { name: string; snap: number }[] }[],
@@ -242,6 +244,8 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
             on.fill(false);
         },
         snapshots(): SnapshotEntry[] {
+            // One shared report helper: the same entries the wasm path gives, with the
+            // block's file index for a key (OQ18), in file order, as a copy.
             return buildSnapshots(bytecode.blocks, (i) => on[i], (slot) => snaps[slot - snapBase]);
         },
         stats(): Stats {
@@ -328,26 +332,35 @@ interface LeafCounts {
 }
 
 /**
- * Run every output of one frame on `input`, and build the frame. `take` says where the value
- * of leaf `i` comes from: `evaluate` runs it, and `draw` runs it or takes the value it stored.
+ * What one output contributes to a frame: its name, and — for an object — its kind and its
+ * property names. The `Bytecode` output table satisfies this shape as it is, and `loadWasm`
+ * builds the same shape from the module's host table, so both paths share one builder.
  */
-function runFrame(
-    bytecode: Bytecode,
-    input: readonly number[],
-    memo: Map<number, number>,
-    counts: LeafCounts | undefined,
-    take: (leaf: number, run: () => number) => number,
-): DrawResult {
-    const valueOf = (func: number, leaf: number): number => {
-        const entry = bytecode.funcs[func].entry;
-        return take(leaf, () => runLeaf(bytecode, entry, input, memo, counts));
-    };
+export type FrameOutput =
+    | { name: string; type: 'field' }
+    | {
+          name: string;
+          type: 'object';
+          kind: ObjectKind;
+          properties: readonly { name: string }[];
+      };
 
+/**
+ * Build one frame's record: each field at the top level, each object as a record of its
+ * properties with `$kind` (and `$args` for a call kind). `leaf(i)` gives the value of the
+ * `i`-th leaf in output order. `evaluate` and `loadWasm` both come through here, so the two
+ * paths cannot disagree on the record's shape.
+ */
+export function buildFrame(
+    outputs: readonly FrameOutput[],
+    input: ArrayLike<number>,
+    leaf: (index: number) => number,
+): DrawResult {
     const result: DrawResult = {};
-    let leaf = 0;
-    for (const out of bytecode.outputs) {
+    let i = 0;
+    for (const out of outputs) {
         if (out.type === 'field') {
-            setKey(result, out.name, valueOf(out.func, leaf++));
+            setKey(result, out.name, leaf(i++));
         } else {
             const record: ObjectRecord = {};
             // The kind entry: a name kind reads the static value the input record already
@@ -363,12 +376,37 @@ function runFrame(
                 );
             }
             for (const p of out.properties) {
-                setKey(record, p.name, valueOf(p.func, leaf++));
+                setKey(record, p.name, leaf(i++));
             }
             setKey(result, out.name, record);
         }
     }
     return result;
+}
+
+/**
+ * Run every output of one frame on `input`, and build the frame. `take` says where the value
+ * of leaf `i` comes from: `evaluate` runs it, and `draw` runs it or takes the value it stored.
+ */
+function runFrame(
+    bytecode: Bytecode,
+    input: readonly number[],
+    memo: Map<number, number>,
+    counts: LeafCounts | undefined,
+    take: (leaf: number, run: () => number) => number,
+): DrawResult {
+    // The leaf's function at each leaf position, in output order.
+    const funcOf: number[] = [];
+    for (const out of bytecode.outputs) {
+        if (out.type === 'field') funcOf.push(out.func);
+        else for (const p of out.properties) funcOf.push(p.func);
+    }
+    let leaf = 0;
+    return buildFrame(bytecode.outputs, input, () => {
+        const func = funcOf[leaf];
+        const i = leaf++;
+        return take(i, () => runLeaf(bytecode, bytecode.funcs[func].entry, input, memo, counts));
+    });
 }
 
 /**

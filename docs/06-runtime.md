@@ -277,7 +277,8 @@ come from compile or verify time.
 >
 > `Sin`, `Cos`, `Sqrt`, `Exp` and `Pow` do not. The language defines `sin`, `cos`, `exp` and `pow`
 > as musl's `f32` algorithms, written as a list of exact operations in `src/math.ts`.
-> `evaluate` runs that list. Rust's `f32::cos` and its siblings use a different algorithm. The
+> `evaluate` runs that list, and `toWasm` encodes it into the module, so those two agree bit
+> for bit. Rust's `f32::cos` and its siblings use a different algorithm. The
 > two can differ in the last bit.
 >
 > **This is why the differential harness uses a relative tolerance and not equality.** The reason

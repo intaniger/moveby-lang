@@ -78,6 +78,7 @@ src/                     the compiler — Langium front end, TypeScript
   fold.ts                stage 5b: the exact fold — constants, dead code, five identities
   evaluate.ts            a reference evaluator, plus init/draw for static inputs
   math.ts                the definition of sin, cos, exp and pow: musl's f32 algorithms as one list
+  wasm.ts                bytecode to one WebAssembly module per program, and its loader
   index.ts               parse + compile; the only call a host needs
   generated/             Langium output — committed, never hand-edited
 runtime/                 the runtime — Rust, no dependencies, compiles to WASM
@@ -179,6 +180,25 @@ list, while Rust's `f32::cos` and its siblings use their own, so the two can dif
 bit. The tolerance
 absorbs that and nothing larger — a wrong branch or a wrong frame slot moves the result by
 orders of magnitude.
+
+## A host of the WebAssembly module
+
+`toWasm(bytecode)` gives one `.wasm` file per program. It has no imports, one fixed memory, and
+a custom section `moveby.host` with the table a host needs: the state and static names in
+order, the `out[]` offset, each leaf's path, each object's kind and each `delta` block. In
+JavaScript, `loadWasm(bytes).init(statics).draw(state)` gives the same records as `evaluate`,
+bit for bit. A host in another language writes that wrapper again from the table, and keeps
+this contract, which the module cannot enforce because it never traps:
+
+- Call `$init` once, with the static inputs in the table's order, before the first `$fill`.
+  If not, every static input reads as `0`.
+- Call `$fill` once per frame, with the state fields in the table's order, as `f32`. Then read
+  each value from `out[]`.
+- Do not write into `out[]`, the memo or the math tables. A write there changes later values
+  with no error. Read `out[]` only.
+- Give the module enough stack. `toWasm` refuses a program whose costliest call path is over
+  half the stack Node gives a module. That bound is measured on Node only: an engine with a
+  smaller stack, often JavaScriptCore, can still trap during a frame.
 
 ## One decision is open
 

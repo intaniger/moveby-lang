@@ -3461,7 +3461,7 @@ describe('links', () => {
 
 describe('math: the definition', () => {
     // The four functions are musl's f32 algorithms as one list of operations
-    // (`src/math.ts`). The reference for the
+    // (`src/math.ts`), the same list the wasm backend encodes. The reference for the
     // values is IEEE 754 arithmetic itself: `Math.*` in f64 over the exact f32 input,
     // rounded once, which the exactness of the algorithm keeps within one ulp.
     const f32 = Math.fround;

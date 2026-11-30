@@ -20,16 +20,37 @@ import { compile, type CompileResult, type Diagnostic } from './compile.js';
 
 export * from './compile.js';
 export {
+    buildFrame,
     evaluate,
     init,
     InitError,
     type DrawResult,
+    type FrameOutput,
     type Instance,
     type LeafStats,
+    type ObjectRecord,
     type SnapshotEntry,
     type StaticValues,
     type Stats,
 } from './evaluate.js';
+export {
+    encodeHostTable,
+    decodeHostTable,
+    hostTableOf,
+    loadWasm,
+    toWasm,
+    LoadError,
+    WasmError,
+    type HostBlock,
+    type HostKind,
+    type HostObject,
+    type HostTable,
+    type ToWasmResult,
+    type WasmDiagnostic,
+    type WasmInstance,
+    type WasmLoader,
+    type WasmOptions,
+} from './wasm.js';
 
 /** Build the language services. One set is enough for a whole process. */
 export function createMovebyLangServices(): {

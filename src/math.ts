@@ -1,8 +1,8 @@
-// The language's `sin`, `cos`, `exp` and `pow`, as one list of operations.
+// The language's `sin`, `cos`, `exp` and `pow`, in one form both sides run.
 //
-// `evaluate` interprets the lists below, so the four functions give the same bits in every
-// engine: the engine difference of `Math.sin` is gone. The algorithm is musl libc's `f32`
-// functions
+// `evaluate` interprets the lists below, and `toWasm` encodes them into the module, so
+// the four functions give the same bits everywhere: the engine difference of `Math.sin`
+// is gone, and the module needs no imports. The algorithm is musl libc's `f32` functions
 // — `sinf.c`, `cosf.c`, `expf.c`, `powf.c`, `__sindf.c`, `__cosdf.c`, `__rem_pio2f.c`,
 // `__rem_pio2_large.c` — written once as a list of `f64`, `f32`, `i32` and `i64`
 // operations with table loads and forward branches.
@@ -19,7 +19,8 @@
 // 167,772,586 of them recompute, each once, with one more term (167,772,558 inputs) or two
 // (28 inputs); the second pass always leaves `z == 0`, so the chop returns `jz` to 3; the
 // "break z into 24-bit" branch never runs. The list holds the first pass and one second
-// pass per term count, all with constant indices.
+// pass per term count, all with constant indices, and `test/proofs/rem-pio2-list.mts`
+// finds it equal to the port, bit for bit, on every one of those inputs.
 //
 // musl's licence, kept with the port:
 //
@@ -934,7 +935,8 @@ function reductionTail(
  * 167,772,586 of them, each of those recomputes once with `k ≤ MAX_K` more terms, and the
  * second pass always leaves `z = 0` again, so musl chops back to `jz = 3`. The 24-bit break
  * never runs. So the list holds the first pass, then one second pass per `k`, each with
- * constant indices. Sets `nOut` (i32) and `yOut` (f64).
+ * constant indices. `test/proofs/rem-pio2-list.mts` holds this list against the port on
+ * every one of those inputs. Sets `nOut` (i32) and `yOut` (f64).
  */
 function remPio2Large(b: Builder, tx: number, e0: number, nOut: number, yOut: number): void {
     // jv = max(0, (e0-3)/24): a compare chain, because integer division can trap.
@@ -1686,7 +1688,8 @@ export const REM_PIO2F_N: MathFunction = define(['f32'], 'i32', (b) => {
 // ── the public functions ─────────────────────────────────────────────────────────
 
 /**
- * `sin(x)` as one `f32` in and out: the language's definition, which `evaluate` runs.
+ * `sin(x)` as one `f32` in and out: the language's definition. `evaluate` runs this
+ * list, `toWasm` encodes it, and the two give the same bits for the same input.
  */
 export function sinf(x: number): number {
     return runMath(SINF, [fround(x)]);

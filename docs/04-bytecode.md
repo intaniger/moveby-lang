@@ -161,7 +161,7 @@ Seven instructions. All consume from the top of the stack.
 |-------------|--------------|---------|------|
 | `Add` `Sub` `Mul` `Div` | −1 | the two operands, in postfix order | `runtime/src/op.rs:32-35` |
 | `Mod` | −1 | the Euclidean remainder, `f32::rem_euclid`. The surface spells it `%`; `x % 0` gives `NaN`, no trap. | `runtime/src/op.rs:37` |
-| `Pow` | −1 | The surface spells it `^`. The language defines it as musl's `powf`, written as a list of exact operations in `src/math.ts`; `evaluate` runs that list. The Rust runtime calls `f32::powf`, so it can differ in the last bit. | `runtime/src/op.rs:39` |
+| `Pow` | −1 | The surface spells it `^`. The language defines it as musl's `powf`, written as a list of exact operations in `src/math.ts`; `evaluate` runs that list, and `toWasm` encodes it into the module. The Rust runtime calls `f32::powf`, so it can differ in the last bit. | `runtime/src/op.rs:39` |
 | `Neg` | 0 | rewrites the top in place | `runtime/src/op.rs:40` |
 
 > ### `Div` by zero does not trap, and that is why the language has one number type

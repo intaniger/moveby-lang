@@ -716,6 +716,12 @@ them for simpler code, name the trade-off and let the owner decide.
    `Verified` can only be built by running both. The evaluator accepts nothing else, and it
    indexes its arrays with no run-time guard — the proofs are the guard.
 
+   **On the wasm path the proofs do not run.** `toWasm` (`src/wasm.ts`) turns bytecode into a
+   WebAssembly module, and the engine's own validator checks the operand stack at each block
+   boundary. A module is safe to run only when this compiler produced it. `toWasm` re-checks
+   the facts the proofs stand on — commitments 5 and 6 — and in place of Proof B it refuses a
+   program whose costliest call path is over half the stack Node gives a module.
+
 4. **The language is first-order.** A function is never a value. There is no lambda, and a
    parameter is always a number. This is what makes every call direct and saturated, and it is
    also what makes implicit multiplication unambiguous: application is always written
@@ -726,12 +732,15 @@ them for simpler code, name the trade-off and let the owner decide.
 
 5. **Recursion is forbidden, and the ban is checked twice.** The compiler rejects a cycle by
    name, because a name is more use than an opcode index. `verify` rejects it again, because
-   bytecode can arrive without passing through the compiler. The ban is not a style rule: an
-   acyclic call graph is the premise of Proof B.
+   bytecode can arrive without passing through the compiler. `toWasm` rejects it a third
+   time, on the wasm path, where `verify` does not run. The ban is not a style rule: an
+   acyclic call graph is the premise of Proof B and of `toWasm`'s depth bound.
 
 6. **Jumps are forward-only.** The language has no loop form, so no legal program needs a
    backward jump. `verify` rejects one. This is a fail-loud requirement, not a simplification:
-   a backward jump in untrusted bytecode is an infinite loop in the evaluator.
+   a backward jump in untrusted bytecode is an infinite loop in the evaluator. On the wasm
+   path `toWasm` refuses a backward jump and any jump outside the `emitBranch` shape, and no
+   module holds a `loop`: the math functions are unrolled lists with forward branches only.
 
 7. **The compiler changes code only into code that gives the same bits for every input.** Stage
    5b, `src/fold.ts`, computes in `f32`, one instruction at a time, with the arithmetic of
