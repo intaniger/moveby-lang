@@ -217,7 +217,7 @@ Non-functional:
 - **A smaller `stats()`.** The totals are three numbers per leaf by the API decision of
   `leaf-memo`.
 - **One buffer for the Rust record and `Snapshots`.** `delta.md` rejected it.
-- **The wasm module's memory.** `wasm-backend` takes this layout for its phase 8 and its `delta`
+- **The wasm module's memory.** `wasm-backend` takes this layout for its phase 9 and its `delta`
   step (owner, 2026-11-30). Its OQ8 decides whether a state slot compares with the exported
   record or with a private copy. This plan does not touch `src/wasm.ts`.
 

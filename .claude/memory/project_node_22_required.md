@@ -36,4 +36,10 @@ repository root. After `langium:generate`, run `git status --porcelain src/gener
 it. If the VS Code test panel shows `Object.groupBy`, check `vitest.nodeExecutable` and reload
 the window.
 
+An agent's shell does not run the mise hook either: on 2026-12-01 it gave nvm's v18.17.1, and
+41 wasm tests went red on `Object.groupBy` before anyone looked at the version. Put the shim
+first (`export PATH=~/.local/share/mise/shims:$PATH`) at the start of the session. That
+session missed the shim and ran `nvm install 22` instead (v22.23.5 now sits in nvm, unused by
+the repository's pin).
+
 Related: [[feedback-commit-by-feature]]

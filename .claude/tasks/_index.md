@@ -8,7 +8,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | plan | status | priority | phase | deps | writes | debt `D` |
 |------|--------|----------|-------|------|--------|----------|
 | [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7: where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
-| [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 8 (7 under OQ1 b/c; +1 under OQ5 a) | state-to-outputs; ph8 on `leaf-memo` ph1 (met: `implemented`) | `W` `F` (`src/index.ts` + the record helper in `src/evaluate.ts`) `T`; ph6 also `F` (new `src/math.ts`, the `Sin` `Cos` `Exp` `Pow` arms) + `A` (moved pins) + `D` (regen) + `CLAUDE.md` §10 + `docs/04`, `docs/06` + `README.md`; ph7 also `CLAUDE.md` §10 + `README.md` | — |
+| [wasm-backend](wasm-backend.md) | `implemented` | 2 | 9 of 9 | state-to-outputs; ph9 on `leaf-memo` ph1 (met: `implemented`) | `W` `F` (`src/index.ts` + the record helper and the `snapshots` report helper in `src/evaluate.ts`) `T`; ph5 also `C` (`src/compile.ts`, `Manifest.blocks` only) + `A` (`DELTA-21`/`DELTA-24`) + `docs/02-language.md` + `delta.md` (its `snapshots()` lines); ph7 also `F` (new `src/math.ts`, the `Sin` `Cos` `Exp` `Pow` arms) + `A` (moved pins) + `D` (regen) + `CLAUDE.md` §10 + `docs/04`, `docs/06` + `README.md`; ph8 also `CLAUDE.md` §10 + `README.md` | ph1: `out field y = 14` holds its value in `out[]` — which four bytes does `f32.const 14` write, at which address, and how does the host find that address from the host table? · ph2: at a `JumpIfFalse`, before emitting anything `toWasm` reads two jump targets — which instruction must sit at `JumpIfFalse.target − 1`, and which range of instructions becomes the `else` arm of the emitted `if`? · ph3: a static input sits in one region of `$memory` and a snapshot slot in another — which byte does `$init` write, and why does `$fill` never write that byte? · ph4: `tree_1.z` reads `tree_1.y` — which function does `$fill` call first, which instruction inside it enters `tree_1.y`, and how many times does `tree_1.y`'s code run in one frame where both leaves' reads changed? · ph5: `WHEN time > 1 { y = delta time }` rises at `time = 5` — which memory cell does the step write, which instruction in `y`'s leaf reads it, and what value is still in that cell after `$reset`? · ph6: `clamp(sqrt(-1), 0, 1)` lowers to `f32.max`, a `local.set`/`local.get` of `hi`, then `f32.min` — which instruction first holds the NaN, why is the result not `0`, and which `f32.max` rule would have to change for it to be? · ph7: `sin(2^30)` — which path of `__rem_pio2f` runs, why does the list hold no `loop` for `goto recompute`, and which bits would a fused multiply-add in the reduction step change? · ph8: `$sin` in the module and `sinf` in `evaluate` run one list — which rounding rule makes `f32.demote_f64` and `Math.fround` agree, and name one operation that, added to the list, could make two engines differ in the last bit? · ph9: static input `k` sits in `in[n]` with no `last[]` word — which instruction makes a leaf that reads `k` run in the first `$fill` after `$init`, and if a host writes 0 into `out[]` of a leaf whose reads did not change, what does the next `draw` give for that leaf? |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
 | [leaf-memo](leaf-memo.md) | `implemented` | 5 | 3 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md` + `CLAUDE.md` §10; ph3 `E` `D` + `runtime/src/lib.rs` | ph1: for `MEMO-24`'s `y = if a > 0 then 0 else b`, which slots are in `y`'s read-set, and which frame would show a stale `y` if `readSets` stopped at the first `JumpIfFalse`? · ph2: if the seed put every leaf's stored value into the memo, changed leaves too, what would `o.v` be in `PURE-01`'s frame "c", and which of its checks goes red? · ph3: `Verified::reads` walks the code and reads no set from `Program`. If its walk skipped `Call`, what would `reads(walk)` give for `examples/delta.moveby`, and what would a host that trusts it keep stale? |
@@ -26,7 +26,7 @@ design page https://claude.ai/artifact/YUynYkmHe86hWM8vaNVBCC. One kept record `
 and `stats()` bit for bit against a reference copy of today's `draw`. OQ1–3 open: skip an
 unchanged condition (changes `calls`) · f32 state compare (changes `skips`) · 256-slot gap here
 or as a defect. Priority 9 is the agent's proposal. Collides with: `fold` on `T` (in progress,
-start after its boundary, R7) · `wasm-backend` on `F` `T` (its ph8 follows this layout since 2026-11-30; its OQ8 owns the state-slot fork) ·
+start after its boundary, R7) · `wasm-backend` on `F` `T` (its ph9 follows this layout; OQ8 answered 2026-12-01: private `last[0…n)`) ·
 `vscode-lsp` ph2 on `F` `T`.
 
 `vscode-extension`: written 2026-11-30 from the owner's request ("generate VS code extension +
@@ -296,7 +296,7 @@ Instructions unchanged; differential regen in ph3 only. Collides with: `wasm-bac
 `implemented` first and the owner committed it as `1e4d698` (21:45), so this plan's work sits
 on a commit of its own base, uncommitted · `state-to-outputs` + `interpolate` on `C` `T` (until
 their T9).
-`wasm-backend` ph8 (was ph7) waits on this plan's ph1 (`reads`).
+`wasm-backend` ph9 (was ph7, then ph8) waits on this plan's ph1 (`reads`) — met.
 
 **Executive order 2026-11-30 (R8), `leaf-memo`:** T3+T4 compressed, standing deferral over every
 phase, then the verification stage. **Stopped at the pre-flight, 21:14.** OQ = ∅ passes. The
@@ -439,6 +439,71 @@ OQ9/OQ10 corrected 2026-11-30 (musl opened): `expf`/`powf` need `u64` (TS emulat
 steps can't drift but each op is still twice · new option (c) one copy in wasm, `evaluate` calls
 it. Measured on an illustrative kernel: early round → 0.7% differ, reorder → 0 of 21.5M. (a) now
 recommended only weakly.
+**OQ3 answered 2026-12-01 (T1), folded (T2): debug build.** `toWasm(bc, { stats: true })` adds
+`counts[0…3L)` + increments; release has none and no `stats()`. Cost named: the counted build is
+not the shipped build. Lost: always-count, `$init` switch (one file), no stats. Ph8 builds it
+(ph7 under OQ1 b/c) + a test that release code = debug code minus increments. 14 OQs open.
+**OQ14 answered 2026-12-01 (T1), folded (T2): no export per leaf.** Exports are `$memory`
+`$init` `$fill`. Drops part of Decision H ("one export per leaf") and moveby decision 57's
+per-function exports (record lives in `interactive-resume`, not edited). OQ1 (b) (wrapper skip)
+needed those exports → closed; OQ11 weighs more (module holds no output name). Lost: export reads
+last `$fill` · export runs the leaf (skips `delta` step: 5 vs 0). Plan's earlier 42/57 wording
+was wrong and is removed. 13 OQs open.
+Not yet folded (owner: "discuss first"): wasm as the single source of truth for e2e.
+**OQ1, OQ2, OQ4–13, OQ15 answered 2026-12-01 (T1), folded (T2)** — owner's pick list: skip in
+module · `out[]` is the cache (rec. was private) · `$mod` exact in module · `$fill` steps delta ·
+`reset`+`snapshots` · memo · private `last[0…n)` · musl `f32` · one source list · host table in a
+custom section (reopens fork I for the module; noted in the redesign doc §7) · high measured depth
+bound · wrapper `InitError` · math stays ph7 here (rec. was own plan). OQ14 had been answered
+"no export per leaf" earlier the same day. Plan consolidated: 9 phases (new ph5 delta; builtins
+6, math TS 7, math wasm 8, skip + debug stats 9); musl's data-dependent `goto recompute` gets its
+bound by exhaustion over finite `f32` inputs in ph7; memo rules copied from `draw` (cleared per
+condition and per leaf pass; skipped leaves seeded; own-turn run stores nothing) so debug `stats`
+can equal TS. **New OQ16** (host-table format: JSON rec. / binary) · **OQ17** (engines for the
+depth bound: browsers + Node rec. / Node only). No T3. Copy before the fold:
+scratchpad `wasm-backend.before-fold-20261201.md`.
+**OQ16, OQ17 answered 2026-12-01 (T1), folded (T2)**, both against the recommendation: host table
+in a **binary** form (LEB128 + UTF-8; layout in Architecture › The host table; round-trip test in
+ph1) · depth bound measured on **Node only** (Safari/JSC may trap; host contract says so). Folding
+exposed a conflict the earlier fold had hidden (the table listed each block's `at` = `file:line`
+while claiming no `file:line`) → **new OQ18**: where wasm `snapshots()` gets `at` (table carries
+it, rec. weakly / report `when` instead / optional second input to `loadWasm`). No T3.
+**OQ18 answered 2026-12-01 (T1), folded (T2): (b)**, against the weak recommendation — the wasm
+`snapshots()` reports the block's file index `when` in place of `at`; no `file:line` in the module
+(fork I kept whole). Owner's rule with the pick: "an index must be absolute unchanged index
+during frame run" — `when` is fixed before the dependency sort (`src/compile.ts:1113`–`1123`),
+`on[i]` follows the table, the report never shows `i`. Pinned by a ph5 test on
+`examples/delta.moveby` (table runs the 2nd file block first; `walk` → `0`, `clock` → `1`, alone
+and together) + a Requirement. Cost: the two `snapshots()` differ (`1` vs `"delta.moveby:17"`);
+no `e2e` step reads `at`.
+**OQ18 amended 2026-12-01 (T1), folded (T2)** — owner: "`snapshots()` can be changed to ordinal
+index for both `wasm` and `evaluate`. Without `file:line`." So **both paths** report `when`; the
+"two reports differ" cost is gone. This is a **behaviour change on `evaluate`** and it lives in
+ph5 (where the report helper is extracted; wasm has no `snapshots()` before ph5): `SnapshotEntry`
+changes, `test/compile.test.ts:2115` + `:2955`, `DELTA-21`/`DELTA-24` (24 expected one `at` for
+two blocks on one line → two indices), `docs/02-language.md:205`–`207`, `delta.md`. `BlockEntry.at`
+**stays** on the `Bytecode` (build's side of fork I; Rust/differential read no `at`) — a Non-goal.
+Folding it found one fork → **OQ19**: the key's name (`index`, rec. / keep `at` as a number /
+`when`). **OQ19 answered 2026-12-01 (T1), folded (T2): (a) `index`** — an entry is
+`{ index, values }` on both paths. The owner then asked: "can manifest contain a mapping of block
+`file:line` with an index as well?" → **OQ20**: `Manifest` has `state` `static` `outputs[]` with
+`at` per output but no `blocks` (`src/compile.ts:199`–`203`); the map exists only as
+`Bytecode.blocks[k].{when, at}`. Options: own one-phase plan `manifest.blocks = { index, at }[]`
+(rec.; writes `C` `T` `docs/02`; nobody writes `C` now) / in wasm ph5 (adds `C` to its write-set) /
+not now. **OQ20 answered 2026-12-01 (T1), folded (T2): (b)** — `Manifest.blocks = { index, at }[]`
+in file order, built in **ph5** (type `compile.ts:199`–`203`, builder `:1191`, a test, the
+manifest sentence of `docs/02`; ph5's write-set gains `C`, `Manifest` only; fork I′ note added to
+the redesign doc). **Citations re-pinned 2026-12-01** against `fdae529` (`fold` `implemented`):
+13 `compile.ts` pins moved (`emitBranch` `:1725`, `Ret` `:1952`, stage 5b `:1151`–`1153`,
+`stateArity` `:715`/`:1213`/`:1221`, params-first `:1309`–`1312`, …); the `emitBranch` shape
+re-measured with `tsx scratchpad/shape.mts`: 0 bad functions over 6 examples + 2 probes;
+`evaluate.ts` pins spot-checked (`b594a19` is the file's last change) and hold. **OQ = ∅. T3
+waits on the owner.** Still un-folded: the source-of-truth discussion.
+**Executive order 2026-12-01 (R8):** T3+T4 compressed, standing deferral over every phase, each question booked into `D`; then the verification stage. Ph1–5 built and verified on the test gate in the first runs. **Resumed 2026-12-01 after a usage-limit stop:** the shell's default Node was v18.17 (`Object.groupBy` missing → 41 wasm tests red); Node 22.23 installed by `nvm` per `.nvmrc` (the earlier runs used Node 24.11). Ph6 (builtins) and ph7 (`src/math.ts`, `evaluate` arms) were both in the tree; ph7 had 2 red tests, both test faults: an i64 grid input `-1n` not in unsigned form, and `Inf − Inf` + `ulp(0) = 0` in the ulp measure. The ph2 deep-`if` test called `parse` directly and overflowed the vitest fork's stack → now through `compileSource` (D9 path); its throw had also broken the next test (D10, shared parser). Measured ulps: sin 0.5009 · cos 0.5008 · exp 0.5007 · pow 0.5019. Proof scripts moved from an untracked root `scratchpad/` to `test/proofs/`. `npm run check` green (340 TS + 1503 scenarios + 394 rows + 33 expected failures + cargo), no e2e pin moved, differential regenerated + green → `verified:6`, `verified:7` (one check covers both; ph7 was started before ph6's boundary was recorded), `in-progress:8`.
+**Correction 2026-12-01, found in ph8:** `verified:7` was recorded before the ph7 recompute item was checked. The proof driver fed `__rem_pio2_large` the integer of the bit pattern, not the float (`Math.fround(bits)` for musl's `u.f`), so its "recompute never fires" was false, and the list had no second pass. Re-run with the driver fixed (`test/proofs/rem-pio2-recompute.mjs`, the port split into `rem-pio2-port.mjs`, which also lacked musl's final `ih ? -y : y`): 834,072,613 large-path inputs, at most 2 passes, 167,772,586 recompute (k=1: 167,772,558 · k=2: 28), the chop always back to jz 3, the 24-bit break never. `src/math.ts` now unrolls one second pass per k (`MAX_K = 2`); `test/proofs/rem-pio2-list.mts` compares the list (through `mathModule`) with the port on all 834,072,613: 0 differences. Also: `resultTypeOf` typed comparisons by operand family (`f64.lt` → f64), invisible to the interpreter, invalid wasm — fixed. `evaluate`'s `sin`/`cos` bits moved on recompute inputs; ulp maxima unchanged (sin 0.5009). The ph7 gate re-ran green inside ph8's.
+**Ph8 built 2026-12-01:** `encodeMath` (list → wasm, locals regrouped by type), `$sin $cos $exp $pow $mod` after `$reset` (only those called), tables as one active data segment each (8-aligned), `MODF` (exact remainder, 10 unrolled 28-bit steps, no loop), math nodes in the depth bound, `mathModule` for the proofs; every `Op` lowered (`never` check). `CLAUDE.md` §10 commitments 3/5/6 amended; `README.md` layout + host contract. Sizes: delta 551 B · interpolate 29,083 · oscillate 13,211 · projectile 5,354 · ramp 12,449 · scene 12,520. Gate `wasm: transcendentals and examples` 8/8; one negative control (`f64.trunc` → floor opcode: per-op test red, reverted). `npm run check` green (348 TS + 1503 scenarios + 394 rows + 33 expected failures + cargo), differential regenerated + green → `verified:8`, `in-progress:9`. The 2³² run (sin, cos, exp: interpreter vs module, `test/proofs/math-exhaustive.mts`) started 04:23, ~5 h on 6 workers.
+**Ph9 built 2026-12-01:** `$fresh` (mut i32 global, set by `$init`, cleared at the end of `$fill`), per-slot change bits (state: bits vs `last[i]`; static: `$fresh`; snapshot: `$fresh`, or bits vs the old slot on the rising-edge write), the OR chain per leaf, skipped leaves seeded into the memo from `out[k]`, changed leaves run on their own turn (no memo store). Debug build `toWasm(bc, { stats: true })`: `counts[0..3L)` last, increments on run / skip / a `Call` miss into a leaf, `stats()` in `loadWasm`. **Diverged:** the host table carries `countsOffset:u` after `flags` in a debug build — the RFC's table spec named no way for the loader to find `counts[]`, and it cannot be derived (memo and tables before it are sized by the code). Gate `wasm: skip unchanged leaves` 9/9; negative control (`i32.ne` → `i32.eq` in the state compare: 6 of 9 red, reverted). `npm run check` green (357 TS + 1503 scenarios + 394 rows + 33 expected failures + cargo), differential green → `verified:9`. Verification stage next; T7 after it.
+**Verification stage 2026-12-01 (METHODOLOGY §1→§7), then T7 → `implemented`:** new area "The language's math and the WebAssembly module" in `e2e/CASES.md`: MATH-01..09, WASM-01..11, NA-18 (21 rows: 3 covered by 14 scenarios in `e2e/features/math.feature`, 16 n/a naming their vitest tests, 2 gaps: WASM-10 P3 host writes into read-only regions, WASM-11 P2 engines with a smaller stack — accepted cost). No defect found; no `@bug`. Negative controls: 3 wrong values in math.feature (3 of 14 red), the opcode walker (red), reverted. Test-design finding: two non-functional Requirements had no test → new walker test (no `loop`/`memory.grow`, constant addresses). Final gate: 358 TS + 1517 scenarios + 415 rows + 33 expected failures + cargo + differential, all green. Requirements all ticked but the 2³² one: at close 60 of 768 slices, 0 differences, no error. The run (pid 78523, started 04:23) logs to `/private/tmp/claude-501/-Users-intaniger-works-ride/be07eae3-4cca-45fb-b065-91145831bbcc/scratchpad/exhaustive.log`; a detached waiter copies the log to `test/proofs/math-exhaustive.result.txt` when it exits. It is done when each function reports 4,294,967,296 inputs, 0 differences, and the log has no `ERROR` line (a worker that fails to load drops its slice from the totals). Its workers load `src/math.ts` and `src/wasm.ts` per slice: do not edit those two files until it ends. **T8, then T9, wait on the owner: nine questions in `D`.** **Committed on the owner's order 2026-12-01 and pushed to `origin/main`** (departs from R6 on that order, as before): `feat(delta)!` snapshot index + `Manifest.blocks` · `feat(math)` · `feat(wasm)` · this docs commit. Each code commit gated in a clean worktree (`tsc`, `npm run check`, build, differential, runtime, codegen unchanged). Not one commit per phase. Status stays `implemented`; the 2³² run was still going at commit time, so its result file is not in the tree.
 
 `cucumber-e2e`: written 2026-11-29. OQ1–5 answered (T1), folded (T2): TS steps on `src/` via
 `tsx` · joins `npm run check` · after `state-to-outputs` · `features/`. OQ6–7 answered (T1),

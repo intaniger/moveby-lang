@@ -1,72 +1,89 @@
 # WebAssembly backend — one module per program
 
-## Status — latest (2026-11-30)
+## Status — latest (2026-12-01)
 
-Revised in place to the `state-to-outputs` layout, as Decision H requires (board, `wasm-backend`
-note). The module has one fixed memory, a `$fill` export, an `$init` export, and one export per
-output leaf. Two of the three forks the owner closed on 2026-10-25 still hold. The owner changed
-the third on 2026-11-30 (below). The `pow` ruling (question 8, D16) is in phase 7. Phase 8 puts
-the `leaf-memo` skip inside `$fill`.
+`implemented`. All nine phases are built and gated, and the verification stage is closed. T8 and
+T9 wait on the owner. The debt `D` on the board holds nine comprehension questions, one per phase.
 
-Reviewed against the tree on 2026-11-30 (`f485f33`, plus `fold` at phase 3, uncommitted). Three
-plans landed after the last revision: `mod-pi-tau`, `delta` and `leaf-memo`. The review found:
+**What shipped.** `src/wasm.ts`: `toWasm`, `loadWasm`, the host table and `mathModule`.
+`src/math.ts`: the operation list, its interpreter, and `sinf`, `cosf`, `expf`, `powf`. The
+`Sin`, `Cos`, `Exp` and `Pow` arms of `src/evaluate.ts` run the list. `Manifest.blocks` is new,
+and `snapshots()` reports `{ index, values }`. `CLAUDE.md` §10 has the Numbers rule, surface `F`
+names `src/math.ts`, and commitments 3, 5 and 6 state the wasm path. `README.md` has the layout
+lines and the host contract. `docs/04-bytecode.md` and `docs/06-runtime.md` state the
+definition. The tests are in `test/wasm.test.ts` (63), `test/compile.test.ts` (`math: the
+definition`, 6) and `e2e/features/math.feature` (MATH-01..03, 14 scenarios). The one-off
+proofs are in `test/proofs/`.
 
-- `Mod` exists, and `examples/oscillate.moveby` uses it. This plan lands second, so it owes the
-  `Mod` lowering. OQ4 decides how.
-- `delta` adds snapshot slots to the record and a block step to each frame. The layout said
-  `W = n + k`. That is false for `examples/delta.moveby` (`W = 3`, `n = 1`, `k = 0`). OQ5 decides
-  the scope. OQ6 decides `reset()` and `snapshots()`.
-- `evaluate` now keeps a per-frame memo of zero-argument calls (D11). The module has none. OQ7
-  decides it.
-- `fold` (stage 5b) turns every constant program into one `Push`. Phase 1 now compiles its
-  arithmetic tests with the fold off.
-- D8 is repaired. `leaf-memo` is `implemented`, so phase 8 has its dependency.
-- Every `file:line` citation was corrected.
+**Measured.**
 
-On 2026-11-30 the owner ordered this plan to take the memory layout of `instance-memory`
-(`.claude/tasks/instance-memory.md`). Phase 8 and OQ5 (a) now keep each value once. A static slot
-gets no compare. A snapshot slot of `in[]` is `delta`'s store, and the step sets its change bit
-when it writes it. The full copy `last[0 … W)` is gone. One part is a fork: a state slot can
-compare with `in[]` itself, or with a private copy. The memory is exported, so OQ8 decides.
+| fact | value |
+|------|-------|
+| Node's wasm stack budget, Node 24.11 (`test/proofs/stack-budget.mjs`) | 497,176 bytes, 20 bytes of overhead per frame |
+| the depth bound (half the budget) | 248,588 bytes |
+| inputs of the large path of the reduction | 834,072,613 |
+| inputs that recompute (`goto recompute`) | 167,772,586: one more term for 167,772,558, two for 28. Never more than two passes |
+| the chop / the 24-bit break | the chop on every recompute, always back to `jz = 3` / never |
+| the list against a port of musl, every large-path input | 0 differences |
+| the largest error against `Math.*` in f64, 100,000 seeded samples | sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps |
+| module size, release build | delta 551 B · interpolate 29,083 · oscillate 13,211 · projectile 5,354 · ramp 12,449 · scene 12,520 |
+| every `f32` input of `sin`, `cos`, `exp` through the interpreter and the module | running at close: 60 of 768 slices, 0 differences, no error (`test/proofs/math-exhaustive.mts`). The log lands in `test/proofs/math-exhaustive.result.txt` when the run exits; it is done when each function reports 4,294,967,296 inputs, 0 differences, and the log has no `ERROR` line (a worker that fails to load drops its slice from the totals) |
 
-On 2026-11-30 the owner made the module standalone. It has no imports. It carries its own `sin`,
-`cos`, `exp` and `pow`, and that code becomes the language's definition of the four functions.
-`evaluate` runs the same algorithm in TypeScript. This replaces the 2026-10-25 choice of host
-`Math` imports. Its effects:
+**Where the build diverged from the plan.**
 
-- A new phase 6 puts the algorithm into `evaluate`. The old phases 6 and 7 are now 7 and 8.
-- OQ4 (a), a host import for `Mod`, is no longer open.
-- Two new forks: which algorithm defines the four functions (OQ9), and whether it has one source
-  or two copies (OQ10).
+- **Phase 7 was gated before one of its items was met.** The proof driver read the bits of
+  the scaled input as an integer, not as a float, and reported that the recompute never fires.
+  The list was built without a second pass. Phase 8 found it, fixed the driver, measured the
+  counts above, and gave the list one second pass per term count (`MAX_K = 2`). The board
+  records the correction.
+- **The host table carries `countsOffset` in a debug build.** The table above names no way for
+  the loader to find `counts[]`, and the loader cannot derive it: the memo and the math tables
+  before it are sized by the code. One `u` follows `flags` when bit 0 is set.
+- **`$mod` is a list too (`MODF` in `src/wasm.ts`).** It goes through the same encoder as the
+  math functions. Ten steps of 28 bits remove the quotient with no loop. `evaluate` keeps
+  JavaScript `%`, which gives the same bits.
+- **The 2^32 run took about 30 core-hours on the interpreter**, so it runs on six worker
+  threads, outside the session's gate.
 
-A final review on 2026-11-30 asked what a host still needs from outside the module.
-Architecture › What a host still needs answers it. It added five Open Questions:
+**Settled by the owner:**
 
-- OQ11: does the module carry the table a host needs (this reopens the owner's fork I)?
-- OQ12: does `toWasm` bound the call depth, so that no engine can trap at draw time? It sits
-  close to the owner's D15 ruling, and `@LIM-03` pins a 21-deep chain as legal.
-- OQ13: the reading of Decision H, which until now sat in the Decision as the agent's reading.
-- OQ14: what a leaf export returns, now that `$fill` can keep per-frame state.
-- OQ15: is the language's math (phase 6) a plan of its own?
+| decision | date |
+|----------|------|
+| `max`, `min` and `clamp` give NaN for a NaN input | 2026-10-25 |
+| Only the delivery path loses its interpreter | 2026-10-25 |
+| Each value is kept once, as in `instance-memory` | 2026-11-30 |
+| The module is standalone. Its `sin`, `cos`, `exp` and `pow` are the language's definition, and `evaluate` runs the same algorithm | 2026-11-30 |
+| `stats()` exists only in a debug build (OQ3) | 2026-12-01 |
+| No export per leaf (OQ14) | 2026-12-01 |
+| The answers to OQ1, OQ2, OQ4–OQ13 and OQ15–OQ18 (Architecture › The answers of 2026-12-01) | 2026-12-01 |
+| `snapshots()` names a block by its file index on both paths, `evaluate` and wasm. No report holds a `file:line` (OQ18, amended the same day) | 2026-12-01 |
+| The key is `index`: an entry is `{ index, values }` (OQ19) | 2026-12-01 |
+| `Manifest.blocks` maps each block's index to its `file:line`. Phase 5 builds it (OQ20) | 2026-12-01 |
+| Build every phase in one run, then the verification stage (executive order, R8) | 2026-12-01 |
 
-Phase 7 now also writes the host contract, which Constraint 8 asked for and no phase wrote.
-
-No code exists: `src/wasm.ts` is not in the tree. T3 waits on the owner and on OQ1–15.
+**Not folded.** The owner proposed that the module becomes the single source of truth, and that
+the whole `e2e/` suite runs on it. The forks of that proposal are still in discussion: what
+happens to `evaluate`, whether the gate runs on one backend or on both, and when `runtime/`
+retires.
 
 ## Summary
 
 Today a compiled program is a TypeScript object. Nothing delivers it to a runtime. This plan adds
 a second backend. `toWasm` translates the compiler's bytecode into one WebAssembly module per
-program. The host writes a frame's state and calls `$fill` once. `$fill` runs every output leaf and
-stores each value in the module's memory. The host reads the values with one copy. The engine
-compiles the module to native code. No interpreter runs on the delivery path. The owner chose this
-path (option B) on 2026-10-25. The module has no imports, so any WebAssembly engine can run it
-with an empty import object. Its `sin`, `cos`, `exp` and `pow` define those functions for the
-language, and `evaluate` computes them with the same algorithm.
+program. The host writes a frame's state and calls `$fill` once. `$fill` runs every output leaf
+whose inputs changed and stores each value in the module's memory. The host reads the values with
+one copy. The engine compiles the module to native code. No interpreter runs on the delivery path.
+The owner chose this path (option B) on 2026-10-25. The module has no imports, and it carries the
+table a host needs, so one `.wasm` file is enough for any WebAssembly engine. Its `sin`, `cos`,
+`exp` and `pow` define those functions for the language, and `evaluate` computes them with the
+same algorithm.
 
 **The accepted costs:** a module does not pass through `runtime/src/verify.rs`. A module is safe to
 run only when our own compiler produced it. `evaluate` changes its four transcendentals, so their
-last bits can move, and the Rust runtime keeps its own until a later plan.
+last bits can move, and the Rust runtime keeps its own until a later plan. A host must not write
+into `out[]`, the math tables or the memo flags. `toWasm` refuses a program whose costliest call
+path is over a stack bound, and that bound is measured on Node only, so an engine with a smaller
+stack can trap during a frame. The counting tests run a debug build, not the build a host ships.
 
 ## Context
 
@@ -83,7 +100,7 @@ source.moveby ─► parse ─────────► compile ────�
 `Bytecode` (`src/compile.ts:124`) holds the code, the function table, the record width
 (`stateArity`), the state and static-input names, the `delta` block table (`blocks`), and the
 **output table**. Each field and each object property in that table names its own **leaf**: a
-function with no parameters. Each leaf carries its read-set, `reads` (`src/compile.ts:82`–`106`).
+function with no parameters. Each leaf carries its read-set, `reads` (`src/compile.ts:82`–`107`).
 A host calls `init(bytecode, statics)` once (`src/evaluate.ts:113`). Then `draw(state)` gives one
 record per frame: fields at the top level, objects as records with `$kind`, and `$args` for a
 call kind (`src/evaluate.ts:331`–`356`). The instance also has `reset()`, `snapshots()` and
@@ -91,35 +108,41 @@ call kind (`src/evaluate.ts:331`–`356`). The instance also has `reset()`, `sna
 
 ### Facts about the compiler that this plan stands on
 
-Line numbers in `src/compile.ts` are from the working tree, with `fold` at phase 3. They move
-again when `fold` commits.
+Line numbers in `src/compile.ts` are from the tree at `fdae529` (2026-11-30), re-pinned on
+2026-12-01 with `fold` `implemented`. They move with the next change to the file.
 
 - The input record is the state fields, then the static inputs, then one snapshot slot per
   `delta` field of each block. `stateArity` is the width of the whole record
-  (`src/compile.ts:581`, `:1044`). `LoadState(i)` reads slot `i` of that record, in any function.
+  (`src/compile.ts:715`, `:1213`, `:1221`). `LoadState(i)` reads slot `i` of that record, in any
+  function.
 - `draw` steps each `delta` block before any leaf runs. It runs the block's condition function,
   copies the fields into the snapshot slots on a rising edge, and writes the slots into the
-  record while the block is on (`src/evaluate.ts:153`–`175`).
+  record while the block is on (`src/evaluate.ts:153`–`175`). Each condition runs with a new,
+  empty memo, and the leaves get one more new memo after the step (`src/evaluate.ts:156`–`162`,
+  `:185`).
 - The compiler emits jumps only through `emitBranch`, in one fixed shape: the condition,
   `JumpIfFalse → else`, the first arm, `Jump → join`, the second arm
-  (`src/compile.ts:1492`). `if/then/else`, `WHEN` and `interpolate` all use it. A test pins the
-  shape (`test/compile.test.ts:1067`).
-- Every function ends with exactly one `Ret` (`src/compile.ts:1719`). A spring helper also ends
-  with one `Ret` and has no jump (`src/compile.ts:277`–`296`).
-- Stage 5b, the fold, changes the code between emit and link (`src/compile.ts:972`–`977`,
+  (`src/compile.ts:1725`). `if/then/else`, `WHEN` and `interpolate` all use it. A test pins the
+  shape (`test/compile.test.ts:1075`).
+- Every function ends with exactly one `Ret` (`src/compile.ts:1952`). A spring helper also ends
+  with one `Ret` and has no jump (`src/compile.ts:315`–`335`).
+- Stage 5b, the fold, changes the code between emit and link (`src/compile.ts:1151`–`1153`,
   `.claude/tasks/fold.md`). It removes a dead arm and the jumps around it. After the fold, a
   `Push` can hold `-0`, `NaN`, `Infinity` or `-Infinity` (`fold.md`, Context).
-- The `emitBranch` shape still holds after the fold. Measured 2026-11-30, `fold` at phase 3: in
-  every function of the six examples and of two probe programs, each jump is in the shape, each
-  arm leaves one value, and one `Ret` ends the function. `fold` phases 4 and 5 can change this.
-  `toWasm` refuses any other shape, so phase 7's test over every example finds such a change.
+- The `emitBranch` shape holds after the fold. Measured 2026-12-01, with `fold` `implemented`:
+  in every function of the six examples and of two probe programs, each jump is in the shape,
+  each arm leaves one value, and one `Ret` ends the function. `toWasm` refuses any other shape,
+  so phase 8's test over every example finds a later change.
 - A frame slot holds a parameter or a `let` binding. Parameters come first
-  (`src/compile.ts:1129`).
+  (`src/compile.ts:1309`–`1312`).
 - A leaf can call another leaf. That is how `tree_1.z` and a sibling read work. The call graph is
   acyclic (`CLAUDE.md` §10, commitment 5).
 - `evaluate` computes each zero-argument call once per frame and then reads the stored value
   (D11, `src/evaluate.ts:512`–`521`). `draw` also gives a changed leaf the stored value of an
   unchanged leaf that it calls (`src/evaluate.ts:185`–`194`).
+- In `draw`, a changed leaf always runs on its own turn, even when an earlier reader already
+  ran it through a `Call`. That earlier entry counts as one `calls`, and the own turn as one
+  `runs` (`src/evaluate.ts:195`–`203`, `:512`–`531`).
 
 ### Facts about WebAssembly that this plan stands on
 
@@ -127,6 +150,8 @@ again when `fold` commits.
 - WebAssembly has no instruction for `sin`, `cos`, `exp` or `pow` [WASM-BIN].
 - An exported function's `length` is its parameter count [JS-API]. A missing argument arrives as
   `undefined`, which converts to NaN [JS-API]. Both were measured on Node 22.18.
+- A custom section has a name and any bytes. An engine does not run or check it, and JavaScript
+  reads it with `WebAssembly.Module.customSections` [WASM-BIN] [JS-API].
 
 ### One defect remains
 
@@ -140,28 +165,39 @@ D2 and D3 were fixed on 2026-11-30, outside this plan. D16 was closed on 2026-11
 
 ## Decision
 
-Add `toWasm(bytecode): Uint8Array` and `loadWasm(bytes, bytecode)` in a new file,
-`src/wasm.ts`. `toWasm` translates the bytecode one instruction at a time, with no dependency. The
-module holds the input record and one value per leaf in one fixed memory. `$init` writes the
-static inputs. `$fill` writes the state and runs every leaf. `loadWasm` returns the same `init` and
-`draw` surface as `src/evaluate.ts`. The tests compare each frame with `evaluate`, bit for bit.
+Add `toWasm(bytecode, options?): Uint8Array` and `loadWasm(bytes)` in a new file, `src/wasm.ts`,
+and the language's `sin`, `cos`, `exp` and `pow` in a new file, `src/math.ts`. `toWasm`
+translates the bytecode one instruction at a time, with no dependency. The module holds the input
+record and one value per leaf in one fixed memory, steps the `delta` blocks, keeps a per-frame
+memo, and skips a leaf whose inputs did not change. A custom section holds the host table, so
+`loadWasm` needs nothing but the bytes. `loadWasm` returns `init`, and the instance has `draw`,
+`reset` and `snapshots`, and `stats` in a debug build. The tests compare each frame with
+`evaluate`, or with a fresh `init(…).draw` for a program with `delta`, bit for bit. On both paths,
+`snapshots()` names each block by its file index, and no report holds a `file:line`.
 
 Decision H (board, 2026-11-29) set the layout: memory for `fill`, an init export, one export per
-leaf, module values in `f32`, and `$kind` and `$args` added by the host wrapper. The redesign later
-made static inputs plain numbers. Who checks the static names is therefore open (OQ13).
+leaf, module values in `f32`, and `$kind` and `$args` added by the host wrapper. The owner dropped
+the export per leaf on 2026-12-01. On the same day the owner reopened fork I of the redesign for
+the module: the module now carries a host table, without the `file:line` of each entry (OQ11).
 
-These parts of the design are still open: the skip and its memory (OQ1, OQ2, OQ8), `stats()`
-(OQ3), the `Mod` lowering (OQ4), programs that use `delta` (OQ5, OQ6), the per-frame memo (OQ7),
-the algorithm of the four transcendentals and its source (OQ9, OQ10), what a host needs from
-outside the module (OQ11, OQ12, OQ13, OQ14), and where the math is built (OQ15).
-
-The owner closed these forks (Architecture › The forks the owner closed):
+The owner closed these forks (Architecture › The forks the owner closed, and › The answers of
+2026-12-01):
 
 - `max`, `min` and `clamp` give NaN when an input is NaN (2026-10-25).
 - The module is standalone. It has no imports. Its `sin`, `cos`, `exp` and `pow` are the
   language's definition of those functions, and `evaluate` runs the same algorithm (2026-11-30).
 - Only the delivery path loses its interpreter. `evaluate` and `runtime/` stay in this plan
   (2026-10-25).
+- `stats()` exists only in a debug build of the module (2026-12-01, OQ3).
+- The module has no export per leaf. A host calls `$fill` and reads `out[]` (2026-12-01, OQ14).
+- Sixteen more answers, one per Open Question, on 2026-12-01 (the table in Architecture): OQ1,
+  OQ2, OQ4–OQ13, OQ15–OQ18.
+- `snapshots()` names a block by its file index on both paths, `evaluate` and wasm. No report
+  holds a `file:line` (2026-12-01, OQ18). An entry is `{ index, values }` (OQ19).
+- `Manifest.blocks` maps a block's index to its `file:line`. Phase 5 builds it (2026-12-01,
+  OQ20). The module stays free of `file:line`: the manifest is the build's side of fork I.
+
+No fork is open.
 
 ## Architecture
 
@@ -196,15 +232,15 @@ same algorithm in TypeScript. This replaces the host imports that the owner chos
 
 | option | verdict | reason |
 |--------|---------|--------|
-| **Own algorithm, which is the language's definition. `evaluate` runs it too** | **chosen** | The module is standalone. Every host gets the same bits, so the engine difference of `Math.sin` [ECMA-262] goes away. The tests keep exact equality. **Cost:** an algorithm to choose (OQ9), write and test. `evaluate` changes, and the last bits of today's results can move. `evaluate` is slower for these four functions. The module grows. The Rust runtime keeps `f32::sin` and its tolerance until a later plan. |
+| **Own algorithm, which is the language's definition. `evaluate` runs it too** | **chosen** | The module is standalone. Every host gets the same bits, so the engine difference of `Math.sin` [ECMA-262] goes away. The tests keep exact equality. **Cost:** an algorithm to write and test. `evaluate` changes, and the last bits of today's results can move. `evaluate` is slower for these four functions. The module grows. The Rust runtime keeps `f32::sin` and its tolerance until a later plan. |
 | Host imports (`Math.sin` and the others) | lost, 2026-11-30 | The module is not standalone. A host that is not JavaScript supplies four functions. Two JS engines can disagree in the last bit. |
 | Own algorithm in the module only; `evaluate` keeps `Math.*` | lost | The tests need a tolerance, as the Rust comparison does. |
 | `toWasm` can emit either | lost | Two code paths to test. |
 
-**The algorithm uses only exact operations.** Both copies compute with `+ − × ÷`, conversions
+**The algorithm uses only exact operations.** Both sides compute with `+ − × ÷`, conversions
 between `f64` and `f32`, compares, `floor` and `trunc`, and integer operations on the bits. IEEE
 754 defines each one exactly, and JavaScript [ECMA-262] and WebAssembly [WASM-NUM] follow it.
-Neither has a fused multiply-add that could change a rounding. The TypeScript copy calls no `Math`
+Neither has a fused multiply-add that could change a rounding. The TypeScript side calls no `Math`
 function except `Math.fround`, `Math.floor`, `Math.trunc` and `Math.sqrt`, which ECMA-262 defines
 exactly. **Cost:** the algorithm cannot lean on any other `Math` function.
 
@@ -212,9 +248,68 @@ exactly. **Cost:** the algorithm cannot lean on any other `Math` function.
 
 | option | verdict | reason |
 |--------|---------|--------|
-| **The delivery path only** | **chosen** | Each plan stays small enough to trace line by line. `evaluate` stays as the test reference and as a public export (`src/index.ts:22`–`32`). A follow-up plan retires `runtime/`. **Cost:** three implementations of the instruction set exist side by side until that plan lands. Phase 7 amends §10 so that the binding text covers both paths. |
+| **The delivery path only** | **chosen** | Each plan stays small enough to trace line by line. `evaluate` stays as the test reference and as a public export (`src/index.ts:22`–`32`). A follow-up plan retires `runtime/`. **Cost:** three implementations of the instruction set exist side by side until that plan lands. Phase 8 amends §10 so that the binding text covers both paths. |
 | Also retire `runtime/` in this plan | lost | A larger plan. It rewrites §10 commitments 1, 2, 3, 5 and 6 and the test commands in the same change. |
 | Also move `evaluate` out of the public API | lost | As above. A host also loses the fallback that runs without WebAssembly. |
+
+**`stats()` (owner, 2026-12-01).** `toWasm(bytecode, { stats: true })` emits a debug build. It
+holds `counts[0 … 3L)` in its memory, one `runs`, `skips` and `calls` word per leaf, and adds
+one increment where a leaf runs, where it is skipped, and where a `Call` enters it without a
+stored value. `loadWasm` gives `stats()` only on an instance of that build. The release build,
+the default, has no counter instruction, no `counts[]` and no `stats()`.
+
+| option | verdict | reason |
+|--------|---------|--------|
+| **A debug build** | **chosen** | The release build pays nothing per frame for the counts. **Cost:** the build that the counting tests run is not the build a host ships. A fault that only the release build has, in the code around a removed counter, is invisible to those tests. The release instance's type is `Instance` without `stats`. |
+| No `stats()` on the wasm path | lost | The `memo.feature` and `harness.feature` totals (42 lines) cannot run against wasm. |
+| Count in every build | lost | Every frame pays an increment per leaf, about 1,843 at the target scene's size (not measured). |
+| One build, counting switched on at `$init` | lost | The owner picked the build. It kept one file at the cost of a branch at each counter. |
+
+The counts equal `Instance.stats()` because the module copies three rules of `draw`: the memo is
+new for each condition and for the leaf pass; a skipped leaf is in the memo before any leaf runs
+(`e2e/features/memo.feature`, `@MEMO-11`); and a changed leaf runs on its own turn, even after a
+reader ran it. `skips` can differ for a state value that changes below `f32` precision
+(Architecture › Phase 9). No scenario in the suite has one: with state rounded to `f32` before
+the change test, `npm run test:e2e` passed 1503 of 1503 (measured 2026-11-30, in a scratch copy).
+
+**No export per leaf (owner, 2026-12-01).** The module exports `$memory`, `$init`, `$fill` and
+`$reset`. None of them is named after an output.
+
+| option | verdict | reason |
+|--------|---------|--------|
+| **No export per leaf** | **chosen** | One path produces a value: `$fill`. **Cost:** a host cannot read a value by name without the host table (OQ11). It drops part of Decision H and of moveby decision 57, whose record is in another repository. |
+| An export per leaf that returns the value of the last `$fill` | lost | A second read path with its own tests. It gives a read by name without the table. |
+| An export per leaf that runs the leaf on the current `in[]` | lost | It does not run the `delta` step. For `y = 0` with `WHEN s > 0 { y = delta s }`, after `draw(-1)` a run of the leaf alone on `s = 5` gives 5, and `draw(5)` gives 0 (measured 2026-12-01 on `evaluate`, not on wasm). It also asks the host to write `in[]`. |
+
+Moveby decision 42 chose one `fill` call for each frame. Decision 57 put `fill` "beside the
+per-function exports". Neither row says who calls those exports.
+
+### The answers of 2026-12-01
+
+The owner answered thirteen Open Questions in one message, OQ16 and OQ17 in a second, and OQ18,
+OQ19 and OQ20 one at a time after that. Each answer below is the design from now on. The column
+"cost carried" is what the plan accepts with it.
+
+| question | answer | cost carried | options that lost |
+|----------|--------|--------------|-------------------|
+| OQ1: does `$fill` skip a leaf whose reads did not change? | **Yes, inside the module.** Phase 9. | The skip rule exists twice: `Instance.draw` and the module. Both are tested against an oracle that skips nothing. | Not in this plan. (In the wrapper: closed by OQ14.) |
+| OQ2: is `out[]` the cache? | **Yes.** A skipped leaf keeps last frame's value in `out[]`. | The memory is exported. A host that writes into `out[]`, or keeps a view of it and changes it, makes each skipped leaf wrong, with no error. The host contract says `out[]` is read-only. | A private `cache[]` copied to `out[]` each frame: `L` stores per frame, `4·L` bytes. |
+| OQ4: how does the module compute `Mod`? | **An exact remainder inside the module, `$mod`.** The module then adds `abs(b)` to a result below 0. | An unrolled exact `fmod` to write and then measure, like the 198,393 pairs of `mod-pi-tau`. No source here proves a sequence exact yet. | Refuse `%`. (A host import: closed by the standalone decision.) |
+| OQ5: does the wasm path run a program that uses `delta`? | **Yes, and `$fill` steps the blocks.** Phase 5. | One more phase. The module holds history: one flag per block. `$init` clears it. | The wrapper steps the blocks; refuse a program with blocks. |
+| OQ6: `reset()` and `snapshots()`? | **Both.** `$reset` clears the flags. `snapshots()` reads the flags and the snapshot slots through the memory view and names them from the host table. | One more export. The report rule of `src/evaluate.ts:210`–`231` moves into a helper that both paths use. | `reset()` only. |
+| OQ7: a per-frame memo of zero-argument calls? | **Yes.** Phase 4. | A load and a branch at each such call, one store per function per frame to clear the flags, and memory for the flags. | No memo: the work grows with the call paths, and no ceiling stops it (D15). |
+| OQ8: what does a state slot compare with? | **A private copy, `last[0 … n)`, of the state slots only.** Static and snapshot slots follow the `instance-memory` layout. | `4·n` bytes and `n` stores per frame. | `in[i]` itself: a host write into `in[]` could hide a change. |
+| OQ9: which algorithm defines `sin`, `cos`, `exp` and `pow`? | **The `f32` functions of musl libc** [musl]. | A one-way door: a later change moves the last bits of every program that uses them. `expf` and `powf` use tables in memory that a host could overwrite, and unsigned 64-bit integer operations that TypeScript emulates. Huge `sin` and `cos` arguments go through `__rem_pio2_large`, whose `goto recompute` depends on the data. The result is not always the nearest `f32`, so another engine must copy this algorithm. The port keeps the MIT notice. | fdlibm's `f64` functions, rounded once; correctly rounded functions (CORE-MATH). |
+| OQ10: one source, or two copies? | **One source.** `src/math.ts` writes each function once as a list of `f64`, `f32`, `i32` and `i64` operations. `evaluate` runs the list, and `toWasm` encodes it. | An operation set to design, with table loads, a select or a forward branch for special cases, and `i64` operations that TypeScript emulates. `evaluate` interprets the list, so its four transcendentals are slower. Each operation still has two implementations, so the tests pin each one. | Two hand-written copies; one copy in wasm that `evaluate` calls. |
+| OQ11: does the module carry the table a host needs? | **Yes, in a custom section.** No `file:line` in it. `loadWasm(bytes)` needs no `Bytecode`. | It reopens the owner's fork I for the module. A format to define and version (OQ16). A host that is not JavaScript needs a reader. The module grows by the size of the table. | Two files, the `.wasm` and the table. |
+| OQ12: does `toWasm` bound the call depth? | **Yes, a bound well above any depth the suite pins, measured on Node (OQ17).** Phase 4. The bound is on the stack cost of a path, not on its call count: Architecture › What `toWasm` refuses. | A number to measure and keep. A browser engine with a smaller stack can still trap (OQ17). A legal program above the bound is refused on the wasm path: a structural check of the kind the owner declined in D15, here to guard a real engine trap. | Proof B's 16 calls and 64 slots: it refuses a `@LIM-03`-shaped chain over state. No bound: a draw-time trap on some hosts. |
+| OQ13: who reports a missing static input? | **The wrapper throws `InitError`** with code `static_input_missing`. `$init` only writes. | A raw `$init` call with a missing argument gets NaN in JavaScript. A host that is not JavaScript repeats the check from the host table. | `$init` returns the index of the first NaN argument. |
+| OQ16: what format does the host table use? | **A binary form**: counts, lengths and slots as LEB128, strings as UTF-8, as the rest of the module is written (Architecture › The host table). | A format to specify and keep, and a reader to write in each host language. The plan ships one reader, in `loadWasm`. | JSON with a version field. |
+| OQ17: which engines set the depth bound? | **Node (V8) only.** The bound is half the largest stack cost a module runs on Node. | A browser with a smaller stack, often JavaScriptCore (Safari), can trap during a frame on a program that `toWasm` accepted. The host contract names this. | The browsers that run moveby's page, plus Node. |
+| OQ18: how does `snapshots()` name a block? | **By its file index, `when`, on both paths.** `evaluate` and wasm report the same entries. The index is absolute, and it does not change during a frame run (owner). No report holds a `file:line`. Phase 5. | `evaluate`'s report changes shape: a `file:line` becomes a number. Its readers change with it: two vitest tests, rows `DELTA-21` and `DELTA-24`, one handbook line, `delta.md`. No `e2e` step reads the report. | The file index on wasm only: the two reports differ, and a host that changes backend sees it. The table carries `at`: a `file:line` ships in the module. `loadWasm(bytes, { at })`: a second input to keep in step with the module. |
+| OQ19: what is the key that holds a block's index? | **`index`.** An entry is `{ index, values }` on both paths. | The edits OQ18 already owes name the new key. No reader survives OQ18 unchanged, so the rename adds no break of its own. | Keep `at`, with a number: a number under a name that meant `file:line`. `when`: one word with the `Bytecode`, but a time-like word for a position. |
+| OQ20: does the manifest map a block's index to its `file:line`, and where is it built? | **Yes: `Manifest.blocks` is `{ index, at }[]` in file order. This plan's phase 5 builds it.** | This plan's write-set gains `C`, a different surface, for one field of the manifest (`src/compile.ts:199`–`203`). The map lands in phase 5, and not before. Fork I′ of the redesign grows by one additive field. | A plan of its own: it could ship before phase 5, at the cost of one more plan. Not now: `Bytecode.blocks[k].at` is the map, and a host reads the `Bytecode` for it. |
+| OQ15: is the language's math a plan of its own? | **No. It stays here, as phase 7.** | It cannot start before this plan's T3. Phase 7 collides with other plans on `F`, `A` and `D` at its time. | A plan of its own, `language-math`. |
 
 ### The module layout
 
@@ -223,25 +318,31 @@ exactly. **Cost:** the algorithm cannot lean on any other `Math` function.
 
  memory    one, exported as "$memory", fixed size, never grows
              byte 0           in[0 .. W)      the input record: state fields, static inputs,
-                                              then snapshot slots (OQ5 decides who writes them)
-             byte 4·W         out[0 .. L)     one f32 per leaf, in output-table order
-             byte 4·(W + L)   module-private, each region only under the answer named:
-                              cache[0 .. L)   phase 8, OQ2 (ii)
-                              last[0 .. n)    phase 8, OQ8 (b): the state slots only
-                              on[0 .. B)      OQ5 (a): one i32 flag per delta block
-                              memo            OQ7 (b): a flag and a value per zero-argument function
-                              tables          the math tables, if OQ9's algorithm has any (data segment)
+                                              then snapshot slots (the delta step writes them)
+             byte 4·W         out[0 .. L)     one f32 per leaf, in output-table order.
+                                              It is also the cache: a skipped leaf keeps its value
+             byte 4·(W + L)   module-private:
+                              last[0 .. n)    the state slots of the frame before
+                              on[0 .. B)      one i32 flag per delta block
+                              memo            one i32 flag and one f32 value per zero-argument
+                                              function, leaves included
+                              tables          the math tables (data segment)
+                              counts[0 .. 3L) the debug build only: runs, skips, calls per leaf.
+                                              Last, so every other address is the same in both
+                                              builds
 
- globals   $fresh   mut i32 = 1                 phase 8 only
+ globals   $fresh   mut i32 = 1
 
  funcs     i               one per Bytecode.funcs[i]
-           F               $init(t0 … t(k-1))   writes in[n … W);  phase 8: sets $fresh = 1
-           F + 1           $fill(s0 … s(n-1))   writes in[0 … n), runs the leaves, writes out[]
-           F + 2 …         $sin $cos $exp $pow, and $mod under OQ4 (b): only those the program calls
+           F               $init(t0 … t(k-1))   writes in[n … n+k), clears on[], sets $fresh = 1
+           F + 1           $fill(s0 … s(n-1))   the frame: see What $fill does
+           F + 2           $reset()             clears on[]
+           F + 3 …         $sin $cos $exp $pow $mod: only those the program calls
 
- exports   "$memory", "$init", "$fill", and each leaf under its output path:
-           "camera_y", "tree_1.z"
-           no table · no start function
+ exports   "$memory", "$init", "$fill", "$reset"
+           no export per leaf · no table · no start function
+
+ custom    "moveby.host"   the host table, in the binary form below
 
  W = Bytecode.stateArity · n = state fields · k = static inputs
  s = snapshot slots (W = n + k + s; s = 0 for a program with no delta)
@@ -249,13 +350,15 @@ exactly. **Cost:** the algorithm cannot lean on any other `Math` function.
 ```
 
 **The module has no imports.** Any engine instantiates it with an empty import object. The math
-functions come after `$fill`, so the index of a program function is its index in `funcs`. A
+functions come after `$reset`, so the index of a program function is its index in `funcs`. A
 program that calls no transcendental has no math function. **Cost:** a math function's index
 depends on which of the others the program calls. Only `toWasm` reads those indices.
 
-**A math table sits in the exported memory.** A host that writes into it changes the four
-functions, with no error. This is the hazard of OQ2 and OQ8 again. The host must treat the
-region as read-only.
+**Three regions are read-only for the host:** `out[]`, the memo and the math tables. A host that
+writes into one of them changes later values, with no error. The module cannot stop it, because
+the memory is exported and the module may not trap. The host contract says so (What a host still
+needs, point 3). `in[]` and `last[]` are not on that list: a host write into `in[]` lasts until
+the next `$fill`, because the change test reads `last[]`.
 
 **The input record lives in memory.** Any function can read any slot, so every function needs the
 record. `LoadState(i)` becomes `f32.load` at the constant address `4·i`. `$fill` and `$init` take
@@ -267,20 +370,61 @@ overwrites every state slot before it runs a leaf.
   module needs a memory anyway. One home for the record is simpler than globals plus memory.
 - The host writes `in[]` itself, and `$fill` takes no parameters: lost. A host that is not
   JavaScript must then know the byte offsets. With parameters it needs only the field order,
-  which `Bytecode.stateFields` gives.
+  which the host table gives.
 
-**The memory never grows.** `toWasm` sizes it from `W`, `L`, `B` and the private regions that the
-answers select, rounded up to whole 64 KiB pages. Every address in the module is a compile-time constant below that size.
+**The memory never grows.** `toWasm` sizes it from `W`, `L`, `B`, the memo, the tables and, in the
+debug build, the counts, rounded up to whole 64 KiB pages. Every address in the module is a
+compile-time constant below that size.
 
-**The module's own exports start with `$`.** An author can name an output `fill`, `init` or
-`memory`. No identifier can spell a `$`, so `$fill`, `$init` and `$memory` never collide with a
-leaf export. This is the rule that keeps `$kind` and `$args` apart from properties
-(`src/evaluate.ts:101`–`104`).
+**No output name is an export name.** So an author can name an output `fill`, `init`, `reset` or
+`memory` and meet no collision. `let` functions, spring helpers and leaves are all internal.
 
-**One export per leaf, under its output path.** A wasm export name is any string, so `tree_1.z` is
-a legal name. Moveby decisions 42 and 57 ask for one export per property. What the export returns
-once `$fill` keeps per-frame state is open (OQ14). `let` functions and spring helpers are not
-exported.
+### The host table
+
+The custom section `moveby.host` holds what a host needs and the code cannot hold:
+
+- the names of the state fields and of the static inputs, in wire order;
+- the byte offset of `out[]`, and the path of each leaf in `out[]` order;
+- for each object, its `$kind`: a static input's slot, or a call name and its literal `$args`;
+- for each `delta` block, its file index (`when`), and the name and snapshot slot of each field
+  it names;
+- a format version.
+
+It holds no `file:line` of a declaration. The redesign's fork I gives those to the build alone, and
+the owner kept that part when reopening fork I for the module (2026-12-01). `loadWasm(bytes)` reads
+the section with `WebAssembly.Module.customSections` and refuses a module whose section is missing
+or has an unknown version.
+
+**The binary form (owner, 2026-12-01, OQ16).** It reuses the module's own encodings: `u` is an
+unsigned LEB128, `str` is `u` bytes of UTF-8 after a `u` length, `f32` is four bytes, little-endian.
+
+```
+ table    = version:u  state:vec(str)  static:vec(str)  outOffset:u  leaves:vec(str)
+            objects:vec(object)  blocks:vec(block)
+ object   = name:str  firstLeaf:u  leafCount:u  kind
+ kind     = 0x00 slot:u                          a name kind: a static input's slot
+          | 0x01 name:str  args:vec(arg)         a call kind
+ arg      = 0x00 f32  |  0x01 str
+ block    = when:u  fields:vec(field)            the block's file index
+ field    = name:str  snap:u
+ vec(x)   = count:u, then count × x
+```
+
+`version` is `1`. A leaf's path is its field name, or `object.property`. `out[k]` is leaf `k`, at
+`outOffset + 4·k`. **Cost:** a layout to keep in step with `loadWasm`'s reader. A phase 1 test
+encodes and decodes every example's table and compares the two.
+
+**A block's index is absolute (owner, 2026-12-01, OQ18).** `when` is the block's position among
+the `delta` blocks of its source file. The compiler fixes it before it sorts the blocks by
+dependency (`src/compile.ts:1113`–`1123` sorts; `:1227` keeps `when` as the file index).
+`$fill` steps the blocks in table order, and `on[i]` follows the table. `snapshots()` reports
+`when`, sorts by it, and never reports `i`. So the number a host reads for a block is the same on
+every frame, whatever the table order and whatever other blocks are on. `evaluate` reports the
+same index (OQ18, amended 2026-12-01), so the two paths give the same entries, `{ index,
+values }` (OQ19). No report holds a `file:line`, and the module holds none. `BlockEntry.at`
+stays on the `Bytecode`, on the build's side of fork I. Only the report drops the line.
+**Cost:** `evaluate`'s report changes shape. A reader that compared `at` to a source line gets a
+number now.
 
 ### The instruction mapping
 
@@ -292,15 +436,16 @@ exported.
 | `Add Sub Mul Div Neg` | `f32.add f32.sub f32.mul f32.div f32.neg` |
 | `Lt Gt Le Ge Eq` | `f32.lt f32.gt f32.le f32.ge f32.eq`, then `f32.convert_i32_u` |
 | `JumpIfFalse … Jump …` | `f32.const 0`, `f32.ne`, `if (result f32) … else … end` |
-| `Call { target }` | `call (the index of target in funcs)` |
+| `Call { target }`, `arity > 0` | `call (the index of target in funcs)` |
+| `Call { target }`, `arity = 0` | the memo: if the flag is set, load the value; else call, store, set the flag |
 | `Ret` | the final `end` of the function |
 | `Abs Sqrt` | `f32.abs f32.sqrt` |
 | `Max Min` | `f32.max f32.min` |
 | `Clamp` | `f32.max` with `lo`, then `f32.min` with `hi`, as `x.max(lo).min(hi)` |
 | `Sign Step Mix Select` | short sequences on scratch locals |
-| `Sin Cos Exp` | `call $sin`, `call $cos`, `call $exp`: the module's own functions (phase 7) |
-| `Pow` | `call $pow`, which holds the question-8 test (phase 7) |
-| `Mod` | OQ4 decides. WebAssembly has no float remainder [WASM-BIN]. |
+| `Sin Cos Exp` | `call $sin`, `call $cos`, `call $exp`: the module's own functions (phase 8) |
+| `Pow` | `call $pow`, which holds the question-8 test (phase 8) |
+| `Mod` | `call $mod`, the exact remainder, then `r < 0 → r + abs(b)` (phase 8) |
 
 **A `Push` is written by its bits.** After the fold, `v` can be `-0`, `NaN` or an infinity. The
 encoder writes `Math.fround(v)` through a `DataView` in little-endian order, so `-0` keeps its sign.
@@ -316,148 +461,155 @@ per `if`.
 
 **The `pow` ruling is part of the algorithm.** When `a` is `1` or `-1` and `b - b` is not equal to
 itself (so `b` is NaN or infinite), `pow` gives `1` (question 8, D16). `$pow` and the TypeScript
-copy both test this first, so every host gets the ruled value.
+side both test this first, so every host gets the ruled value.
 
 ### What `$fill` does
 
 ```
 $fill(s0 … s(n-1)):
-    store s0 … s(n-1) into in[0 … n)
-    for each leaf k, in output-table order:
-        out[k] = call leaf_k                       ── phase 8 changes this line, see below
+    1  for each state slot i in 0 … n:                      one i32 local c_i per slot
+           c_i = $fresh  OR  (bits(s_i) ≠ i32.load last[i])
+           store s_i into in[i] and into last[i]
+    2  for each delta block, in table order:                phase 5
+           clear the memo flags;  run the block's condition
+           on a rising edge, for each snapshot slot s of the block:
+               c_s = $fresh  OR  (bits(field) ≠ i32.load in[s]);  store the field into in[s]
+           on[b] = the condition is not 0
+    3  clear the memo flags
+       for each leaf k whose reads did not change:           phase 9
+           copy out[k] into k's memo value and set its flag;  skips[k]++ in the debug build
+    4  for each leaf k whose reads changed, in output-table order:
+           out[k] = run leaf_k;  runs[k]++ in the debug build
+    5  $fresh = 0
 ```
 
-A leaf that reads another leaf calls it, as in the bytecode. So a property read by ten readers
-runs eleven times per frame, as in `evaluate` before D11 and in `runtime/` today.
+Static slots have no `c_i`: `$init` is their only writer, and it sets `$fresh`. A snapshot slot's
+`c_s` is `$fresh` in a frame with no rising edge for its block.
 
-**The work grows with the number of call paths, not the number of functions.** A function that
-two callers read, each read by two callers, runs four times. Each new level doubles the count.
-`evaluate` runs it once per frame, because of its memo (D11). No step ceiling exists: the owner
-removed it in D15, because a ceiling fired on a legal program of this kind. So a program that
-`evaluate` draws fast can make one `$fill` slow. OQ7 decides whether the module keeps a memo.
+A leaf has a memo value of its own, apart from `out[k]`. So a `Call` from a block condition in
+step 2 never writes `out[]`. **Cost:** one word per leaf, and one copy per skipped leaf in each
+frame.
 
-### Phase 8 — the `leaf-memo` skip inside `$fill` (only under OQ1 a)
+**The memo follows `draw` exactly.** Each condition gets a cleared memo, and so does the leaf pass
+(`src/evaluate.ts:156`–`162`, `:185`). A skipped leaf is in the memo before any leaf runs, so a
+changed reader reads its value and does not enter it (`@MEMO-11`). A changed leaf runs on its own
+turn even when a reader already entered it through a `Call`, and that own-turn run sets no memo
+flag: in `draw` only a `Ret` back to a `Call` stores a value (`src/evaluate.ts:533`–`544`). In
+`@MEMO-11`'s first frame, `a` runs on its turn and `b` then enters it once more, so `a` has one
+`calls`. These rules keep the counts of the debug build equal to `stats()`. **Cost:** a changed
+leaf that another changed leaf reads runs twice in that frame, as it does in `draw`.
 
-`leaf-memo` (phase 1) gives each leaf a read-set, `reads`, in the output table. `toWasm` turns
-each read-set into constant code. The set never reaches the module as data.
+**The work grows with the number of functions, not with the call paths.** Without the memo, a
+function that two callers read, each read by two callers, runs four times, and each new level
+doubles the count. With the memo, each zero-argument function runs at most once per frame from a
+`Call`. No step ceiling exists: the owner removed it in D15.
 
-**Each value is kept once.** This is the layout of `instance-memory` (its Architecture › The
-layout), which the owner ordered this plan to take on 2026-11-30. The module holds no full copy
-of last frame's record:
-
-```
- in[] slot      what holds last frame's value        how its change bit c_i is set
- ─────────      ─────────────────────────────        ─────────────────────────────
- state  0..n    in[i] until $fill writes it          compare before the write (OQ8 picks the copy)
-                — or last[i] under OQ8 (b)
- static n..n+k  in[i], written by $init only         no compare: c_i = $fresh
- snap   n+k..W  in[i] is delta's own store           the step sets it when it writes the slot
-                (OQ5 a: no second copy)              on a rising edge; else c_i = $fresh
-```
-
-```
-$fill(s0 … s(n-1)):
-    for each state slot i in 0 … n:                 one i32 local per slot
-        c_i = $fresh  OR  (bits(s_i)  ≠  i32.load in[i])     OQ8 (b): i32.load last[i]
-        store s_i into in[i]                                  OQ8 (b): also into last[i]
-    OQ5 (a): step each block in table order. On a rising edge, for each snapshot slot s:
-        c_s = $fresh  OR  (bits(new)  ≠  i32.load in[s]);  store new into in[s]
-    for each leaf k:
-        if  c_r1 OR c_r2 OR …   for r in reads(k)   an OR chain fixed at compile time;
-            cache[k] = call leaf_k                  a static slot in the set tests $fresh only
-        out[k] = cache[k]                           under OQ2 (ii); under (i), out[] is the cache
-    $fresh = 0
-```
+**The change test.**
 
 - **The compare is on bits.** `i32.reinterpret_f32` and `i32.load` give the same four bytes as
   the `f32`. So `+0` and `-0` differ, and two equal NaN bit patterns are equal. This is
   `Object.is` with one difference: two NaNs with different bits count as a change. That runs a
   leaf that could skip, and it is never stale.
-- **The compare sees the value after rounding.** `$fill`'s parameters are `f32`, so a host
-  value arrives rounded [JS-API]. `Instance.draw` compares the raw host value
-  (`src/evaluate.ts:184`), and `instance-memory` keeps that (its OQ2 a). A change below `f32`
-  precision therefore runs a leaf in TypeScript and skips it here. Both give the same bits. Only
-  a `skips` count could differ (OQ3 b).
-- **`$fresh`** makes the first `$fill` after `$init` run every leaf. `$init` is the only writer
-  of the static slots, and it sets `$fresh`. So a static slot needs no compare, and no copy.
-- **A snapshot slot needs no copy.** Under OQ5 (a), the step writes a slot only on a rising
-  edge, and it sets the change bit at that moment. Between edges the slot does not change.
-  After `$reset`, the old value stays in the slot, and the next rising edge compares with it.
-  This is the rule of `instance-memory` (its Architecture › Why each decision matches today's).
-- **A changed leaf that reads an unchanged leaf calls it.** The call runs the unchanged leaf's
-  code again. `Instance.draw` does not: it gives the caller the stored value
-  (`src/evaluate.ts:185`–`194`). Both give the same bits. Only the work and the counts differ.
-  Reading `cache[]` there needs a second body per leaf, and this plan does not take it
-  (Non-goals).
-- **Two implementations of the skip rule exist:** `Instance.draw` and this code. Both are tested
-  against an oracle that skips nothing, so neither can drift without a red test. For a program
-  with no `delta`, the oracle is `evaluate`. For a program with `delta`, OQ5 decides.
+- **The compare sees the value after rounding.** `$fill`'s parameters are `f32`, so a host value
+  arrives rounded [JS-API]. `Instance.draw` compares the raw host value (`src/evaluate.ts:184`). A
+  change below `f32` precision therefore runs a leaf in TypeScript and skips it here. Both give
+  the same bits. Only a `skips` count of the debug build could differ.
+- **Each value is kept once.** This is the `instance-memory` layout (its Architecture › The
+  layout), with one change that OQ8 made: the state slots keep a private copy, `last[]`, because
+  the memory is exported.
+
+```
+ in[] slot      what holds last frame's value        how its change bit is set
+ ─────────      ─────────────────────────────        ─────────────────────────
+ state  0..n    last[i]                              compare, then write in[i] and last[i]
+ static n..n+k  in[i], written by $init only         no compare: $fresh
+ snap   n+k..W  in[i] is delta's own store           the step sets it when it writes the slot
+```
+
+- **A snapshot slot needs no copy.** The step writes a slot only on a rising edge, and it sets the
+  change bit at that moment. After `$reset`, the old value stays in the slot, and the next rising
+  edge compares with it. This is the rule of `instance-memory` (its Architecture › Why each
+  decision matches today's).
+- **The oracle.** For a program with no `delta`, the tests compare with `evaluate`, which skips
+  nothing. For a program with `delta`, they compare each frame with a fresh `init(…).draw` that
+  gets the same state sequence. The skip rule then exists twice, in `draw` and in the module, and
+  neither can drift without a red test.
 
 ### What `toWasm` refuses
 
-`toWasm` throws on four shapes that the compiler never produces:
+`toWasm` throws on five shapes:
 
 - a jump outside the `emitBranch` shape,
 - a backward jump,
 - a `Ret` before the last instruction of a function,
-- a call cycle.
+- a call cycle,
+- a call path whose stack cost is over the bound (phase 4).
 
-A throw means a compiler bug (§10, the TypeScript craft rule). The cycle check and the jump check
-keep commitments 5 and 6 true for a `Bytecode` object that was built by hand.
+The first four never come from the compiler. A throw there means a compiler bug (§10, the
+TypeScript craft rule), and the checks keep commitments 5 and 6 true for a `Bytecode` object
+that was built by hand. The fifth comes from a legal program, so it is a diagnostic that names the
+costliest path, not a throw. **Cost:** a legal program that `evaluate` draws can be refused on the
+wasm path.
+
+**The stack cost of a path, not its call count.** The stack one wasm frame uses depends on its
+locals and on its operand height, so a short path of wide frames can use more stack than a long
+path of narrow ones. Proof B bounds two things for the same reason: the depth and the frame slots
+(`runtime/src/verify.rs:31`–`35`). `toWasm` gives each function a cost, its locals plus its largest
+operand height, and sums the costs along each call path. The suite has wide frames: `@LIM-07`
+nests 200 deep in one expression, and `@LIM-08` has 2,000 terms. Phase 4 measures Node's budget
+with the widest frame that `toWasm` can emit (OQ17), so a narrow test frame cannot hide it.
 
 ### The loader
 
-`loadWasm(bytes, bytecode)` returns `{ init(statics) }`. `init` returns `{ draw(state) }`, the
-same surface as `src/evaluate.ts`. The module carries no names (redesign fork I), so the wrapper
-reads them from `bytecode.outputs`, `stateFields` and `staticInputs`.
+`loadWasm(bytes)` reads the host table and returns `{ init(statics) }`. `init` returns
+`{ draw(state), reset(), snapshots() }`, and `stats()` too on a debug build.
 
-1. (OQ13 a.) `init` checks every declared static name as an own key, and throws `InitError` for a missing
-   one, as `src/evaluate.ts:117` does. It instantiates the module with an empty import object, then calls
-   `$init`. Each `init` makes its own instance, so two instances share no memory.
-2. `draw` refuses a short state with the message that `evaluate` uses (`src/evaluate.ts:148`–`151`). It
-   calls `$fill`, reads `out[]` through one `Float32Array` view, and builds a fresh record. The
-   record rule (`$kind`, `$args`, the own-property write) comes from one helper that
-   `src/evaluate.ts` exports, so the two paths cannot disagree on the record's shape.
+1. `init` checks every declared static name as an own key, and throws `InitError` with code
+   `static_input_missing` for a missing one, as `src/evaluate.ts:117` does. It instantiates the
+   module with an empty import object, then calls `$init`. Each `init` makes its own instance, so
+   two instances share no memory.
+2. `draw` refuses a short state with the message that `evaluate` uses
+   (`src/evaluate.ts:148`–`151`). It calls `$fill`, reads `out[]` through one `Float32Array` view,
+   and builds a fresh record. The record rule (`$kind`, `$args`, the own-property write) comes
+   from one helper that `src/evaluate.ts` exports, so the two paths cannot disagree on the
+   record's shape.
+3. `reset` calls `$reset`. `snapshots` reads `on[]` and the snapshot slots, and builds the report
+   with the helper that `src/evaluate.ts` exports for its own `snapshots`. The helper reports
+   each block by its file index `when`, on both paths (OQ18). An entry is `{ index, values }`
+   (OQ19).
 
 A raw call to `$fill` skips the length check. A missing field then arrives as NaN. Constraints
 names this cost.
 
 ### What a host still needs
 
-The module has no imports. It is not yet self-sufficient. A host needs four things from outside
-its code:
+The module has no imports and carries its host table. A host that is not JavaScript still needs
+three things from outside the code:
 
 ```
                 ┌──────────── module.wasm ────────────┐
  host ──$init──►│ in[]  statics                        │
       ──$fill──►│ in[]  state ─► leaves ─► out[]       │──► host reads out[]
+                │ custom section: the host table       │
                 └──────────────────────────────────────┘
         ▲ needs, from outside the code:
-        1  the table: field order, out[] offset, leaf order, $kind, $args, block names   OQ11
-        2  the wrapper rules: InitError, the short-state check, the record shape         OQ11, OQ13
-        3  the contract: call order, read-only regions                                  host docs
-        4  a stack deep enough for the deepest call path                                OQ12
+        1  the wrapper rules: InitError, the short-state check, the record shape
+        2  the contract: call order, read-only regions
+        3  a stack large enough for the costliest call path that toWasm accepts
 ```
 
-1. **The table.** Only `Bytecode` holds the names and order of the state fields and static
-   inputs, the `out[]` offset (`4·W`) and its leaf order, each object's `$kind` (a static slot,
-   or a call name and its literal `$args`), and the `delta` block names. The module has no
-   strings, so the call name and `$args` cannot live in its code. The owner's fork I
-   (`.claude/docs/moveby-lang-redesign-20261129.md` §7) says the module carries no manifest.
-   OQ11 decides whether the module carries this table.
-2. **The wrapper rules.** `InitError`, the short-state check and the record shape live in
+1. **The wrapper rules.** `InitError`, the short-state check and the record shape live in
    `loadWasm`. A host that is not JavaScript writes them again from the table. In another
    engine, a call with too few arguments can be a call error, not NaN.
-3. **The contract.** These rules hold for every host, and the module cannot enforce them,
+2. **The contract.** These rules hold for every host, and the module cannot enforce them,
    because it may not trap:
    - Call `$init` once before the first `$fill`. If not, every static input reads as `0`.
-   - Pass the state fields to `$fill` in `Bytecode.stateFields` order, as `f32`.
-   - Do not write into the math tables, into `out[]` under OQ2 (i), into `in[]` under OQ8 (a),
-     or into the memo flags under OQ7 (b).
-   Phase 7 writes the contract into `README.md`.
-4. **The stack.** Each engine has its own call-stack size. A deep, legal call graph can trap in
-   one engine and run in another. That is a draw-time error (commitment 8), and it differs by
-   host. OQ12 decides the bound.
+   - Pass the state fields to `$fill` in the table's order, as `f32`.
+   - Do not write into `out[]`, the memo or the math tables. Read `out[]` only.
+   Phase 8 writes the contract into `README.md`.
+3. **The stack.** `toWasm` refuses a call path whose stack cost is over the bound (OQ12). The
+   bound is measured on Node only (OQ17). A browser engine with a smaller stack, often
+   JavaScriptCore, can still trap during a frame. The contract names this risk.
 
 ### Why the tests may use exact equality
 
@@ -466,28 +618,28 @@ rule does not apply to this comparison, for three reasons:
 
 1. For `+ − × ÷ √` on `f32` inputs, one `f64` operation and one rounding give the correctly rounded
    `f32` result [Figueroa]. WebAssembly computes the same operations in `f32` directly [WASM-NUM].
-2. For `sin`, `cos`, `exp` and `pow`, both sides run the same algorithm, step for step, with
-   only exact operations (Architecture › The forks the owner closed). `f32.demote_f64` and
-   `Math.fround` both round to nearest, ties to even [WASM-NUM] [ECMA-262]. So the same input
-   bits give the same output bits, in any engine. OQ10 decides how the two copies stay the same.
+2. For `sin`, `cos`, `exp` and `pow`, both sides run one list of steps from `src/math.ts`, with
+   only exact operations. `f32.demote_f64` and `Math.fround` both round to nearest, ties to even
+   [WASM-NUM] [ECMA-262]. So the same input bits give the same output bits, in any engine, if each
+   operation of the list gives the same bits on both sides. The phase 7 tests pin each operation.
 3. A NaN payload is not deterministic in WebAssembly [WASM-NUM]. The tests treat any NaN as equal
    to any NaN.
 
-Reason 2 holds on every host, not only in one Node process. It fails only if the two copies of
-the algorithm differ in one step, and the phase 7 tests compare them.
+`Mod` needs no shared list: the truncated remainder of two floats is exact, so any correct
+algorithm gives the bits of JavaScript `%`.
 
 ## Implementation Plan
 
 Each phase is one end-to-end step: a program that failed before runs after it (memory:
-`feedback-commit-by-feature`). Every test goes into `test/wasm.test.ts`. Its helper
-`agree(source, statics, states)` draws each state through `loadWasm` and compares the record
-with `evaluate(bytecode, [...state, ...statics])`: the same keys, the same bits, or both NaN. Every
-state in a test has exactly the declared width. `evaluate` is the oracle only for a program with no
-`delta`. OQ5 decides the oracle for a program with `delta`.
+`feedback-commit-by-feature`). Every wasm test goes into `test/wasm.test.ts`. Its helper
+`agree(source, statics, states)` draws each state through `loadWasm` and compares the record: with
+`evaluate(bytecode, [...state, ...statics])` for a program with no `delta`, and with a fresh
+`init(bytecode, statics).draw` for a program with `delta`. The same keys, the same bits, or both
+NaN. Every state in a test has exactly the declared width.
 
 **A constant program tests only `f32.const`.** The fold computes it at compile time, so
 `out field y = 2 + 3 * 4` compiles to `Push 14, Ret`. A test of an instruction compiles with
-`compile(ast, { fold: false })` (`src/compile.ts:556`), or reads its operands from the state.
+`compile(ast, { fold: false })` (`src/compile.ts:690`), or reads its operands from the state.
 
 **Both gates apply to every phase.** The test gate is the named command **and** `npm run check`.
 The comprehension gate names only a topic. The agent writes the exact question, three lines or
@@ -497,10 +649,12 @@ shorter, at the phase boundary, so the owner cannot predict it.
 
 Build:
 
-- the encoder and the full module layout, with no imports, `$memory`, `$init` (no parameters
-  yet) and `$fill` (no parameters yet);
-- `toWasm` for `Push`, `Add`, `Sub`, `Mul`, `Div`, `Neg`, `Ret`; one export per field leaf;
-- `loadWasm` with `init` and `draw`, for fields only;
+- the encoder and the module layout, with no imports, `$memory`, `$init` (no parameters yet) and
+  `$fill` (no parameters yet);
+- `toWasm` for `Push`, `Add`, `Sub`, `Mul`, `Div`, `Neg`, `Ret`; one `out[]` slot per field leaf;
+- the host table in its custom section, in the binary form, for fields only, and its reader in
+  `loadWasm`;
+- `loadWasm(bytes)` with `init` and `draw`, for fields only;
 - the record helper, moved out of `evaluate` into an export of `src/evaluate.ts`;
 - the exports from `src/index.ts`.
 
@@ -511,26 +665,30 @@ Test gate: `npx vitest run test/wasm.test.ts -t "wasm: fields and arithmetic"`
   `0 / 0`, and implicit multiplication. They compile with the fold off, so each instruction runs.
 - `a folded Push of -0, NaN and ±Infinity keeps its value`. The same cases with the fold on.
 - `the module validates and has one memory that never grows`.
-- `outputs named fill, init and memory validate and draw`.
-- `each field leaf is an export under its name`.
+- `outputs named fill, init, reset and memory validate and draw`.
+- `the module exports no output name`.
+- `loadWasm refuses a module with no host table, or with an unknown version`.
+- `the host table decodes to what was encoded`, for every example, byte for byte on a second
+  encode.
 
-Comprehension gate topic: the bytes of one `f32.const`, and why `$fill` cannot collide with a
-field export.
+Comprehension gate topic: the bytes of one `f32.const`, and how the host finds the value of one
+field in `out[]`.
 
 ### Phase 2 — state, comparisons and branches
 
 Build: the `$fill` parameters, `LoadState` as a memory load, the five comparisons, the
-`emitBranch` rebuild as `if/else`, the refusal of every other jump shape, and the short-state
-check in `draw`.
+`emitBranch` rebuild as `if/else`, the refusal of every other jump shape, the state names in the
+host table, and the short-state check in `draw`.
 
 Test gate: `npx vitest run test/wasm.test.ts -t "wasm: state and branches"`
 
-- `$fill takes the state fields as parameters, in declaration order`. It asserts `$fill.length`.
+- `$fill takes the state fields as parameters, in the table's order`. It asserts `$fill.length`.
 - `a short state is refused with the evaluate message`.
 - `comparisons yield one or zero`.
 - `any non-zero condition takes the first arm, NaN included`.
 - `a four-arm piecewise chain agrees with evaluate on every interval`.
 - `a WHEN override agrees with evaluate on both sides of its condition`.
+- `a right-nested if chain two hundred deep agrees with evaluate`, as `@LIM-07`.
 - `a jump outside the if/else shape is refused`. The input is hand-built: a backward `Jump`, and a
   `Jump` with no `JumpIfFalse` before it.
 
@@ -538,24 +696,29 @@ Comprehension gate topic: how `toWasm` finds the two arms from the two jump targ
 
 ### Phase 3 — static inputs and objects
 
-Build: the `$init` parameters, the static slots, the missing-input check that OQ13 selects, one `out[]` slot
-and one export per object property, and the object record with `$kind` and `$args`.
+Build: the `$init` parameters, the static slots, the `InitError` check in `init`, one `out[]` slot
+per object property, the static names and each object's `$kind` and `$args` in the host table,
+and the object record.
 
 Test gate: `npx vitest run test/wasm.test.ts -t "wasm: static inputs and objects"`
 
-- `$init takes the static inputs as parameters, in declaration order`.
-- `a missing static value throws InitError with code static_input_missing` (OQ13 a), or
-  `$init returns the index of the first missing static value` (OQ13 b).
+- `$init takes the static inputs as parameters, in the table's order`.
+- `a missing static value throws InitError with code static_input_missing`.
 - `a field that reads a static input agrees with evaluate`.
 - `a name kind gives the static value as $kind, every frame`.
 - `a call kind gives its name and a fresh $args array every frame`.
 - `two instances of one module share no memory`.
+- `the host table has no file:line`.
 
 Comprehension gate topic: where in memory a static input sits, and which call writes it.
 
-### Phase 4 — functions, `let`, and reads between outputs
+### Phase 4 — functions, `let`, reads between outputs, the memo and the depth bound
 
-Build: `LoadLocal`, `StoreLocal`, `Call`, the local declarations, and the call-cycle refusal.
+Build: `LoadLocal`, `StoreLocal`, `Call`, the local declarations, the call-cycle refusal, the
+per-frame memo of zero-argument calls (OQ7), and the depth bound (OQ12): `toWasm` finds the call
+path with the largest stack cost and refuses a program above the bound. The bound is half the
+largest stack cost a module runs on Node (OQ17). The measurement is part of this phase, and its
+result goes into this plan's status section.
 
 Test gate: `npx vitest run test/wasm.test.ts -t "wasm: functions and reads"`
 
@@ -564,12 +727,52 @@ Test gate: `npx vitest run test/wasm.test.ts -t "wasm: functions and reads"`
 - `a caller reads its own locals after a call returns`.
 - `a property reads a sibling and another object's property`.
 - `a diamond call graph agrees with evaluate`.
+- `a read fan-out twenty levels deep runs each level once per frame`, as `@LIM-03`, over a state
+  field so that the fold keeps the calls.
+- `a call fan-out through a function with an argument agrees with evaluate`, as `@LIM-06`.
+- `a call path one unit of cost above the bound is refused with a diagnostic that names it`, for a
+  long path of narrow frames and for a short path of wide frames.
 - `a call cycle in hand-built bytecode is refused`.
 
 Comprehension gate topic: what `$fill` runs when `tree_1.z` reads `tree_1.y`, and how many times
 `tree_1.y`'s code runs in one frame.
 
-### Phase 5 — the builtins that wasm can express
+### Phase 5 — `delta` blocks in `$fill`, `reset` and `snapshots`
+
+Build: `on[]`, the step in `$fill` (each condition with a cleared memo, the rising-edge write of the
+snapshot slots), the reset of `on[]` in `$init`, the `$reset` export, the block names and fields in
+the host table, `reset()` and `snapshots()` in `loadWasm`, and the report helper moved out of
+`src/evaluate.ts` into an export that both paths use. `evaluate`'s `snapshots()` reports the
+block's file index through the same helper (OQ18): `SnapshotEntry` becomes `{ index, values }`
+(OQ19), and with it the two tests that read `at` (`test/compile.test.ts:2115`, `:2955`), rows
+`DELTA-21` and `DELTA-24` in `e2e/CASES.md`, `docs/02-language.md:205`–`207` and the
+`snapshots()` lines of `delta.md`. The manifest gains `blocks: { index, at }[]` in file order
+(OQ20): the type at `src/compile.ts:199`–`203`, the builder at `:1191`–`1212`, a test, and the
+manifest sentence of `docs/02-language.md:263`–`265`.
+
+Test gate: `npx vitest run test/wasm.test.ts -t "wasm: delta"`
+
+- `every scenario program of e2e/features/delta.feature agrees with a fresh init().draw on its
+  frames`.
+- `examples/delta.moveby agrees with a fresh init().draw over 400 seeded frames`.
+- `two blocks on one field keep separate snapshots`.
+- `reset makes the next true frame a rising edge`.
+- `snapshots reports each block that is on, in file order, with an own key per field`. Each entry
+  is `{ index, values }`, and `index` is the block's file index.
+- `a block's index is its file position on every frame`. In `examples/delta.moveby` the table
+  runs the second file block first. The `walk` block reports `0` and the `clock` block reports
+  `1`, on a frame where only the `clock` block is on and on a frame where both are on.
+- `evaluate and wasm report the same entries`, over the 400 seeded frames of the example.
+- `two blocks on one line give two entries with two indices`. `DELTA-24` expected one `at` for
+  both; the file index tells the two blocks apart.
+- `no report holds a file:line`. On both paths, an entry has `index` and `values`, nothing else.
+- `the manifest maps each block's index to its file:line`. For `examples/delta.moveby`:
+  `[{ index: 0, at: "delta.moveby:17" }, { index: 1, at: "delta.moveby:18" }]`, whatever the
+  table order. A program with no `delta` block gives `[]`.
+
+Comprehension gate topic: which snapshot slot a rising edge writes, and what `$reset` leaves in it.
+
+### Phase 6 — the builtins that wasm can express
 
 Build: `Abs`, `Sqrt`, `Max`, `Min`, `Clamp`, `Sign`, `Step`, `Mix`, `Select`.
 
@@ -583,25 +786,35 @@ Test gate: `npx vitest run test/wasm.test.ts -t "wasm: builtins"`
 - `max, min and clamp give NaN for a NaN input`. It asserts NaN for `max(sqrt(-1), 1)` and for
   `clamp(sqrt(-1), 0, 1)`, in both backends.
 - `interpolate with every curve agrees with evaluate`. It uses the spring helpers, so it waits for
-  phase 7's `Exp`, `Cos` and `Sin`. It is listed here and runs in phase 7.
+  phase 8's `Exp`, `Cos` and `Sin`. It is listed here and runs in phase 8.
 
 Comprehension gate topic: the NaN path through the lowering of one builtin.
 
-### Phase 6 — the language's `sin`, `cos`, `exp` and `pow`, in TypeScript
+### Phase 7 — the language's `sin`, `cos`, `exp` and `pow`, in TypeScript
 
-This phase changes no wasm code. It makes `evaluate` compute the four functions with the
-algorithm that OQ9 picks, so that phase 7 has an oracle to match. It is a behaviour change of
-`evaluate`: the last bits of a transcendental can move.
+This phase changes no wasm code. It makes `evaluate` compute the four functions with musl's `f32`
+algorithm, so that phase 8 has an oracle to match. It is a behaviour change of `evaluate`: the
+last bits of a transcendental can move.
 
 Build:
 
-- the algorithm in a new file, `src/math.ts`, in the form that OQ10 picks;
-- the `Sin`, `Cos`, `Exp` and `Pow` arms of `src/evaluate.ts` call it, and the header comment of
-  `src/evaluate.ts` says so;
+- the operation list in a new file, `src/math.ts`: `f64`, `f32`, `i32` and `i64` operations, table
+  loads, and a select or a forward branch; its TypeScript interpreter, with `i64` as `BigInt` or as
+  two 32-bit halves;
+- `sinf`, `cosf`, `expf` and `powf` of musl written as lists, with musl's MIT notice;
+- the worst case of `__rem_pio2_large`'s `goto recompute`, found by exhaustion. The operation list
+  cannot hold the loop, so a separate reference port in TypeScript keeps it and counts the passes.
+  That port exists only for this proof and lives with the tests. Every finite `f32` from about
+  2^28·π/2 upward goes through it. The domain is finite, so the largest count is a proof. The list
+  unrolls to that count, and the count goes into this plan's status section;
+- the `Sin`, `Cos`, `Exp` and `Pow` arms of `src/evaluate.ts` call the interpreter, and the header
+  comment of `src/evaluate.ts` says so;
 - the `CLAUDE.md` §10 rule on numbers: the transcendentals are bit-identical between `evaluate`
   and wasm, and stay approximate against the Rust runtime; surface `F` gains `src/math.ts`;
 - `docs/04-bytecode.md:164`, `docs/06-runtime.md:279` and `README.md:176` state the definition;
-- any scenario whose pinned value moves, with its row in `e2e/CASES.md`, re-measured;
+- any scenario whose pinned value moves, with its row in `e2e/CASES.md`, re-measured. On
+  2026-11-30 a probe moved every inexact result by one `f32` step and the suite stayed at 1503 of
+  1503, so few rows are expected to move;
 - the differential test regenerated. Its tolerance against Rust stays.
 
 Test gate: `npx vitest run test/compile.test.ts -t "math: the definition"`, then
@@ -609,419 +822,169 @@ Test gate: `npx vitest run test/compile.test.ts -t "math: the definition"`, then
 
 - `sin, cos and exp give a NaN for a NaN and the IEEE value at ±0 and ±Infinity`.
 - `pow of ±1 to NaN or ±Infinity is 1, and every other IEEE special case holds`.
-- `each function stays within the error bound of OQ9's source, over seeded samples` against
-  `Math.*` in `f64`. The test states the measured largest error.
+- `each function stays under one unit in the last place, over seeded samples`, against `Math.*` in
+  `f64`. The test states the measured largest error.
+- `each operation of the list gives the bits that IEEE 754 defines`, over a grid per operation,
+  `i64` included.
 - `the algorithm calls no Math function but fround, floor, trunc and sqrt`. A source scan.
-- `sin of a huge argument is reduced exactly`: `sin(1e30)` and the other values that OQ9's source
-  names.
+- `sin of a huge argument is reduced exactly`: `sin(1e30)`, and the input of the largest
+  recompute count.
 
 Comprehension gate topic: one step of the range reduction for a given input, and what a fused
 multiply-add there would change.
 
-### Phase 7 — transcendentals in the module, `pow`, the examples, and the binding text
+### Phase 8 — the math in the module, `Mod`, the examples, and the binding text
 
 Build:
 
-- `$sin`, `$cos`, `$exp` and `$pow` as module functions, from `src/math.ts` by OQ10's rule, with
-  no `loop`; each loop of the algorithm unrolled to a proven worst case;
-- the math tables as a data segment, if OQ9's algorithm has any;
+- `$sin`, `$cos`, `$exp` and `$pow`, encoded from the lists of `src/math.ts`, with no `loop`;
+- the math tables as a data segment;
+- `$mod`, an exact remainder as an unrolled sequence with no `loop`, and the `r < 0 → r + abs(b)`
+  fix around it;
 - an amendment to `CLAUDE.md` §10, commitments 3, 5 and 6, that states what holds on the wasm path;
 - one line for `src/wasm.ts` in the `README.md` layout, and a host section in `README.md` with
-  the contract of Architecture › What a host still needs, point 3;
+  the contract of Architecture › What a host still needs, point 2;
 - the module size of each example, recorded in this plan's status section.
 
 Test gate: `npx vitest run test/wasm.test.ts -t "wasm: transcendentals and examples"`
 
 - `sin, cos, exp and pow agree with evaluate bit for bit`. Seeded samples over every binade, and
   the special values. A comment above the test states the three reasons from Architecture.
+- `each operation of the list gives the same bits in wasm as in the interpreter`.
+- `% agrees with evaluate bit for bit`, over the pair classes of `mod-pi-tau` and a zero divisor.
 - `the module of every example has no import section`.
 - `pow of ±1 to NaN or ±Infinity is 1`.
-- `interpolate with every curve agrees with evaluate` (from phase 5).
-- `every example agrees with evaluate on 400 samples`. It uses the ranges in
-  `scripts/differential.mjs`. It needs the `Mod` lowering for `examples/oscillate.moveby` (OQ4).
-  For `examples/delta.moveby` it needs OQ5 (a) or (b). Under OQ5 (c) that example is a
-  `toWasm` refusal test.
+- `interpolate with every curve agrees with evaluate` (from phase 6).
+- `every example agrees with its oracle on 400 samples`. It uses the ranges in
+  `scripts/differential.mjs`.
 
 Comprehension gate topic: why exact equality holds for the transcendentals on every host, and
 what would break it.
 
-One run outside the gate: every `f32` input of `sin`, `cos` and `exp` (2³² each) through both
-copies, 0 differences expected. Record the result in this plan's status section.
+One run outside the gate: every `f32` input of `sin`, `cos` and `exp` (2³² each) through the
+interpreter and the module, 0 differences expected. Record the result in this plan's status
+section.
 
-### Phase 8 — `$fill` skips a leaf whose reads did not change (only under OQ1 a)
+### Phase 9 — `$fill` skips a leaf whose reads did not change, and the debug build
 
 **Depends on `leaf-memo` phase 1**, which adds `reads` to the output table. That plan is
-`implemented`, so the dependency is met. Under OQ1 (b) or (c) this phase does not exist, and the
-plan has seven phases.
+`implemented`, so the dependency is met.
 
-Build: the `cache[]` array, `$fresh`, the compare of each state slot that OQ8 selects, the
-change bit of each snapshot slot in the step (under OQ5 a), the OR chain per leaf, the reset in
-`$init`, and the store into `out[]` that OQ2 selects.
+Build: `last[]`, `$fresh`, the compare of each state slot with `last[]`, the change bit of each
+snapshot slot in the step, the OR chain per leaf, the memo flag of each skipped leaf, and the reset
+in `$init`. Also the debug build of `stats()`: the `{ stats: true }` option, `counts[]`, the three
+increments, and `stats()` in `loadWasm`.
 
 Test gate: `npx vitest run test/wasm.test.ts -t "wasm: skip unchanged leaves"`
 
-- `over every example, 200 seeded frames agree with evaluate`. Each frame changes a random subset
+- `over every example, 200 seeded frames agree with the oracle`. Each frame changes a random subset
   of slots, with values from `0`, `-0`, `NaN`, `±Infinity` and random finite numbers.
 - `a leaf whose reads did not change is not run`. The test writes a sentinel into the leaf's
-  `cache[k]`, draws the same state, and finds the sentinel in the record. A run would overwrite it.
+  `out[k]` through a view, draws the same state, and finds the sentinel in the record. A run
+  would overwrite it. This is also the contract's warning, shown.
 - `+0 to -0 runs the leaves that read the slot`.
 - `the first $fill after $init runs every leaf`.
-- `a host write into out[] does not reach the next frame` (under OQ2 ii).
-- `a host write into a state slot of in[] does not reach the next change test` (under OQ8 b).
-- `a rising edge that stores the old snapshot value again runs no leaf that reads only that
-  slot` (under OQ5 a).
-- `the memory holds no copy of a static slot or a snapshot slot`. It asserts the memory size
-  from `W`, `L` and the regions that the answers select.
+- `a host write into a state slot of in[] does not reach the next change test`.
+- `a rising edge that stores the old snapshot value again runs no leaf that reads only that slot`.
+- `the memory holds no copy of a static slot or a snapshot slot`. It asserts the memory size.
+- `the debug build's stats equal Instance.stats over every example and 200 seeded frames`, and
+  over every scenario program of `e2e/features/memo.feature`.
+- `the release build has no counter, no counts region and no stats()`. It compares the two builds
+  of each example: the release code section equals the debug one with the increments removed.
 
-Comprehension gate topic: why a static slot needs no compare, and what a host write into a state
-slot of `in[]` does to the next frame under OQ8's answer.
+Comprehension gate topic: why a static slot needs no compare, and what a host write into `out[]`
+does to the next frame.
 
 ## Requirements
 
 Functional:
 
-- [ ] `toWasm` output passes `WebAssembly.validate` for every program in `test/wasm.test.ts` and
+- [x] `toWasm` output passes `WebAssembly.validate` for every program in `test/wasm.test.ts` and
       in `examples/`.
-- [ ] For each of those programs and each state of the declared width, the `loadWasm` record
-      equals the `evaluate` record: the same keys, the same bits, or both NaN.
-- [ ] `draw` refuses a short state with the `evaluate` message. Under OQ13 (a), `init` throws
-      `InitError` for a missing static value.
-- [ ] `toWasm` throws on a backward jump, on a jump outside the `emitBranch` shape, and on a call
-      cycle.
-- [ ] An output named `fill`, `init` or `memory` compiles, validates and draws.
-- [ ] `max(sqrt(-1), 1)` gives NaN in `evaluate` and in wasm.
-- [ ] A folded `Push` of `-0`, `NaN`, `Infinity` or `-Infinity` gives the same value in wasm.
-- [ ] `pow` of ±1 to a NaN or infinite power gives `1` in `evaluate` and in wasm.
-- [ ] No module has an import section. Each instantiates with an empty import object.
+- [x] For each of those programs and each state of the declared width, the `loadWasm` record
+      equals the oracle's record: the same keys, the same bits, or both NaN.
+- [x] `loadWasm(bytes)` draws every example with no `Bytecode`.
+- [x] `draw` refuses a short state with the `evaluate` message. `init` throws `InitError` for a
+      missing static value.
+- [x] `toWasm` throws on a backward jump, on a jump outside the `emitBranch` shape, and on a call
+      cycle. It refuses a call path whose stack cost is over the bound, with a diagnostic that names
+      the path.
+- [x] An output named `fill`, `init`, `reset` or `memory` compiles, validates and draws.
+- [x] The module exports no output name. A host reads every value from `out[]`.
+- [x] A program with `delta` draws the frames of a fresh `init(…).draw`. `reset()` behaves as
+      before. `snapshots()` on both paths reports `{ index, values }` per block that is on, in
+      file order, with the block's file index, the same on every frame. No report holds a
+      `file:line`.
+- [x] `manifest.blocks` lists each `delta` block as `{ index, at }` in file order. `index` is the
+      key of a `snapshots()` entry, and `at` is its `file:line`. A program with no block gives
+      `[]`.
+- [x] `max(sqrt(-1), 1)` gives NaN in `evaluate` and in wasm.
+- [x] A folded `Push` of `-0`, `NaN`, `Infinity` or `-Infinity` gives the same value in wasm.
+- [x] `pow` of ±1 to a NaN or infinite power gives `1` in `evaluate` and in wasm.
+- [x] `%` gives the bits of `evaluate` in wasm.
+- [x] No module has an import section. Each instantiates with an empty import object.
 - [ ] `sin`, `cos`, `exp` and `pow` give the same bits in `evaluate` and in wasm, for every input
       the tests try, and for every `f32` input of `sin`, `cos` and `exp` in the one run outside
       the gate.
-- [ ] `src/math.ts` calls no `Math` function but `fround`, `floor`, `trunc` and `sqrt`.
-- [ ] Phase 8, under OQ1 (a): `$fill` runs a leaf only after `$init`, or when a slot in its
-      read-set changed bits.
-- [ ] Under OQ11 (a): `loadWasm(bytes)` draws every example with no `Bytecode`.
-- [ ] Under OQ12 (a) or (b): `toWasm` refuses a program whose deepest call path is over the
-      bound, with a diagnostic that names the path.
-- [ ] `README.md` states the host contract.
+- [x] `src/math.ts` calls no `Math` function but `fround`, `floor`, `trunc` and `sqrt`.
+- [x] `$fill` runs a leaf only after `$init`, or when a slot in its read-set changed bits.
+- [x] A debug build (`{ stats: true }`) gives `stats()` equal to `Instance.stats()`. A release
+      build has no counter instruction and no `stats()`.
+- [x] `README.md` states the host contract.
 
 Non-functional:
 
-- [ ] No new npm dependency. `dependencies` in `package.json` still lists only `langium`.
-- [ ] Each module has exactly one memory. No module contains `memory.grow`.
-- [ ] Every memory address in a module is a compile-time constant below the memory size.
-- [ ] `npm run check` is green at every phase boundary.
-- [ ] The status section records the module size of each example.
+- [x] No new npm dependency. `dependencies` in `package.json` still lists only `langium`.
+- [x] Each module has exactly one memory. No module contains `memory.grow` or `loop`.
+- [x] Every memory address in a module is a compile-time constant below the memory size.
+- [x] `npm run check` is green at every phase boundary.
+- [x] The status section records the module size of each example, the depth bound, and the
+      largest recompute count of `__rem_pio2_large`.
 
 ## Non-goals
 
 - **Run an untrusted `.wasm` file safely.** The owner accepted this cost with option B. Untrusted
   bytecode still has `runtime/`, until a follow-up plan retires it.
 - **Retire `runtime/`, or take `evaluate` out of the public API.** The owner kept both in this
-  plan (Architecture › The forks the owner closed). A follow-up plan retires `runtime/`.
+  plan (Architecture › The forks the owner closed). A follow-up plan retires `runtime/`. The
+  owner's proposal to make the module the single source of truth is in discussion (Status).
 - **Give `runtime/` the language's transcendentals.** It keeps `f32::sin` and the others, and the
   differential test keeps its tolerance. The follow-up plan retires that crate.
 - **Fold `sin`, `cos`, `exp` or `^`.** Commitment 7 keeps them out of the fold, because the Rust
   runtime still computes other bits. A later plan can revisit this once `runtime/` is gone.
 - **Fix D1 inside `runtime/`.** The follow-up plan retires that crate, so a fix there is wasted
   work.
-- **Read an unchanged leaf from `cache[]` inside another leaf.** It needs a second body per leaf.
-  A changed reader re-runs an unchanged leaf it reads. `Instance.draw` already does this on the
-  TypeScript side (`src/evaluate.ts:185`–`194`). A later plan can do it on this side.
 - **A CLI, multi-file `import`, or the bytecode wire format.** On the wasm path, the `.wasm` file
-  plus the output table replaces the wire format. OQ11 decides whether the table is inside the
-  `.wasm` file. A standalone module still needs a host that
-  calls `$fill` and reads the memory. A module that runs as a program, with WASI and a start
-  function, is that CLI.
+  with its host table replaces the wire format. A standalone module still needs a host that calls
+  `$fill` and reads the memory. A module that runs as a program, with WASI and a start function,
+  is that CLI.
 - **Optimise the module.** Commitment 7 allows only a change that gives the same bits for every
   input, and a general wasm optimizer does not promise that.
 - **Rename `npm run build:wasm`.** It still builds the Rust runtime. The new path needs no wasm
   toolchain.
 - **Rewrite the handbook.** Parts 4 to 6 describe the runtime path. That text stays true until the
   follow-up plan retires `runtime/`.
+- **Remove `BlockEntry.at` from the `Bytecode`.** Only the report drops the `file:line` (OQ18).
+  The manifest gains the index-to-line map (OQ20), and the `Bytecode` keeps its own copy. The
+  `Bytecode` is the build's output, and fork I gives the line to the build. The differential and
+  the Rust runtime read no `at`, so the field costs nothing to keep.
 
 ## Open Questions
 
-**OQ1 — Does `$fill` skip a leaf whose reads did not change?** (the owner asked, 2026-11-30)
-
-- (a) **Yes, inside the module, as phase 8. Recommended.** `$fill` is one call per frame, and
-  the skip costs no crossing between JavaScript and wasm. It answers the cost that the gap
-  document names and did not measure: `fill` runs every leaf every frame
-  (`.claude/docs/animation-language-gap-20261129.md` §7.4). The owner picked a static read-set
-  in `leaf-memo` (2026-11-30), so the module can hold each set as constant code. `leaf-memo` is
-  `implemented`, so phase 8 can start when phase 7 ends. **Cost:** the skip rule then has two
-  implementations.
-- (b) Yes, in the JavaScript wrapper. `draw` calls only the changed leaf exports and keeps the
-  values itself. **Cost:** one crossing per changed leaf, not one per frame. It drops the single
-  `$fill` of decision 42. It shares `leaf-memo`'s code, so the rule has one implementation.
-- (c) No, not in this plan. **Cost:** every frame runs every leaf until a later plan.
-
-**OQ2 — Under OQ1 (a), is `out[]` the cache?**
-
-- (i) Yes. Each skipped leaf keeps last frame's value in `out[]`. **Cost:** the memory is
-  exported. A host that writes into `out[]`, or keeps a view of it and mutates it, makes every
-  skipped leaf wrong, with no error. The host must treat `out[]` as read-only.
-- (ii) **No. A private `cache[]`, and `$fill` copies it to `out[]` every frame. Recommended.**
-  **Cost:** `L` more stores per frame and `4·L` more bytes of memory. A host write into `out[]`
-  then lasts one frame.
-
-**OQ3 — Does the wasm instance have `stats()`?** On 2026-11-30 the owner picked a public
-`Instance.stats()` in `leaf-memo`. This loader promises the surface of `src/evaluate.ts`.
-
-- (a) **No. `loadWasm` gives `draw` only. Recommended.** The plan states that the surface is
-  `draw`, not the whole `Instance`. **Cost:** a host that changes to the wasm path loses the
-  counts, and its type no longer matches `Instance`.
-- (b) Yes, and the module counts. Each leaf function counts its entries in memory. **Cost:** a
-  load, an add and a store for each entry, in every frame, plus memory for the counts. The
-  module also needs a count for each skip. The `calls` count then differs from the TypeScript
-  count unless the module has the memo of OQ7 (b): without it, a reader runs the leaf again
-  where `draw` reads a stored value.
-- (c) Yes, and the wrapper reports the frames only. The wrapper cannot see inside `$fill`.
-  **Cost:** the numbers do not mean what the TypeScript numbers mean.
-
-**OQ4 — How does the module compute `Mod`?** (found in review, 2026-11-30)
-
-`mod-pi-tau` landed first, so this plan owes the lowering. `examples/oscillate.moveby` uses `%`.
-`evaluate` computes the truncated remainder `a % b` in `f64`, which is exact, and then adds `|b|`
-when the result is below zero (`src/evaluate.ts:426`–`438`). WebAssembly has no float remainder
-[WASM-BIN].
-
-A host import for the remainder was option (a). The owner made the module standalone on
-2026-11-30, so (a) is no longer open.
-
-- (b) **An exact remainder inside the module, as a math function `$mod`. Recommended.** The
-  truncated remainder of two floats is exact, so any correct algorithm gives the bits of JS `%`.
-  `evaluate` needs no change. The module then does the `r < 0 → r + |b|` fix with `f32.lt`,
-  `f32.abs` and `f32.add`. **Cost:** an exact `fmod` needs either a loop, which the module may not
-  have, or a fixed unrolled sequence. No source in this plan proves such a sequence exact. It must
-  be written, then measured over every `f32` pair class, like the 198,393 pairs of `mod-pi-tau`.
-  One copy per module, not per `%`.
-- (c) `toWasm` refuses a program that uses `%`, and a later plan adds it. **Cost:**
-  `examples/oscillate.moveby` does not run on the wasm path. Phase 7 tests the refusal for it.
-
-**OQ5 — Does the wasm path run a program that uses `delta`?** (found in review, 2026-11-30)
-
-A `delta` program keeps one "on" flag per block and one stored value per snapshot slot between
-frames. Each frame, `draw` runs every block condition, copies on a rising edge, and writes the
-snapshot slots into the record before any leaf runs (`src/evaluate.ts:153`–`175`). For such a
-program the output depends on the frames before it, so the stateless `evaluate` cannot be the
-oracle. Under (a) and (b), `agree` compares each frame with a fresh `init(bytecode,
-statics).draw` that gets the same state sequence.
-
-- (a) **Yes, and `$fill` steps the blocks. Recommended.** The module holds one flag per block,
-  `on[]`. The snapshot slots of `in[]` are the stored values, so the module keeps no second copy
-  (the `instance-memory` layout). `$fill` writes the state, runs each condition function, and
-  writes a snapshot slot on a rising edge, then runs the leaves. **Cost:** one new phase, between phases 4
-  and 5. More memory per instance. The module holds history, so `$init` clears it, and the
-  module needs a `$reset` export (OQ6).
-- (b) Yes, and the wrapper steps the blocks. The module exports each condition function, and the
-  wrapper writes the snapshot slots through the memory view. **Cost:** `$fill` must split in
-  two, because a condition reads the state that `$fill` writes. One crossing per block per
-  frame. A host that is not JavaScript must repeat the step rule.
-- (c) No. `toWasm` refuses a `Bytecode` whose `blocks` is not empty, and a later plan adds it.
-  **Cost:** `examples/delta.moveby` does not run on the wasm path. The layout keeps `s = 0`.
-
-**OQ6 — Under OQ5 (a) or (b), does the wasm instance have `reset()` and `snapshots()`?** (found
-in review, 2026-11-30)
-
-`reset()` changes what the next frame draws: the next frame whose condition holds is a rising
-edge. `snapshots()` only reports.
-
-- (a) **Both. Recommended.** `reset()` calls `$reset`, which clears the flags. `snapshots()`
-  reads the flags and stored values through the memory view and names them from `bytecode.blocks`.
-  **Cost:** one more export, and a wrapper copy of the report rule in `src/evaluate.ts:210`–`231`.
-  The record helper is not enough. The report rule must also move into a shared helper, or the
-  two copies can drift.
-- (b) `reset()` only. **Cost:** a host that changes to the wasm path loses the report, and its
-  type no longer matches `Instance`.
-
-**OQ7 — Does `$fill` keep a per-frame memo of zero-argument calls, as `evaluate` does (D11)?**
-(found in review, 2026-11-30)
-
-Architecture › What `$fill` does states the problem: without a memo, the work grows with the
-number of call paths.
-
-- (a) No. A `call` stays a plain `call`. **Cost:** a program with shared reads several levels
-  deep can make one `$fill` far slower than `evaluate`. No ceiling stops it (D15).
-- (b) **Yes. Recommended.** Each zero-argument function gets a flag and a value slot in memory.
-  `$fill` clears the flags first. A `call` to such a function becomes: if the flag is set, load
-  the value. Otherwise call, store the value, and set the flag. **Cost:** a load and a branch at
-  each such call, one store per function per frame for the flags, and two more words of memory
-  per zero-argument function.
-  A leaf export that the host calls outside `$fill` sees last frame's flags, so a leaf export
-  must clear them first, or the host must call `$fill`. Under OQ1 (a), phase 8 can set the flag
-  of each skipped leaf, as `draw` seeds its memo. The Non-goal on `cache[]` reads then falls
-  away.
-
-**OQ8 — Under OQ1 (a), what does a state slot compare with?** (from the `instance-memory`
-layout, 2026-11-30)
-
-`instance-memory` keeps one record, and a state slot holds last frame's value until `draw`
-writes it. There the record is the instance's own memory, and that plan names the cost: "A
-future edit that hands `rec` to the host … breaks the change test." Here the memory is exported
-as `$memory`, so the host can always write `in[]`. This is the hazard of OQ2, in the other
-direction.
-
-- (a) **`in[i]` itself, the `instance-memory` layout exactly.** No `last[]`. **Cost:** a host
-  that writes a new value into `in[i]` between frames, then passes the same value to `$fill`,
-  gets no change bit. Each leaf that reads slot `i` keeps a stale value, with no error. The host
-  must treat `in[]` as owned by the module.
-- (b) **A private `last[0 … n)` for the state slots only. Recommended.** Static and snapshot
-  slots still follow the `instance-memory` layout. **Cost:** `4·n` more bytes and `n` more
-  stores per frame. A host write into `in[]` then lasts until the next `$fill`, as OQ2 (ii)
-  makes a host write into `out[]` last one frame.
-
-**OQ9 — Which algorithm defines `sin`, `cos`, `exp` and `pow`?** (from the owner's standalone
-decision, 2026-11-30)
-
-The algorithm becomes the language's definition, so its choice is a one-way door in the same
-sense as the number type: a later change moves the last bits of every program that uses it. Each
-option below is a port of published code. Only the musl files named in References were opened,
-and none was measured. The claims on error come from the sources' own descriptions [musl] [fdlibm] [CORE-MATH], and phase
-6 measures them.
-
-- (a) **The `f32` functions of musl libc: `sinf`, `cosf`, `expf`, `powf`. Recommended.** They
-  take an `f32`, compute in `f64` inside, and round once. The sources state an error below one
-  unit in the last place. **Cost:** `expf` and `powf` use small tables, so the module gets a data
-  segment that the host can overwrite. Both also do unsigned 64-bit integer add and shift on the
-  bits of an `f64` [musl]. WebAssembly has `i64`. JavaScript has no 64-bit integer type, so the
-  TypeScript side uses `BigInt` or two 32-bit halves, which is slower. `sinf` and `cosf` send a
-  huge argument to `__rem_pio2_large`, which has a `goto recompute` that depends on the data
-  [musl]. The module may have no loop, so the port needs a proven worst case for a single `f32`
-  input, and nobody has shown one. The result is not always the nearest `f32`, so a future
-  implementation must copy this algorithm, not only be accurate. The code is MIT-licensed, and
-  the port keeps the notice.
-- (b) The `f64` functions of fdlibm, then one rounding to `f32`. These are close to what V8's
-  `Math.sin` computes today [V8-ieee754], so fewer pinned values move. **Cost:** larger and slower
-  code than an `f32` function needs. The `f64` `pow` is long. Two roundings, so the result is not
-  always the nearest `f32` either.
-- (c) Correctly rounded `f32` functions (CORE-MATH). Each result is the `f32` nearest to the true
-  value. So the definition is "the true value, rounded", and any correct implementation, in Rust
-  or elsewhere, matches it without a copy of this code. **Cost:** the hardest port, with a rare
-  slow path for hard cases. The size is not known here.
-
-**OQ10 — Does the algorithm have one source, or two copies?** (from the owner's standalone
-decision, 2026-11-30)
-
-Measured 2026-11-30, Node 24.11, on an illustrative Taylor kernel for `sin` (not the musl code),
-over every `f32` in [0.125, 0.78] (21,474,837 inputs): a different order of the `f64` steps
-changed 0 results. One step rounded to `f32` by mistake changed 149,904 results (0.7%). Seeded
-samples found that mistake 5 times in 400 and 691 times in 100,000. So the samples in the gate
-find a common slip. The risk is in a path that samples rarely reach: the huge-argument
-reduction, the edge of a table index, and `pow`, which has 2⁶⁴ inputs.
-
-- (a) **One source. Recommended, weakly.** `src/math.ts` writes each function once, as a list of
-  `f64`, `f32`, `i32` and `i64` operations. `evaluate` runs the list. `toWasm` encodes the same
-  list. The steps cannot differ. Each operation still has two implementations, one in TypeScript
-  and one as a wasm opcode, so the tests must pin each operation. **Cost:** an operation set to
-  design, with a select or a forward branch for the special cases, table loads, and `i64`
-  operations that TypeScript emulates. The list cannot hold a loop (OQ9 a states the open one).
-  `evaluate` interprets the list, so its transcendentals are slower. A variant generates the
-  TypeScript from the list and commits it, as `src/generated/` is committed: it removes the
-  speed cost, and adds a generator and a stale-output check.
-- (b) Two copies: a plain TypeScript function, and a hand-written wasm body in `src/wasm.ts`.
-  Each copy reads like its source. **Cost:** a step that differs between the copies is found only
-  by the tests: the seeded samples in the gate, and the run over every `f32` input outside it.
-  That full run proves `sin`, `cos` and `exp` equal on the day it runs. It does not protect a
-  later edit, and `pow` is only sampled.
-- (c) One copy, in WebAssembly. `toWasm` builds the math, and `evaluate` instantiates the same
-  functions and calls them. Nothing can drift. **Cost:** `evaluate` then needs WebAssembly. The
-  owner's words were "`evaluate` runs the same algorithm in TS", so this option changes that
-  decision. Phase 6 then needs the encoder first.
-
-**OQ11 — Does the module carry the table that a host needs?** (the owner asked, 2026-11-30)
-
-Architecture › What a host still needs, point 1, lists the table. Today only `Bytecode` holds it,
-and `loadWasm` takes `Bytecode` as its second argument. The owner's fork I (2026-11-29) says
-"The page and the module carry no manifest." So option (a) reopens fork I, and only the owner
-can do that.
-
-- (a) **Yes, in a custom section that engines ignore. Recommended, if "standalone" means one
-  file.** The section holds the table without the `file:line` of each entry, so only the build
-  still sees those, as fork I asks. `loadWasm(bytes)` needs no `Bytecode`. **Cost:** it reopens
-  fork I. A format to define and version. A host that is not JavaScript needs a reader for it.
-  The module grows by the size of the table.
-- (b) No. The `.wasm` file and the table ship as two files, as fork I says. **Cost:** two files
-  to keep in step. A mismatch is silent: a host that passes the fields in another order gets
-  wrong values, with no error. An exported hash of the table can detect it, at the cost of one
-  more export.
-
-**OQ12 — Does `toWasm` bound the call depth?** (the owner asked, 2026-11-30)
-
-Each engine has its own call-stack size. A deep, legal call graph can trap in one engine and
-run in another (Architecture › What a host still needs, point 4). Proof B bounds the depth to
-`MAX_CALLS = 16` and the frame slots to `MAX_FRAME = 64` (`runtime/src/verify.rs:31`–`35`). The
-compiler checks only for a cycle, not the depth.
-
-Two facts weigh on this question:
-
-- The behaviour suite pins a call chain 21 deep as legal: `@LIM-03` (`e2e/features/limits.feature:66`–`95`),
-  `y` reads `f20`, which reads `f19`, and so on to `f0`. The fold can compute that exact program
-  to a constant, but the same chain over a state field keeps its 21 levels.
-- In D15 (2026-11-30) the owner removed the step ceiling, and chose that over init-time
-  structural checks, because the ceiling fired on a legal program. A depth bound is a
-  structural check of that kind. It differs in one way: it guards a real engine trap, not a
-  count that the project chose.
-
-- (a) **Yes, a bound well above any depth the suite pins, measured on the engines the project
-  names. Recommended.** `toWasm` walks the call graph, finds the deepest path, and refuses a
-  program above the bound at compile time, so commitment 8 holds. **Cost:** a number to measure
-  and keep. An engine that nobody measured can still trap. A legal program above the bound is
-  refused on the wasm path: a structural check of the kind the owner declined in D15.
-- (b) Yes, with Proof B's two bounds. The wasm path and the Rust path then accept the same
-  programs on depth. **Cost:** it refuses a `@LIM-03`-shaped program over a state field, which
-  `evaluate` draws and the suite calls legal. That goes against the direction of D15.
-- (c) No bound. The host contract names the risk. **Cost:** a draw-time trap on some hosts,
-  against commitment 8.
-
-**OQ13 — Who checks for a missing static input?** (the reading of Decision H)
-
-Decision H asks for "an init export that checks the asset set". The redesign later made static
-inputs plain numbers, with `InitError` (code `static_input_missing`) for a missing one
-(`src/evaluate.ts:117`). Until this review the plan held the agent's reading as a fact.
-
-- (a) **The wrapper checks, and `$init` only writes. Recommended.** The same `InitError`, name
-  and code as `evaluate`. **Cost:** a raw `$init` call with a missing argument gets NaN in
-  JavaScript. A host that is not JavaScript repeats the check, from the table of OQ11.
-- (b) `$init` returns the index of the first NaN argument, or `-1`. **Cost:** a NaN is no longer
-  a legal static value. The wrapper maps the index to a name.
-
-**OQ14 — What does a leaf export return?** (found in review, 2026-11-30)
-
-Moveby decisions 42 and 57 ask for one export per property. A leaf export used to run the leaf
-on the current `in[]`. Under OQ7 (b) and phase 8, the module keeps per-frame state: the memo
-flags and `cache[]`. A direct call to a leaf export would see that state from the last `$fill`.
-
-- (a) **It runs the leaf on the current `in[]`. Recommended.** Under OQ7 (b) the export clears
-  the memo flags first. An export stays a function of `in[]`, which is what decisions 42 and 57
-  describe. **Cost:** one store per zero-argument function on each export call under OQ7 (b). A
-  host that calls every export runs every leaf a second time.
-- (b) It returns `out[k]` from the last `$fill`. **Cost:** an export is no longer a function of
-  `in[]`. A host write into `in[]` shows only after the next `$fill`. It is the simplest rule, and
-  it has no memo caveat.
-
-**OQ15 — Is the language's math a plan of its own?** (found in review, 2026-11-30)
-
-Phase 6 changes `evaluate` for every host, with or without wasm. It needs only OQ9 and OQ10. It
-writes `F`, `A`, `D` and three docs, and it collides with `fold`, which is in progress.
-
-- (a) It stays phase 6 of this plan. **Cost:** it cannot start before this plan's T3, which waits
-  on every other Open Question here.
-- (b) **A plan of its own, `language-math`, which phase 7 of this plan depends on.
-  Recommended.** It can reach T3 once OQ9 and OQ10 are answered. Its collision with `fold` gets
-  its own board row. **Cost:** one more plan and row. This plan loses phase 6 and renumbers
-  again, to seven phases. OQ9 and OQ10 move to the new plan.
+None. The forks of the source-of-truth proposal are in discussion and are not questions yet
+(Status).
 
 ## Constraints
 
 Each §10 architectural commitment, and how this plan treats it:
 
 1. **No dependencies, no allocator — kept.** `src/wasm.ts` and `src/math.ts` add no npm package.
-   The math is a port of published code, and the port keeps its licence notice (OQ9). The memory
-   has a fixed size and never grows. Every address is a compile-time constant below that size, so
-   no load or store can trap. A table load uses an index that the algorithm bounds, and the
-   phase 7 tests cover the bound.
+   The math is a port of musl, and the port keeps its MIT notice. The memory has a fixed size and
+   never grows. Every address is a compile-time constant below that size, so no load or store can
+   trap. A table load uses an index that the algorithm bounds, and the phase 8 tests cover the
+   bound.
 2. **The runtime never parses — kept.** The module holds no parser. The engine decodes the binary,
-   as it decodes any wasm module.
+   as it decodes any wasm module. `loadWasm` reads the host table, which is data, not code.
 3. **Nothing is evaluated until both proofs pass — traded on the wasm path.** The owner accepted
    this with option B.
    - The engine's validator checks the operand stack at each block boundary before the module
@@ -1029,39 +992,41 @@ Each §10 architectural commitment, and how this plan treats it:
    - The compiler checks Proof B's premise, an acyclic call graph. `toWasm` checks it again.
    - Proof B's bounds are not needed, because the engine owns the call stack and the locals. The
      limits `MAX_STACK`, `MAX_FRAME` and `MAX_CALLS` (`runtime/src/verify.rs:31`–`35`) do not
-     apply. The engine's own limits apply instead. A program that the Rust verifier rejects for
-     size can therefore run as wasm. The engine's call stack is the exception: its size differs
-     by engine, so OQ12 decides whether `toWasm` bounds the call depth, and with which number.
+     apply. A program that the Rust verifier rejects for size can therefore run as wasm. The
+     engine's call stack is the exception: `toWasm` keeps its own depth bound, measured on Node
+     (OQ12, OQ17).
 4. **First-order — kept.** Every call is a `call` with a constant index. The module has no table
    and no `call_indirect`.
 5. **Recursion is checked twice — kept.** The compiler checks it, then `toWasm` checks it.
 6. **Jumps are forward-only — kept.** `toWasm` accepts only the forward `emitBranch` shape. It
    emits no `loop` and no `br`. With an acyclic call graph, every call ends. The math functions
-   follow the same rule: each loop of the source is unrolled to a proven worst case. One loop has
-   no proof yet (OQ9 a).
+   and `$mod` follow the same rule: `__rem_pio2_large`'s `goto recompute` is unrolled to the count
+   that phase 7 proves by exhaustion.
 7. **Exact optimization only — kept.** Each bytecode instruction becomes a fixed wasm sequence,
    and the bytecode is the output of stage 5b (`src/fold.ts`), which gives the bits of the
    source. Wasm float results are deterministic except for NaN bits [WASM-NUM], so the engine
-   cannot reassociate. A phase 8 skip returns the bits that the same code gave for the same
-   input bits.
+   cannot reassociate. A skip returns the bits that the same code gave for the same input bits.
+   The memo returns the value that the same function gave in the same frame.
 8. **Every error is a compile-time or verify-time error — kept for the module.** No `f32`
    instruction traps, and no address is out of range. The math functions use no instruction
    that can trap: a float-to-integer conversion is `i32.trunc_sat_f64_s`, never
-   `i32.trunc_f64_s`, and there is no integer division [WASM-NUM]. The short-state error and `InitError` move
-   into the wrapper. **Cost:** a raw call to `$fill` or `$init` with too few arguments gets NaN,
-   not an error. The host contract in `README.md` says so (phase 7). A stack overflow is the one
-   trap left: OQ12 decides it.
+   `i32.trunc_f64_s`, and there is no integer division [WASM-NUM]. The short-state error and
+   `InitError` move into the wrapper. The depth bound refuses a too-deep program at compile time.
+   **Cost:** a raw call to `$fill` or `$init` with too few arguments gets NaN, not an error. The
+   host contract in `README.md` says so (phase 8). The bound is measured on Node only (OQ17), so a
+   browser engine with a smaller stack, often JavaScriptCore, can still trap.
 
 Other rules this plan must not break:
 
 - **The open decision on `int` stays open** (§10). One number type stays. Option B makes the
-  decision weigh more: `i32.div_s` would put a real trap into every module.
+  decision weigh more: `i32.div_s` would put a real trap into every module. The `i64` operations
+  of `src/math.ts` are internal to the four functions, and no source program sees them.
 - **`toWasm` never sees user input.** It reads compiler output, so a throw is a compiler bug
-  (§10, TypeScript craft rule).
+  (§10, TypeScript craft rule). The depth refusal is a diagnostic, not a throw.
 - **The grammar and `src/generated/` stay unchanged.** No phase edits `src/moveby-lang.langium`.
-- **The language stays a pure function.** The module keeps state between calls (the record,
-  `out[]`, and the regions that OQ2, OQ5, OQ7 and OQ8 select). A frame's record still depends only on that
-  frame's input bits. The tests compare with the stateless `evaluate`.
+- **The language stays a pure function.** The module keeps state between calls: the record,
+  `out[]`, `last[]`, `on[]` and the snapshot slots. A frame's record depends only on that frame's
+  input bits and, for a program with `delta`, on the snapshot history, as in `draw`.
 
 ## References
 
@@ -1090,8 +1055,7 @@ Other rules this plan must not break:
 
 - [WASM-VAL] WebAssembly Core Specification 3.0, Validation › Instructions (`block`, `if`).
 - [WASM-MEM] WebAssembly Core Specification 3.0, Structure › Modules › Exports: an export name
-  is any name, so `tree_1.z` is legal. Memory instructions: `f32.load` and `i32.load` read the
-  same bytes.
+  is any name. Memory instructions: `f32.load` and `i32.load` read the same bytes.
 - [Figueroa] S. A. Figueroa, "When is double rounding innocuous?", ACM SIGNUM Newsletter 30(3),
   1995.
 - [IEEE754] IEEE 754-2019, §9.6, the minimum and maximum operations.
@@ -1106,16 +1070,23 @@ Other rules this plan must not break:
   `Math.exp`.
 
 **Tier 3 — verified against the tree on 2026-11-30, at `f485f33` plus the uncommitted `fold`
-phase 3 (`src/compile.ts`, `src/fold.ts`).**
+phase 3 (`src/compile.ts`, `src/fold.ts`). Stale since `fold` reached `implemented` (Status).**
 
-- `src/compile.ts:82–106, 124, 277–296, 556, 581, 972–977, 1044, 1129, 1492, 1719` ·
-  `src/evaluate.ts:77–97, 113, 117, 142, 148–151, 153–175, 185–194, 210–231, 331–356, 426–438,
-  439–446, 462–463, 481–487, 512–521` · `src/index.ts:22–32` · `runtime/src/eval.rs:388–422` ·
-  `runtime/src/verify.rs:31–35` · `test/compile.test.ts:1067`.
+- `src/compile.ts:82–107, 124, 199–203, 315–335, 690, 715, 1113–1123, 1151–1153, 1191–1227, 1309–1312, 1725, 1952` ·
+  `src/evaluate.ts:77–97, 113, 117, 142, 148–151, 153–175, 156–162, 184–203, 210–231, 331–356,
+  426–438, 439–446, 462–463, 481–487, 512–531` · `src/index.ts:22–32` ·
+  `runtime/src/eval.rs:388–422` · `runtime/src/verify.rs:31–35` · `test/compile.test.ts:1067`.
 - `.claude/tasks/fold.md`, Context (the values a `Push` can hold) and Architecture (rules 6–8).
+- `e2e/features/memo.feature` (`@MEMO-11`, `@MEMO-23`), `e2e/features/limits.feature`
+  (`@LIM-03`, `@LIM-06`, `@LIM-07`), `e2e/features/delta.feature`.
 - The `emitBranch` shape after the fold, and what the fold does to each phase 1 program: measured
-  2026-11-30 on Node 24.11 with two scripts that were not kept. Phases 1 and 6 reproduce both.
-- Decision H and decision 42: board (`.claude/tasks/_index.md`, `wasm-backend` note);
+  2026-11-30 on Node 24.11 with two scripts that were not kept. Phases 1 and 8 reproduce both.
+- The e2e probes of 2026-11-30 (one `f32` step on every inexact transcendental; state rounded to
+  `f32` before the change test): 1503 of 1503 each, in a scratch copy. The scripts were not kept.
+- Moveby decisions 42 and 57:
+  `~/works/interactive-resume/docs/engine-library/10-decisions.md`, rows 42 and 57, read
+  2026-12-01.
+- Decision H, decision 42 and fork I: board (`.claude/tasks/_index.md`, `wasm-backend` note);
   `.claude/docs/moveby-lang-redesign-20261129.md` §5 (`W`), §7 (H, I);
   `.claude/docs/animation-language-gap-20261129.md` §2, §7.4.
 - `leaf-memo` read-sets: `.claude/tasks/leaf-memo.md`, Decision and phase 1.
@@ -1123,6 +1094,5 @@ phase 3 (`src/compile.ts`, `src/fold.ts`).**
   Architecture › The layout, and › Why each decision matches today's. That plan is `proposed`.
   This plan takes its layout, not its build, so it does not depend on it.
 - Measurements on Node 22.18 and `rustc`, 2026-10-25: the D1, D2 and D3 effects; `f32.max` and
-  `f32.min` on NaN and on signed zeros; the 200,000-sample import comparison (no longer
-  load-bearing: the module has no imports); an export's `length` and a missing argument. The
-  scripts were not kept. The phase 1, 2, 5 and 7 tests reproduce each result.
+  `f32.min` on NaN and on signed zeros; an export's `length` and a missing argument. The scripts
+  were not kept. The phase 1, 2, 6 and 8 tests reproduce each result.
