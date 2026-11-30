@@ -62,9 +62,10 @@ proofs are in `test/proofs/`.
 | Build every phase in one run, then the verification stage (executive order, R8) | 2026-12-01 |
 
 **Not folded.** The owner proposed that the module becomes the single source of truth, and that
-the whole `e2e/` suite runs on it. The forks of that proposal are still in discussion: what
-happens to `evaluate`, whether the gate runs on one backend or on both, and when `runtime/`
-retires.
+the whole `e2e/` suite runs on it. The suite now runs on it: on 2026-12-01 the owner ordered the
+`e2e/` scenarios to run on the compiled module, and `npm run check` runs them on both backends
+(`npm run test:e2e:wasm`, `e2e/support/backend.ts`). Two forks are still in discussion: what
+happens to `evaluate`, and when `runtime/` retires.
 
 ## Summary
 

@@ -125,7 +125,8 @@ npm run check                # every check — the gate
 |---------|--------------|
 | `npm test` | front-end tests (vitest) |
 | `npm run test:runtime` | runtime tests (cargo) — needs no network and no npm |
-| `npm run test:e2e` | behaviour scenarios (Cucumber) |
+| `npm run test:e2e` | behaviour scenarios (Cucumber), on `evaluate` |
+| `npm run test:e2e:wasm` | the same scenarios on the WebAssembly module `toWasm` builds |
 | `npm run test:expected-failures` | each known defect and each harness trap still fails as stated |
 | `npm run cases:check` | the case catalogue and the scenarios agree |
 | `npm run vocabulary` | regenerate `e2e/VOCABULARY.md` from the step doc comments |

@@ -259,7 +259,9 @@ reads as `g` and as `g()`. A sibling reads by its bare name and by the dotted na
 that compares both spellings in the same frame.
 
 Where two evaluators give one result, the differential harness owns the comparison, and this suite
-does not repeat it. Keep the split that §10 states: the arithmetic is bit-exact, the
+does not repeat it. The suite runs on two backends, `evaluate` and the WebAssembly module, and
+checks each scenario's expected values on each one. It never compares one backend's frame with the
+other's. Keep the split that §10 states: the arithmetic is bit-exact, the
 transcendentals have a tolerance. A behaviour that no example in `examples/` exercises is not
 checked by the harness (`docs/07-testing.md` §05). Add an example, or route the case to the
 runtime tests.

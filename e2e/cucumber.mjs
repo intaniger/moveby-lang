@@ -17,6 +17,16 @@ export default {
   format: ["progress", "html:e2e/reports/cucumber-report.html"],
 };
 
+// The same scenarios on the WebAssembly module: `init` becomes `toWasm` → `loadWasm` → `init`
+// (`e2e/support/backend.ts`). Every sentence and every expected value stays the same.
+export const wasm = {
+  import: support,
+  paths: ["e2e/features/**/*.feature"],
+  tags: "not @must-fail",
+  format: ["progress", "html:e2e/reports/cucumber-report-wasm.html"],
+  worldParameters: { backend: "wasm" },
+};
+
 // `e2e/scripts/expected-failures.mjs` runs the others, one process each, and demands a failure.
 // No `paths` here: Cucumber adds them to the command line's paths, and would run everything.
 export const expected = {

@@ -4,6 +4,11 @@ Every behaviour the end-to-end suite answers for, and every one it cannot reach.
 cases:check` keeps this file and the feature files in step: a covered row has a scenario that
 carries its id as a tag, and every scenario carries the id of one row.
 
+Every scenario runs twice in the gate: on `evaluate` (`npm run test:e2e`) and on the WebAssembly
+module (`npm run test:e2e:wasm`). A row covered by a feature file holds on both backends. The
+wasm run builds the module with `toWasm`, loads it with `loadWasm`, and checks each scenario's
+own expected values against the module's frames. It compares nothing with `evaluate`.
+
 A row's expected value comes from the handbook (`docs/02-language.md`), from the architectural
 commitments in `CLAUDE.md` §10, or from an owner ruling. It never comes from running the program
 under test. Where none of these says what should happen, the row says **pinned**: the scenario
@@ -1226,14 +1231,14 @@ found and stated; NC4, the manifest's `main` pointed back at the unbundled entry
 | MATH-07 | the reduction equals musl's `__rem_pio2_large` on every input of the large path, 834,072,613 of them, the 167,772,586 that recompute included | the same quadrant and the same remainder bits (plan, phase 7) | n/a: outside the gate, about 12 minutes. `test/proofs/rem-pio2-list.mts`: 0 differences, 2026-12-01 |
 | MATH-08 | every `f32` input of `sin`, `cos` and `exp`, 2^32 each, through the interpreter and the module | 0 differences (plan, phase 8) | n/a: outside the gate, about 30 core-hours. `test/proofs/math-exhaustive.mts`; the result is in the status section of `.claude/tasks/wasm-backend.md` |
 | MATH-09 | `%` gives the bits of `evaluate` in the module, over the pair classes of OP-10 and seeded pairs in every binade | the same bits: the truncated remainder is exact (plan, Why the tests may use exact equality) | n/a: no sentence runs the module. `test/wasm.test.ts`, `% agrees with evaluate bit for bit`. The value itself is OP-10 |
-| WASM-01 | every example over 400 samples, and every scenario program of `delta.feature` and `memo.feature` over its own frames, through the module | the oracle's frames, bit for bit: `evaluate`, or a fresh `init().draw` for `delta` (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `every example agrees with its oracle on 400 samples`, `wasm: delta`, `wasm: skip unchanged leaves` |
+| WASM-01 | every example over 400 samples, and every scenario program of `delta.feature` and `memo.feature` over its own frames, through the module | the oracle's frames, bit for bit: `evaluate`, or a fresh `init().draw` for `delta` (plan Requirements) | n/a: no sentence compares the module with its oracle. The wasm run checks each scenario's own values on the module. `test/wasm.test.ts`, `every example agrees with its oracle on 400 samples`, `wasm: delta`, `wasm: skip unchanged leaves` |
 | WASM-02 | an output named `fill`, `init`, `reset` or `memory`; no output name among the exports | compiles, validates and draws (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: fields and arithmetic` |
-| WASM-03 | a short state; a missing static input | the `evaluate` message; `InitError` with code `static_input_missing` (commitment 8) | n/a: the steps always send every field and every input. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: static inputs and objects` |
+| WASM-03 | a short state; a missing static input | the `evaluate` message; `InitError` with code `static_input_missing` (commitment 8) | n/a: the steps always send every state field, so no sentence draws a short state. On the wasm run, IN-05 and IN-06 reach the module's `static_input_missing`. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: static inputs and objects` |
 | WASM-04 | a backward jump, a jump outside the `if/else` shape, a call cycle, each in hand-built bytecode; a legal call path over the stack bound | a throw (a compiler bug, §10); a diagnostic that names the path | n/a: no sentence builds bytecode or reads a `toWasm` result. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: functions and reads` |
 | WASM-05 | the module: no import section, one memory that never grows, no `loop`, no `memory.grow`, every address a constant below the memory size | plan Requirements (non-functional) | n/a: no sentence reads a module. `test/wasm.test.ts`, `the module validates and has one memory that never grows`, `the module of every example has no import section`, `no module holds a loop or a memory.grow, and every address is a constant below the memory` |
 | WASM-06 | the host table: a round trip for every example; no `file:line`; a missing section or an unknown version | the same table; `LoadError` | n/a: no sentence reads a module. `test/wasm.test.ts`, `wasm: fields and arithmetic`, `wasm: static inputs and objects` |
 | WASM-07 | `$fill` runs a leaf only after `$init` or when a slot it reads changed bits: `+0` to `-0`, a host write into `in[]`, a rising edge that stores the old value again | the rules of `Instance.draw` (plan, What `$fill` does) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
-| WASM-08 | the debug build's `stats()` against `Instance.stats()`; the release build | equal over every example and every `memo.feature` program; the release code is the debug code with the increments removed, and has no `stats()` | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
+| WASM-08 | the debug build's `stats()` against `Instance.stats()`; the release build | equal over every example and every `memo.feature` program; the release code is the debug code with the increments removed, and has no `stats()` | n/a: no sentence compares the two builds or reads the release build's surface. The wasm run checks the `memo.feature` and `harness.feature` totals on the debug build, and its frames on the release build. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
 | WASM-09 | `snapshots()` on the module | the entries of `evaluate`, `{ index, values }`, the same index every frame (DELTA-21, DELTA-24) | n/a: no sentence reads a snapshot. `test/wasm.test.ts`, `wasm: delta` |
 | WASM-10 | a host that writes into `out[]`, the memo or the math tables | a later value changes, with no error. The module may not trap, so it cannot refuse the write; `README.md` states the contract | gap P3: by design nothing catches it. `test/wasm.test.ts`, `a leaf whose reads did not change is not run`, shows the effect |
 | WASM-11 | an engine whose stack is smaller than Node's, such as JavaScriptCore, on a program near the depth bound | the bound is half of Node's measured budget (owner, OQ12, OQ17): such an engine can trap during a frame | gap P2: an accepted cost. No engine but Node runs in the tree |
@@ -1298,6 +1303,15 @@ name-resolution tables do not change: no name is added or resolved differently.
 | the status section records sizes, the bound, the recompute count | `.claude/tasks/wasm-backend.md` |
 
 Each new scenario carries one row id: `math.feature` holds MATH-01..03 and nothing else.
+
+**The wasm run (owner, 2026-12-01, after the verification stage).** The owner asked for the
+`e2e/` suite to run on the compiled module. The `wasm` profile in `e2e/cucumber.mjs` runs every
+scenario with the world parameter `backend: "wasm"`. `e2e/support/backend.ts` then replaces
+`init` with `toWasm` → `loadWasm` → `init`. It builds two modules. The release build gives the
+frames, and the debug build gives `stats()`. Each frame draws on both, and the step fails when
+the two frames differ. The run never falls back to `evaluate`: a `toWasm` refusal fails the
+step. No sentence, no expected value and no row id changed. The text above, "no sentence
+reaches it", describes the sentences. It is still true: no sentence names a backend.
 
 **Coverage.** 21 new rows, NA-18 included: 3 covered by 14 scenarios, 16 `n/a`, 2 gaps. Areas this change does
 not touch keep their rows: Outputs, Reads, WHEN, Constant folding, Inputs, Branches,

@@ -5,7 +5,8 @@
 
 import { readFile } from 'node:fs/promises';
 import { Given, When, type DataTable } from '@cucumber/cucumber';
-import { compileSource, init, InitError } from '../../src/index.js';
+import { compileSource, InitError } from '../../src/index.js';
+import { backendOf, instantiate } from '../support/backend.js';
 import { readInputs, toStateRecord } from '../support/inputs.js';
 import type { MovebyWorld } from '../support/world.js';
 
@@ -49,7 +50,8 @@ function initialise(world: MovebyWorld, table?: DataTable): void {
     const statics = readInputs(table, manifest.static, 'static input');
     try {
         // `fromEntries` makes an own property even for the name `__proto__`.
-        world.setInstance(init(bytecode, Object.fromEntries(statics)));
+        const backend = backendOf(world.parameters);
+        world.setInstance(instantiate(backend, bytecode, Object.fromEntries(statics)));
     } catch (error) {
         if (!(error instanceof InitError)) throw error;
         world.setFailure({ stage: 'initialisation', error, asserted: false });
@@ -57,7 +59,7 @@ function initialise(world: MovebyWorld, table?: DataTable): void {
 }
 
 /**
- * @does Initialises the compiled program with no static input.
+ * @does Initialises the compiled program with no static input, on the run's backend.
  * @reads compiled
  * @writes instance or failure
  */
@@ -66,7 +68,7 @@ When('the program is initialised', function (this: MovebyWorld) {
 });
 
 /**
- * @does Initialises the compiled program with the static inputs of the table.
+ * @does Initialises the compiled program with the static inputs of the table, on the run's backend.
  * @reads compiled
  * @writes instance or failure
  */

@@ -35,6 +35,9 @@ metadata:
 
 Then, after the second usage-limit stop: "Continue where you left off."
 
+Later the same day: "commit this session's changes in appropriate manner and push." Then:
+"Could you add [e2e](./e2e) test that test on compiled wasm?"
+
 ## 2. What The Agent Understood
 
 Phases 1–5 were built and verified in the earlier runs; the board said `in-progress:6`. The
@@ -74,6 +77,13 @@ input" — was taken as a finished proof.
    temporary worktree so the running exhaustive check kept its source files, each code commit
    gated there. Left out: `.claude/memory/project_modules_import_move.md` and its index line
    (another session's, from private sources; `origin` is public) and the untracked `scratch/`.
+
+10. Then, on the owner's request "Could you add e2e test that test on compiled wasm?": the whole
+   suite runs a second time on the module. A `wasm` profile in `e2e/cucumber.mjs` sets the world
+   parameter `backend`. `e2e/support/backend.ts` swaps `init` for `toWasm` → `loadWasm` → `init`.
+   The release build gives the frames, the debug build gives `stats()`, and both draw every
+   frame. `npm run test:e2e:wasm` joins `npm run check`. 1517 of 1517 pass, and no scenario
+   changed. Negative controls show that the run reads the module. Committed on the owner's order "commit and push".
 
 ## 4. What The Owner Changed Manually
 

@@ -665,7 +665,8 @@ to animate something evaluates it once per frame and does the animating itself.
 ```
 Test (front end):   npm test                 # vitest, test/
 Test (runtime):     npm run test:runtime     # cargo test, runtime/
-Test (behaviour):   npm run test:e2e         # Cucumber, e2e/
+Test (behaviour):   npm run test:e2e         # Cucumber, e2e/, on evaluate
+Test (on wasm):     npm run test:e2e:wasm    # the same scenarios on the toWasm module
 Test (defects):     npm run test:expected-failures  # every @bug and @must-fail scenario fails
 Catalogue:          npm run cases:check      # e2e/CASES.md and the features agree
 Vocabulary:         npm run vocabulary       # after ANY edit to a step registration
@@ -679,8 +680,8 @@ Build (wasm):       npm run build:wasm
 
 `npm run check` is the gate the lifecycle depends on. It must be green at every phase. The
 runtime half needs no network and no npm: `cargo test` runs against an empty dependency graph.
-The gate runs five checks before it: vitest, the Cucumber suite, the generated vocabulary, the
-case catalogue and the expected failures.
+The gate runs six checks before it: vitest, the Cucumber suite on `evaluate`, the same suite on
+the WebAssembly module, the generated vocabulary, the case catalogue and the expected failures.
 
 **A behaviour change adds or changes a scenario and its row in `e2e/CASES.md`.** A known
 defect keeps a scenario that states the required behaviour, tagged `@bug` and its board id, with a
