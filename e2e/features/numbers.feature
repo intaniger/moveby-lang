@@ -104,6 +104,11 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
   Scenario Outline: there is no exponent form, no bare point and no sign in a literal
     Given the program:
       """
+      out field y = 1.5
+      """
+    When the program is compiled
+    Given the program:
+      """
       out field y = <expression>
       """
     When the program is compiled
@@ -142,3 +147,92 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
     And the program is initialised
     And frame "f" is drawn
     Then in frame "f", y is 5
+
+  # No operation touches these values, so nothing may change them: the call, branch and
+  # local instructions are bit-exact (CLAUDE.md §10, numbers), and the shape the author wrote is
+  # the shape that runs (commitment 7). A zero-parameter `let` also passes the per-frame cache.
+  @NUM-09
+  Scenario Outline: -0 and NaN pass unchanged through every read
+    Given the program:
+      """
+      state { n }
+      let id a = a
+      let z = n
+      out field f = n
+      out field viaField = f
+      out field viaParam = id(n)
+      out field viaLet = z
+      out field viaLetAgain = z()
+      out field viaBinding = let b = n in b
+      out field viaIf = if 1 then n else 1
+      out field viaWhen = 1
+      WHEN 1 { viaWhen = n }
+      object o = text("o") { p = n, sib = p, dot = o.p }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | n | <n> |
+    Then in frame "f", viaField is <n>
+    And in frame "f", viaParam is <n>
+    And in frame "f", viaLet is <n>
+    And in frame "f", viaLetAgain is <n>
+    And in frame "f", viaBinding is <n>
+    And in frame "f", viaIf is <n>
+    And in frame "f", viaWhen is <n>
+    And in frame "f", o.sib is <n>
+    And in frame "f", o.dot is <n>
+
+    Examples:
+      | n   |
+      | -0  |
+      | NaN |
+
+  # IEEE 754-2019 §6.3: an exact zero sum is +0 under round-to-nearest, unless both operands
+  # are -0; a product or quotient takes the exclusive or of the signs.
+  @NUM-10
+  Scenario Outline: the sign of a zero result follows IEEE 754
+    Given the program:
+      """
+      out field y = <expression>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is <value>
+
+    Examples:
+      | expression   | value |
+      | -0 + 0       | 0     |
+      | 0 + -0       | 0     |
+      | -0 + -0      | -0    |
+      | -0 - 0       | -0    |
+      | 0 - 0        | 0     |
+      | 5 - 5        | 0     |
+      | 0 * -1       | -0    |
+      | -0 * -0      | 0     |
+      | 2(-0)        | -0    |
+      | 0 / -5       | -0    |
+      | -0 / 5       | -0    |
+      | -(0 - 0)     | -0    |
+
+  # The smallest f32 above zero is 2^-149. A decimal below half of it rounds to 0. The largest
+  # finite f32 is (2 - 2^-23) * 2^127.
+  @NUM-11
+  Scenario Outline: a literal at the small and the large end of f32
+    Given the program:
+      """
+      out field y = <expression>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is <value>
+
+    Examples:
+      | expression                                             | value                  |
+      | 0.000000000000000000000000000000000000000000001        | 1.401298464324817e-45  |
+      | 0.00000000000000000000000000000000000000000000000001   | 0                      |
+      | -0.00000000000000000000000000000000000000000000000001  | -0                     |
+      | 340282346638528859811704183484516925440                | 3.4028234663852886e38  |
+      | 340282346638528859811704183484516925440 * 2            | Infinity               |

@@ -147,6 +147,25 @@ at an infinite `a` and at `+0..-0` no longer rides on the division, and every si
 bit-identical. `@bug @D13` / `@bug @D14`, their `Fails with:` lines and the CASES.md defect
 notes are gone. No `src/` file but `compile.ts`, no `runtime/src` change.
 
+Found by the `e2e/METHODOLOGY.md` walk of every area but interpolate, measured 2026-11-30,
+Node 22.18, `3c5ea26` sources; the Rust side in a scratch copy of `runtime/`. Still open:
+
+- **D15** `draw` throws `step limit exceeded` on a legal program: a call fan-out through a
+  function **with an argument** (D11's memo holds zero-argument calls only).
+  `let f0 a = a`, `let fN a = f(N-1)(a)` ×4 summed, `out field y = f9(s)`: `runtime/` verifies it
+  (depth 10 of 16, stack 4) and gives 262144; `evaluate` passes 1 000 000 steps. Breaks §10
+  commitment 8. `F` (`src/evaluate.ts`, `LIMIT`). `@bug @D15` on `LIM-06`.
+- **D16** `^` at `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity`: `evaluate` → `NaN` (`Math.pow`),
+  `runtime/` → `1` (`f32::powf`, the op handbook part 4 names). `F` vs `E`, like D1. **Rule owed
+  by the owner** (`e2e/CASES.md` question 8); `wasm-backend` routes `pow` to `Math.pow`, so its
+  choice rides on this ruling. Pinned on `OP-07` (today's `NaN`); `OP-09` n/a records the Rust
+  value. No example sweeps these operands, so the differential harness cannot see it.
+
+Same walk, 2026-11-30: `e2e/cucumber.mjs` had lost `not @bug` again (`de55060`, the filter read
+`" not @must-fail"`); restored to `not @bug and not @must-fail`. Catalogue 257 rows, 1337
+scenarios that must pass, 1 `@bug` + 29 `@must-fail`. No `src/` or `runtime/` change.
+Uncommitted on `main`.
+
 ### Known gap, no plan written yet
 
 > If `wasm-backend` reaches `accepted`, this gap stays open only for the Rust runtime. The wasm

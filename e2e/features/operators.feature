@@ -30,6 +30,15 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | 2  | ^        | -1 | 0.5   |
       | 0  | ^        | -1 | Infinity |
       | -8 | ^        | 0.3333333 | NaN |
+      | -0 | ^        | -1 | -Infinity |
+      | -0 | ^        | -2 | Infinity  |
+      | -0 | ^        | 3  | -0        |
+      | -0 | ^        | 2  | 0         |
+      | NaN | ^       | 0  | 1         |
+      | NaN | ^       | 2  | NaN       |
+      | 2  | ^        | Infinity | Infinity |
+      | 0.5 | ^       | Infinity | 0     |
+      | 2  | ^        | 128 | Infinity |
 
   @OP-02
   Scenario Outline: precedence and associativity
@@ -119,6 +128,11 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: comparison does not chain, and there is no other comparison operator
     Given the program:
       """
+      out field y = (1 < 2) < 3
+      """
+    When the program is compiled
+    Given the program:
+      """
       out field y = <expression>
       """
     When the program is compiled
@@ -136,6 +150,11 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
 
   @OP-06
   Scenario Outline: an incomplete or unbalanced expression does not parse
+    Given the program:
+      """
+      out field y = (1 + 2) * max(1, 2)
+      """
+    When the program is compiled
     Given the program:
       """
       out field y = <expression>
@@ -228,3 +247,82 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       """
     When the program is compiled
     Then compilation fails with "`s` is a number, not a function"
+
+  @OP-08
+  Scenario Outline: each comparison at the IEEE 754 edges: signed zero, infinities and NaN
+    Given the program:
+      """
+      state { a, b }
+      out field lt = a < b
+      out field gt = a > b
+      out field le = a <= b
+      out field ge = a >= b
+      out field eq = a == b
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | a | <a> |
+      | b | <b> |
+    Then in frame "f", lt is <lt>
+    And in frame "f", gt is <gt>
+    And in frame "f", le is <le>
+    And in frame "f", ge is <ge>
+    And in frame "f", eq is <eq>
+
+    Examples:
+      | a         | b        | lt | gt | le | ge | eq |
+      | -0        | 0        | 0  | 0  | 1  | 1  | 1  |
+      | 0         | -0       | 0  | 0  | 1  | 1  | 1  |
+      | Infinity  | Infinity | 0  | 0  | 1  | 1  | 1  |
+      | -Infinity | Infinity | 1  | 0  | 1  | 0  | 0  |
+      | NaN       | NaN      | 0  | 0  | 0  | 0  | 0  |
+      | 1         | NaN      | 0  | 0  | 0  | 0  | 0  |
+
+  # The handbook gives `^` no special cases. Part 4 says `Pow` is `f32::powf`, which gives 1
+  # here (measured in `runtime/`); the wasm-backend plan routes `pow` to `Math.pow`, which gives
+  # NaN. The sources disagree (owner question 8, defect D16). This pins what `evaluate` gives.
+  @OP-07
+  Scenario Outline: 1 to a NaN or infinite power, and -1 to an infinite power, give NaN today
+    Given the program:
+      """
+      state { a, b }
+      out field y = a ^ b
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | a | <a> |
+      | b | <b> |
+    Then in frame "f", y is NaN
+
+    Examples:
+      | a  | b         |
+      | 1  | NaN       |
+      | 1  | Infinity  |
+      | 1  | -Infinity |
+      | -1 | Infinity  |
+      | -1 | -Infinity |
+
+  # Handbook §04: "A term next to a term means multiplication", and a dotted read is a term.
+  # A call needs a bare name before its parenthesis (§04, "a call"), so `o.v(2)` is a product.
+  @JUX-05
+  Scenario Outline: a dotted read next to a term multiplies
+    Given the program:
+      """
+      object o = text("o") { v = 3 }
+      out field y = <expression>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is <value>
+
+    Examples:
+      | expression | value |
+      | 2o.v       | 6     |
+      | 2 o.v      | 6     |
+      | o.v o.v    | 9     |
+      | o.v(2)     | 6     |
+      | (o.v)(2)   | 6     |
+      | o.v 2      | 6     |

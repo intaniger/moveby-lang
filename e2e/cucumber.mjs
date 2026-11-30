@@ -13,7 +13,7 @@ const support = [
 export default {
   import: support,
   paths: ["e2e/features/**/*.feature"],
-  tags: " not @must-fail",
+  tags: "not @bug and not @must-fail",
   format: ["progress", "html:e2e/reports/cucumber-report.html"],
 };
 

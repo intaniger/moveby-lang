@@ -46,6 +46,29 @@ Feature: Builtins — the twelve functions of the language
       | select(2, 1, 100, 200)  | 100   |
       | select(2, 2, 100, 200)  | 200   |
       | select(2, 3, 100, 200)  | 200   |
+      | max(0, -0)              | 0     |
+      | min(-0, 0)              | -0    |
+      | clamp(-0, 0, 1)         | 0     |
+      | clamp(0, -0, 1)         | 0     |
+      | step(2, 1.9999999)      | 0     |
+      | step(2, 2.0000003)      | 1     |
+      | step(0, -0)             | 1     |
+      | step(-0, 0)             | 1     |
+      | step(1/0, 1/0)          | 1     |
+      | step(1/0, 5)            | 0     |
+      | step(-1/0, -1/0)        | 1     |
+      | select(1/0, 5, 100, 200) | 100  |
+      | select(-1/0, -1/0, 100, 200) | 200 |
+      | clamp(5, -1/0, 1/0)     | 5     |
+      | clamp(1/0, 0, 10)       | 10    |
+      | clamp(-1/0, 0, 10)      | 0     |
+      | max(-1/0, 1/0)          | Infinity |
+      | min(-1/0, 1/0)          | -Infinity |
+      | mix(1, 1, 0.1)          | 1     |
+      | mix(-1, 1, 0.5)         | 0     |
+      | mix(10, 20, 1/0)        | NaN   |
+      | abs(1/0)                | Infinity |
+      | sign(1/0)               | 1     |
 
   @BIF-02
   Scenario Outline: sqrt and the transcendentals
@@ -98,6 +121,13 @@ Feature: Builtins — the twelve functions of the language
       | exp(a)     | NaN       | NaN      |
       | abs(a)     | NaN       | NaN      |
       | sign(a)    | NaN       | NaN      |
+      | sin(a)     | -0        | -0       |
+      | cos(a)     | -0        | 1        |
+      | exp(a)     | -0        | 1        |
+      | exp(a)     | Infinity  | Infinity |
+      | sqrt(a)    | -Infinity | NaN      |
+      | abs(a)     | -Infinity | Infinity |
+      | sin(a)     | -Infinity | NaN      |
 
   # Owner ruling, 2026-10-25: `max`, `min` and `clamp` give NaN when an input is NaN.
   @BIF-04
@@ -143,6 +173,11 @@ Feature: Builtins — the twelve functions of the language
       | step(1, n)          | 1     |
       | select(n, 1, 10, 20) | 20   |
       | select(1, n, 10, 20) | 20   |
+      | select(2, 1, 10, n)  | 10   |
+      | select(2, 3, n, 20)  | 20   |
+      | step(n, n)           | 1    |
+      | mix(10, 20, n)       | NaN  |
+      | mix(n, 20, 0)        | NaN  |
 
   # The handbook says that `clamp` holds x inside [lo, hi]. It states nothing for lo > hi.
   # Today the upper limit wins.
@@ -215,11 +250,18 @@ Feature: Builtins — the twelve functions of the language
   Scenario Outline: a function may not take the name of a builtin
     Given the program:
       """
+      let <name>2 a = 42
+      out field y = 1
+      """
+    When the program is compiled
+    Given the program:
+      """
       let <name> a = 42
       out field y = 1
       """
     When the program is compiled
-    Then compilation fails with "builtin"
+    Then compilation fails with "`<name>` is a builtin, so it cannot name a function"
+    And compilation fails with "the twelve builtins keep their names"
 
     Examples:
       | name   |
@@ -250,6 +292,22 @@ Feature: Builtins — the twelve functions of the language
     And frame "f" is drawn with state:
       | max | 100 |
     Then in frame "f", o.y is 116
+
+  @BIF-10
+  Scenario: a field, an object and a parameter may take the name of a builtin
+    Given the program:
+      """
+      out field max = 1
+      object sin = text("s") { v = 2 }
+      let g abs = abs + abs(-4)
+      out field y = max + max(1, 8) + sin.v + sin(0) + g(16)
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", max is 1
+    And in frame "f", sin.v is 2
+    And in frame "f", y is 31
 
   @BIF-11
   Scenario: a builtin is not a value

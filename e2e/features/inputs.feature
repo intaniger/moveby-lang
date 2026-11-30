@@ -67,6 +67,7 @@ Feature: Inputs — the state of each frame, and the static inputs of init
       | 1e39      | Infinity  |
       | -1e39     | -Infinity |
       | 1e-50     | 0         |
+      | 1e-45     | 1.401298464324817e-45 |
       | NaN       | NaN       |
       | Infinity  | Infinity  |
 
@@ -204,19 +205,78 @@ Feature: Inputs — the state of each frame, and the static inputs of init
   Scenario Outline: an input declaration is a non-empty list with commas between its names
     Given the program:
       """
+      state { a, b }
+      static input { c, d }
+      out field y = 1
+      """
+    When the program is compiled
+    Given the program:
+      """
       <declaration>
       out field y = 1
       """
     When the program is compiled
-    Then compilation fails with "Expecting"
+    Then compilation fails with "<message>"
 
     Examples:
-      | declaration            |
-      | state { }              |
-      | state { a, }           |
-      | state { a b }          |
-      | state { 1 }            |
-      | static input { }       |
-      | static input { a, }    |
-      | static { a }           |
-      | input { a }            |
+      | declaration            | message              |
+      | state { }              | Expecting            |
+      | state { a, }           | Expecting            |
+      | state { a b }          | Expecting            |
+      | state { 1 }            | Expecting            |
+      | state a                | Expecting            |
+      | state { a, b           | Expecting            |
+      | state { a; b }         | unexpected character |
+      | state { a } { b }      | Expecting            |
+      | static input { }       | Expecting            |
+      | static input { a, }    | Expecting            |
+      | static input a         | Expecting            |
+      | static input { c d }   | Expecting            |
+      | static { a }           | Expecting            |
+      | input { a }            | Expecting            |
+      | input static { a }     | Expecting            |
+
+  # Handbook §02 with §10: the runtime holds every value as an f32, a static value too.
+  @IN-14
+  Scenario Outline: a static value is read as the nearest f32
+    Given the program:
+      """
+      static input { k }
+      out field y = k
+      """
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | <given> |
+    And frame "f" is drawn
+    Then in frame "f", y is <seen>
+
+    Examples:
+      | given     | seen                  |
+      | 0.1       | 0.1                   |
+      | 16777217  | 16777216              |
+      | -0        | -0                    |
+      | 1e39      | Infinity              |
+      | -1e39     | -Infinity             |
+      | 1e-50     | 0                     |
+      | 1e-45     | 1.401298464324817e-45 |
+      | NaN       | NaN                   |
+      | -Infinity | -Infinity             |
+
+  # The lifecycle: a refused init leaves the compiled program as it was, so the next init can
+  # bind it.
+  @IN-15
+  Scenario: an init after a refused init binds the program
+    Given the program:
+      """
+      static input { j, k }
+      out field y = j + k
+      """
+    When the program is compiled
+    And the program is initialised with static input:
+      | j | 1 |
+    Then initialisation fails with code "static_input_missing"
+    When the program is initialised with static input:
+      | j | 1 |
+      | k | 2 |
+    And frame "f" is drawn
+    Then in frame "f", y is 3

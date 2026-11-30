@@ -291,3 +291,146 @@ Feature: Outputs — a program states its results by name
     Then in frame "f", a.$kind is "sin"
     And in frame "f", a.v is 5
     And in frame "f", b.$kind is "text"
+
+  # Handbook §03: fields at the top level, beside the objects, and in each object its
+  # properties with `$kind` and `$args`. The two frames are equal only when the first holds
+  # no key for an input, a function, a binding or a WHEN, under any name.
+  @OUT-12
+  Scenario: a frame holds the declared outputs and nothing else
+    Given the program:
+      """
+      state { s }
+      static input { k }
+      let g a = a + k
+      let h = s
+      out field y = g(h)
+      object o = text("o", 2) { p = y + 1, q = let t = 3 in t }
+      WHEN s > 0 { o.q = 4 }
+      """
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | 10 |
+    And frame "full" is drawn with state:
+      | s | 1 |
+    Given the program:
+      """
+      out field y = 11
+      object o = text("o", 2) { p = 12, q = 4 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "plain" is drawn
+    Then frames "full" and "plain" are equal
+
+  @OUT-13
+  Scenario Outline: an object may take the name of an object built-in
+    Given the program:
+      """
+      object <name> = text("t") { v = 3 }
+      out field y = <name>.v + 1
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", <name>.v is 3
+    And in frame "f", <name>.$kind is "text"
+    And in frame "f", y is 4
+
+    Examples:
+      | name           |
+      | constructor    |
+      | toString       |
+      | valueOf        |
+      | hasOwnProperty |
+      | __proto__      |
+
+  @OBJ-08
+  Scenario Outline: a kind may take the name of an object built-in
+    Given the program:
+      """
+      static input { constructor }
+      object a = <kind> { v = 1 }
+      """
+    When the program is compiled
+    And the program is initialised with static input:
+      | constructor | 4 |
+    And frame "f" is drawn
+    Then in frame "f", a.$kind is <seen>
+    And in frame "f", a.v is 1
+
+    Examples:
+      | kind           | seen          |
+      | constructor    | 4             |
+      | constructor(1) | "constructor" |
+      | toString(1)    | "toString"    |
+      | __proto__(1)   | "__proto__"   |
+
+  # A bare kind is checked against the declared static inputs only, never against a name that
+  # a plain object inherits.
+  @OBJ-09
+  Scenario Outline: a bare kind with the name of an undeclared object built-in is refused
+    Given the program:
+      """
+      static input { tree }
+      object o = tree { v = 1 }
+      """
+    When the program is compiled
+    Given the program:
+      """
+      static input { tree }
+      object o = <kind> { v = 1 }
+      """
+    When the program is compiled
+    Then compilation fails with "`<kind>` is not a declared static input"
+
+    Examples:
+      | kind           |
+      | constructor    |
+      | toString       |
+      | hasOwnProperty |
+
+  # Handbook §01: the call kind's arguments "are carried literally into the result". A line
+  # break is part of a STRING terminal, so it is carried too.
+  @OBJ-10
+  Scenario: a kind string that holds a line break carries it
+    Given the program:
+      """
+      object o = text("two
+      lines") { v = 1 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", o.$args is ["two\nlines"]
+
+  # Handbook §03: the numbers of `$args` are rounded to f32. The smallest f32 above zero is
+  # 2^-149, and a decimal below half of it rounds to zero. Above the range, see NUM-02.
+  @OBJ-11
+  Scenario Outline: a kind number at the small end of f32 is rounded like any literal
+    Given the program:
+      """
+      object o = cell(<written>) { v = 1 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", o.$args is [<seen>]
+
+    Examples:
+      | written                                                | seen                   |
+      | 0.000000000000000000000000000000000000000000001        | 1.401298464324817e-45  |
+      | 0.00000000000000000000000000000000000000000000000001   | 0                      |
+      | 340282346638528859811704183484516925440                | 3.4028234663852886e38  |
+
+  # The handbook does not say what a literal above the f32 range gives (owner question 3).
+  # Today a kind argument gives an infinity, like NUM-02.
+  @OBJ-12
+  Scenario: a kind number above the f32 range is an infinity
+    Given the program:
+      """
+      object o = cell(400000000000000000000000000000000000000) { v = 1 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", o.$args is [Infinity]

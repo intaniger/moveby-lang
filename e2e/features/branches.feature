@@ -20,6 +20,7 @@ Feature: Branches — if, then, else
       | 1         | 1     |
       | -1        | 1     |
       | 0.0000001 | 1     |
+      | 1e-45     | 1     |
       | NaN       | 1     |
       | Infinity  | 1     |
       | -Infinity | 1     |
@@ -39,14 +40,21 @@ Feature: Branches — if, then, else
 
     Examples:
       | s   | value |
-      | -5  | 1     |
-      | 9   | 1     |
-      | 10  | 2     |
-      | 19  | 2     |
-      | 20  | 3     |
-      | 29  | 3     |
-      | 30  | 4     |
-      | NaN | 4     |
+      | -Infinity | 1     |
+      | -5        | 1     |
+      | 9         | 1     |
+      | 9.999999  | 1     |
+      | 10        | 2     |
+      | 10.000001 | 2     |
+      | 19        | 2     |
+      | 19.999998 | 2     |
+      | 20        | 3     |
+      | 29        | 3     |
+      | 29.999998 | 3     |
+      | 30        | 4     |
+      | 30.000002 | 4     |
+      | Infinity  | 4     |
+      | NaN       | 4     |
 
   @BR-03
   Scenario Outline: a branch can stand wherever an expression stands
@@ -94,15 +102,26 @@ Feature: Branches — if, then, else
   Scenario Outline: every if has a then and an else
     Given the program:
       """
+      out field y = 1 + (if 1 then 2 else 3)
+      """
+    When the program is compiled
+    Given the program:
+      """
       out field y = <expression>
       """
     When the program is compiled
     Then compilation fails with "Expecting"
 
     Examples:
-      | expression             |
-      | if 1 then 2            |
-      | if 1 else 2            |
-      | if then 1 else 2       |
-      | 1 + if 1 then 2 else 3 |
-      | 2 if 1 then 2 else 3   |
+      | expression                    |
+      | if 1 then 2                   |
+      | if 1 else 2                   |
+      | if then 1 else 2              |
+      | 1 + if 1 then 2 else 3        |
+      | 2 if 1 then 2 else 3          |
+      | if 1 then else 2              |
+      | if 1 then 2 else              |
+      | if 1 2 else 3                 |
+      | then 1 else 2                 |
+      | if 1 then 2 else 3 else 4     |
+      | if 1 then 2 then 3 else 4     |

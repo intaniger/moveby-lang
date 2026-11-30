@@ -22,6 +22,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-30 bug repairs](session_log_20261130_bug_repairs.md) — owner order, no RFC: D2–D7, D9, D11 fixed, `@bug` tags gone, gate + differential green; own-key rule and deep-stack worker are the two new patterns
 - [2026-11-30 D13/D14 repairs](session_log_20261130_d13_d14_repairs.md) — owner order, no RFC: the interpolate end rule now runs before the lowering (`Eq`+`Lt`, six slots, existing ops); CASES.md question 7 answered; gate + regenerated differential green- [2026-11-30 interpolate build](session_log_20261130_interpolate_build.md) — R8 order; 3 phases, `implemented`, on branch `interpolate` (b9e6231..5d141be, not pushed); 3 questions in `D`; `NaN` input ruling owed (INT-04); nesting cases need distinct inner values
 - [2026-11-30 interpolate e2e](session_log_20261130_interpolate_e2e.md) — METHODOLOGY walk: INT-27..46, D13 (`+0..-0`) + D14 (infinite `a`) as `@bug`; `not @bug` restored in `e2e/cucumber.mjs`; uncommitted on `main`
+- [2026-11-30 e2e walk, all areas](session_log_20261130_e2e_all_areas.md) — METHODOLOGY over every feature but interpolate: 257 rows, 1337 scenarios; D15 (step ceiling on a legal fan-out, `@bug`) + D16 (`^` NaN vs 1, pinned, question 8); uncommitted
 
 ## Feedback
 

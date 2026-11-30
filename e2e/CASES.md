@@ -37,6 +37,13 @@ The last column holds one of:
 | OBJ-05 | the static value of a name kind at its extremes | rounded to `f32`, `-0`, `NaN`, infinities carried | outputs.feature |
 | OBJ-06 | two objects of one static kind | each has the value and its own properties | outputs.feature |
 | OBJ-07 | a call name that repeats a builtin or a function | not checked | outputs.feature |
+| OUT-12 | a frame of a program with inputs, functions, bindings and a `WHEN` | equal to the frame of a program of constants with the same outputs (§03) | outputs.feature |
+| OUT-13 | an object named like an object built-in | present, with its `$kind`, and a dotted read reaches it | outputs.feature |
+| OBJ-08 | a bare kind or a call kind named like an object built-in | `$kind` is the static value, or the call name | outputs.feature |
+| OBJ-09 | a bare kind named like an undeclared object built-in | not a declared static input | outputs.feature |
+| OBJ-10 | a line break inside a kind string | carried unchanged (§01: "carried literally") | outputs.feature |
+| OBJ-11 | a kind number below half the smallest `f32`, at the smallest, at the largest | `0`, `2^-149`, `f32` max | outputs.feature |
+| OBJ-12 | a kind number above the `f32` range | **pinned** with NUM-02: infinity, no diagnostic | outputs.feature |
 
 ## Reads and name resolution
 
@@ -52,25 +59,34 @@ The last column holds one of:
 | RD-08 | a local with the name of a sibling or an input | the local wins | reads.feature |
 | RD-09 | a dotted read beside a local of the object's name | the object's property | reads.feature |
 | RD-10 | one output read by several readers | the same value for each | reads.feature |
+| RD-11 | `g` beside `g()`, a bare sibling beside its dotted name, in one frame | the same value (§02, §07) | reads.feature |
+| RD-12 | a call where a parameter, a binding or a sibling has the function's name | the function; the bare name reads the local or sibling (§07) | reads.feature |
+| RD-13 | a parameter with its own function's name: read, and called in the body | the parameter; the call is recursion | reads.feature |
+| RD-14 | a property with the name of another object, or of its own object | the bare name is the sibling, the dotted name the object | reads.feature |
+| RD-15 | a property, a parameter, a binding named like an object built-in; a dotted read of an inherited name | read by name; no such property | reads.feature |
+| RD-16 | a function with parameters, an object, a builtin read bare in an object block, a `WHEN`, a `let` body | the first-order error, "is an object", unknown name (§07 step 3) | reads.feature |
+| RD-17 | a binding with the name of a field, a zero-parameter `let` or an object | the binding; `g()` and `o.v` still reach theirs | reads.feature |
 
 ## WHEN
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
-| WHEN-01 | below, at and above each edge, with `NaN` and infinities | the override applies only while the condition holds | when.feature |
+| WHEN-01 | below, at and above each edge, one `f32` step to each side, with `NaN` and infinities | the override applies only while the condition holds | when.feature |
 | WHEN-02 | the condition turns true, then false | the rest value returns | when.feature |
-| WHEN-03 | the condition value | only `0` and `-0` are false, `NaN` is true | when.feature |
+| WHEN-03 | the condition value, with both infinities and the smallest `f32` | only `0` and `-0` are false, `NaN` is true | when.feature |
 | WHEN-04 | several blocks on one target | the later block in the file wins | when.feature |
 | WHEN-05 | one block that names a target twice | **pinned**: the later entry wins | when.feature |
 | WHEN-06 | a bare name in a `WHEN` | the top-level name, not the sibling | when.feature |
 | WHEN-07 | a dotted sibling read in a `WHEN` | the sibling | when.feature |
-| WHEN-08 | a reader of an overridden output | sees the override | when.feature |
+| WHEN-08 | readers of an overridden output, before and after it in the file | see the override, and the rest value when it is off | when.feature |
 | WHEN-09 | a binding in a condition or value | stays in its expression | when.feature |
 | WHEN-10 | an override on an object with a name kind | the property changes, `$kind` does not | when.feature |
-| WHEN-11 | a target that is not an output | a diagnostic that names the target | when.feature |
-| WHEN-12 | a `WHEN` that reads its own target | a cycle diagnostic | when.feature |
+| WHEN-11 | a target that is not an output: a function, an input, an object, an inherited name, a missing property | a diagnostic that names the target | when.feature |
+| WHEN-12 | a `WHEN` that reads its own target, directly or through a reader or a sibling | a cycle diagnostic | when.feature |
 | WHEN-13 | a bare property name in a condition | unknown name | when.feature |
-| WHEN-14 | an empty or incomplete block | a parse diagnostic | when.feature |
+| WHEN-14 | an empty or incomplete block; a target with no value, two dots, or `$kind` | a parse or lexer diagnostic | when.feature |
+| WHEN-15 | a condition and a value that read a static input, a field, another object's property | their values, on each side of the edge | when.feature |
+| WHEN-16 | a target named like an object built-in, a field and a property | the override applies | when.feature |
 
 ## Inputs and init
 
@@ -79,7 +95,7 @@ The last column holds one of:
 | IN-01 | state rows in any order | bound by name | inputs.feature |
 | IN-02 | state and static inputs together | each in its own slot | inputs.feature |
 | IN-03 | static inputs and no state | runs | inputs.feature |
-| IN-04 | a state value at the edges of `f32` | the nearest `f32`, overflow to infinity | inputs.feature |
+| IN-04 | a state value at the edges of `f32` | the nearest `f32`, overflow to infinity, underflow to zero | inputs.feature |
 | IN-05 | one of two static inputs missing | `static_input_missing` | inputs.feature |
 | IN-06 | no static value at all | `static_input_missing` | inputs.feature |
 | IN-07 | a declared static input that nothing reads | still required | inputs.feature |
@@ -88,7 +104,9 @@ The last column holds one of:
 | IN-10 | a state field named like an object built-in | read | inputs.feature |
 | IN-11 | a supplied static input named like an object built-in | read | inputs.feature |
 | IN-12 | a missing static input named like an object built-in | `static_input_missing` | inputs.feature |
-| IN-13 | an empty or malformed input declaration | a parse diagnostic | inputs.feature |
+| IN-13 | an empty or malformed input declaration: no braces, no close, a wrong separator, a second list | a parse or lexer diagnostic | inputs.feature |
+| IN-14 | a static value at the edges of `f32` | the nearest `f32`, overflow to infinity, underflow to zero | inputs.feature |
+| IN-15 | an init after a refused init | binds the program | inputs.feature |
 
 ## Numbers
 
@@ -102,47 +120,54 @@ The last column holds one of:
 | NUM-06 | exponent, bare point, sign, separator | a diagnostic | numbers.feature |
 | NUM-07 | `1e6` with `e6` that takes a parameter | the first-order error | numbers.feature |
 | NUM-08 | `1e6` with a zero-parameter `e6` | `1 * e6`. The handbook §09 says otherwise | numbers.feature |
+| NUM-09 | `-0` and `NaN` through a field read, a parameter, a `let`, `g()`, a binding, an `if` arm, a `WHEN` value, a sibling and a dotted read | unchanged (§10: bit-exact; commitment 7) | numbers.feature |
+| NUM-10 | the sign of a zero sum, difference, product and quotient | IEEE 754-2019 §6.3 | numbers.feature |
+| NUM-11 | a literal below half the smallest `f32`, at the smallest, at the largest, the largest doubled | `0` (or `-0`), `2^-149`, `f32` max, infinity | numbers.feature |
 
 ## Operators and implicit multiplication
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
-| OP-01 | each arithmetic operator, with the edges of `^` | its value | operators.feature |
+| OP-01 | each arithmetic operator, with the edges of `^`: a `-0` base, `NaN ^ 0`, an infinite power, overflow | its value; where `f32::powf` (part 4) and `Math.pow` agree. Each cell measured in `runtime/` 2026-11-30: the same value | operators.feature |
 | OP-02 | precedence, associativity, grouping | handbook §05 | operators.feature |
 | OP-03 | five comparisons below, at and above, and with `NaN` | `1` or `0` | operators.feature |
 | OP-04 | `-0 == 0`, `NaN == NaN`, two values that round together | `1`, `0`, `1` | operators.feature |
 | OP-05 | a chain, or an operator the language has not | a diagnostic | operators.feature |
 | OP-06 | an incomplete or unbalanced expression | a parse diagnostic | operators.feature |
+| OP-07 | `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity` | **pinned**: `NaN`. `runtime/` gives `1`. **Defect D16** (the evaluators disagree); owner question 8 | operators.feature |
+| OP-08 | five comparisons of `-0` with `0`, of the infinities, and with `NaN` | IEEE 754: `-0 == 0`, `NaN` unordered | operators.feature |
+| OP-09 | `^` in `runtime/` at the cells of OP-07 | n/a: the suite does not reach `runtime/`. Measured 2026-11-30 in a scratch copy: `1.0` for each. No example has `^` with these operands, so the differential harness does not see it |
 | JUX-01 | a term next to a term | their product | operators.feature |
 | JUX-02 | juxtaposition against unary minus, power and division | juxtaposition binds tightest | operators.feature |
 | JUX-03 | `2 -3` | a subtraction | operators.feature |
 | JUX-04 | a number name next to parentheses | the first-order error | operators.feature |
+| JUX-05 | a dotted read next to a number, a dotted read or parentheses | their product: a call needs a bare name (§04) | operators.feature |
 
 ## Builtins
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
-| BIF-01 | the exact builtins, at and across their edges | handbook §06 | builtins.feature |
+| BIF-01 | the exact builtins, at and across their edges, one `f32` step to each side, at the infinities and at `-0` | handbook §06; `-0` below `+0` in `max`, `min`, `clamp` by IEEE 754-2019 §9.6, the rule the D1 ruling adopted | builtins.feature |
 | BIF-02 | `sqrt`, `sin`, `cos`, `exp` | the value to six decimals | builtins.feature |
-| BIF-03 | arguments outside the domain | IEEE 754 values, no error | builtins.feature |
+| BIF-03 | arguments outside the domain, `-0` and both infinities | IEEE 754 values, no error | builtins.feature |
 | BIF-04 | `NaN` into `max`, `min`, `clamp` | `NaN` (owner ruling) | builtins.feature |
-| BIF-05 | `NaN` into `step` and `select` | the comparison is false | builtins.feature |
+| BIF-05 | `NaN` into `step`, `select` and `mix` | the comparison is false; an unchosen `NaN` arm is dropped; `mix` by its formula | builtins.feature |
 | BIF-06 | `clamp` with `lo > hi` | **pinned**: `hi` | builtins.feature |
 | BIF-07 | `mix` rounding of `1 - t` | per-step `f32` | builtins.feature |
 | BIF-08 | one argument too few or too many, all twelve | an arity diagnostic | builtins.feature |
-| BIF-09 | a function with the name of a builtin | a compile error (owner ruling) | builtins.feature |
-| BIF-10 | a number name that repeats a builtin | legal | builtins.feature |
-| BIF-11 | a builtin read as a value | unknown name | builtins.feature |
+| BIF-09 | a function with the name of a builtin | a compile error that states the rule (owner ruling) | builtins.feature |
+| BIF-10 | a state field, a static input, a property, a binding, a field, an object or a parameter named like a builtin | legal; the call still reaches the builtin | builtins.feature |
+| BIF-11 | a builtin read as a value in a field | unknown name. In the other positions: RD-16 | builtins.feature |
 
 ## Branches
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
 | BR-01 | the condition value | only `0` and `-0` take `else` | branches.feature |
-| BR-02 | a chain at each edge | one arm | branches.feature |
+| BR-02 | a chain at each edge, one `f32` step to each side, at the infinities and `NaN` | one arm | branches.feature |
 | BR-03 | a branch in a condition, an operand, an argument, an arm, a binding | its value | branches.feature |
 | BR-04 | branches between operands, taken and not | the operands stay in order | branches.feature |
-| BR-05 | a missing part, or a bare `if` as an operand | a parse diagnostic | branches.feature |
+| BR-05 | a missing or extra part, or a bare `if` as an operand | a parse diagnostic | branches.feature |
 
 ## Interpolate
 
@@ -303,16 +328,18 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | LET-02 | a read after a binding's body | the outer value | bindings.feature |
 | LET-03 | a bound name after its body | unknown name | bindings.feature |
 | LET-04 | a binding named in another output | unknown name | bindings.feature |
+| LET-05 | a binding with a part missing, two names, a list, or as a bare operand | a parse diagnostic | bindings.feature |
 | FN-01 | arguments by position, nested calls, calls from bodies with locals | the value | bindings.feature |
 | FN-02 | a parameter with the name of an input or output | the parameter wins | bindings.feature |
 | FN-03 | a body that reads inputs and outputs | their values | bindings.feature |
 | FN-04 | a function mentioned without a call | the first-order error | bindings.feature |
-| FN-05 | a call of something that is not a function | a diagnostic that names what it is | bindings.feature |
+| FN-05 | a call of something that is not a function, also a target's property in a `WHEN` | a diagnostic that names what it is | bindings.feature |
 | FN-06 | a user call with a wrong argument count | an arity diagnostic | bindings.feature |
 | FN-07 | a function named like an object built-in | callable | bindings.feature |
 | FN-08 | a call of an undeclared object built-in name | unknown function | bindings.feature |
 | FN-09 | a zero-parameter one read by name | its value | bindings.feature |
 | FN-10 | a lambda or a curried form | a parse diagnostic | bindings.feature |
+| FN-11 | a declaration with a part missing, a number for a name or a parameter, no `let` | a parse diagnostic | bindings.feature |
 
 ## Diagnostics
 
@@ -320,23 +347,28 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 |----|------|----------|------------|
 | DIAG-01 | no output | a diagnostic | diagnostics.feature |
 | DIAG-02 | each duplicate declaration | a diagnostic that names it | diagnostics.feature |
-| DIAG-03 | one name in two top-level declarations, each pair | the one-namespace diagnostic | diagnostics.feature |
-| DIAG-04 | a bare kind that is no static input | a diagnostic | diagnostics.feature |
-| DIAG-05 | a call-kind argument that is no literal, or none | a parse diagnostic | diagnostics.feature |
-| DIAG-06 | an unterminated string, or an escaped quote | a lexer diagnostic | diagnostics.feature |
-| DIAG-07 | a malformed object | a parse diagnostic | diagnostics.feature |
-| DIAG-08 | each reserved word as a name | a parse diagnostic | diagnostics.feature |
-| DIAG-09 | a name outside the `ID` terminal | a diagnostic | diagnostics.feature |
+| DIAG-03 | one name in two top-level declarations, each pair | the one-namespace diagnostic, with its rule | diagnostics.feature |
+| DIAG-04 | a bare kind that is no static input | a diagnostic that states the rule | diagnostics.feature |
+| DIAG-05 | a call-kind argument that is no literal, or none, or two with no comma | a parse diagnostic | diagnostics.feature |
+| DIAG-06 | an unterminated string, an escaped quote, two kinds of quote | a lexer diagnostic | diagnostics.feature |
+| DIAG-07 | a malformed object: no kind, no `=`, no name, a property with no value, a dotted property, no block, no close | a parse diagnostic | diagnostics.feature |
+| DIAG-08 | each reserved word in each of the fourteen name slots | a parse diagnostic. `interpolate`: INT-09 | diagnostics.feature |
+| DIAG-09 | a name outside the `ID` terminal, in each declaring slot | a lexer or parse diagnostic | diagnostics.feature |
 | DIAG-10 | a property named `$kind` or `$args` | a lexer diagnostic | diagnostics.feature |
-| DIAG-11 | an unknown name, property or object | a diagnostic that names it | diagnostics.feature |
+| DIAG-11 | an unknown name, property or object; a dotted read of a field, input or function; a property's bare name outside its block | a diagnostic that names it | diagnostics.feature |
 | DIAG-12 | two unknown names | both reported | diagnostics.feature |
-| DIAG-13 | each shape of recursion, through functions, fields, properties, `WHEN` | a diagnostic that names the cycle | diagnostics.feature |
+| DIAG-13 | each shape of recursion, through functions, fields, properties, `WHEN` | a diagnostic that names the cycle and the rule | diagnostics.feature |
 | DIAG-14 | a diamond of reads | compiles | diagnostics.feature |
 | DIAG-15 | a duplicate and an unknown name together | the duplicate is reported | diagnostics.feature |
 | DIAG-16 | a call of an imported name | unknown function | diagnostics.feature |
 | DIAG-17 | an unused import | no effect | diagnostics.feature |
 | DIAG-18 | comments and white space between tokens | ignored | diagnostics.feature |
 | DIAG-19 | an unterminated block comment | a parse diagnostic | diagnostics.feature |
+| DIAG-20 | a field with a part missing, doubled or extra | a parse diagnostic | diagnostics.feature |
+| DIAG-21 | an import with an empty list, no `from`, no string, a trailing comma | a parse diagnostic | diagnostics.feature |
+| DIAG-22 | a parse or lexer error beside a semantic fault; a lexer error beside a parse error | the syntax error; both syntax errors | diagnostics.feature |
+| DIAG-23 | one fault of each of two stages, where the earlier one stops: collect before the cycle, the cycle before resolve | the earlier stage's message | diagnostics.feature |
+| DIAG-24 | two faults of one stage: collect, or resolve with check | both reported | diagnostics.feature |
 
 ## Purity, examples and limits
 
@@ -347,6 +379,9 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | PURE-03 | a second init with the same values | the same frame | purity.feature |
 | PURE-04 | a second compile | the same frame | purity.feature |
 | PURE-05 | a compile after a refused program | not affected | purity.feature |
+| PURE-06 | a zero-argument value remembered in one frame, read in the next frame | the next frame's own value | purity.feature |
+| PURE-07 | a zero-argument value remembered by one instance, read after a second init | the second instance's own value | purity.feature |
+| PURE-08 | an overridden output read by two readers, in frames that select each arm | each frame's own arm | purity.feature |
 | EX-01 | `ramp`, arms of plain arithmetic, both sides of a breakpoint | the source formula | examples.feature |
 | EX-02 | `ramp`, the cosine arm | the source formula | examples.feature |
 | EX-03 | `projectile`, before, at the ends and after | `2` | examples.feature |
@@ -358,6 +393,184 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |
 | LIM-04 | parentheses twenty deep | compiles | limits.feature |
 | LIM-05 | parentheses two hundred deep | compiles, and never throws | limits.feature |
+| LIM-06 | a call fan-out through a function with an argument, 4 wide and 9 deep, inside every verifier ceiling | `262144` (commitment 8). **Defect D15**: `draw` throws `step limit exceeded` | limits.feature |
+| LIM-07 | an `if` chain, a `let … in` chain, unary minus, `^`, a `WHEN` condition, each 200 deep; and the compile after it | compiles, never throws, gives the value; the next program is unaffected | limits.feature |
+| LIM-08 | 2000 terms in a sum and in a product; 100 fields, 100 properties, 100 `WHEN` blocks on one target | the value | limits.feature |
+
+### How the rows of the other areas were derived
+
+By `METHODOLOGY.md`, on 2026-11-30, for every feature file but `interpolate.feature`. That file
+was walked the same day; its own section above holds its tables. The values come from handbook
+§02–§09, from `CLAUDE.md` §10, from the owner rulings on the board, and from IEEE 754-2019 where a
+row names it. A probe in a scratch process chose the cells. No expected value was copied from a
+run.
+
+**Coverage.** Every area gained rows, except two. `examples.feature`: no form changed and no
+example was added, so §3.12 does not apply, and INT-45 stays the one open example gap.
+`harness.feature`: no step and no helper was added, so no harness rule is new.
+
+| area | new rows | extended rows |
+|------|----------|---------------|
+| outputs and objects | OUT-12, OUT-13, OBJ-08..12 | — |
+| reads | RD-11..17 | DIAG-11 |
+| `WHEN` | WHEN-15, WHEN-16 | WHEN-01, 03, 08, 11, 12, 14, FN-05 |
+| inputs | IN-14, IN-15 | IN-04, IN-13 |
+| numbers | NUM-09..11 | NUM-06 (twin) |
+| operators | OP-07, OP-08, OP-09, JUX-05 | OP-01, OP-05, OP-06 (twins) |
+| builtins | — | BIF-01, 03, 05, 09, 10, 11 |
+| branches and bindings | LET-05, FN-11 | BR-01, BR-02, BR-05, FN-10 (twin) |
+| diagnostics | DIAG-20..24 | DIAG-03..09, DIAG-13, DIAG-19 |
+| purity and limits | PURE-06..08, LIM-06..08 | LIM-03 (comment) |
+
+**Form card** (§2.1), one line per form. The handbook section holds the meaning.
+
+| form | grammar rejects | diagnostics | result |
+|------|-----------------|-------------|--------|
+| `state`, `static input` | IN-13, DIAG-08, DIAG-09 | DIAG-02, DIAG-03 | absent: OUT-05, OUT-12 |
+| `out field` | DIAG-20, DIAG-08 | DIAG-01..03 | OUT-01, 02, 08..11 |
+| `object` and its kind | DIAG-05..07, DIAG-10 | DIAG-02..04, OBJ-09 | OUT-03, 04, 13, OBJ-01..12 |
+| `let` | FN-10, FN-11 | DIAG-02, BIF-09, FN-04..06 | absent: OUT-05 |
+| `let … in` | LET-05 | LET-03, LET-04 | LET-01, 02, RD-17 |
+| `if` | BR-05 | — | BR-01..04 |
+| `WHEN` | WHEN-14 | WHEN-11..13 | WHEN-01..10, 15, 16 |
+| `import` | DIAG-21 | DIAG-16 | DIAG-17 |
+| call, dotted read, juxtaposition | OP-06 | FN-05, FN-06, DIAG-11 | FN-01, RD-03, JUX-01..05 |
+
+No form is new, so no word is newly reserved (§3.12).
+
+**Stage pairs** (§3.8). Parse beside collect, and lexer beside parse: DIAG-22. Collect beside
+the cycle, and the cycle beside resolve: DIAG-23. Two faults of collect, and of resolve with
+check: DIAG-24 and DIAG-12. Emit and link have no user fault. Init beside draw: IN-05..07, IN-15.
+Draw has one fault a legal program can reach: D15.
+
+**Lifecycle** (§2.3). The harness refuses a step out of order (HARN-01, 02, 05), so those cells
+are its rows.
+
+| state ↓ · action → | compile | init | draw | compile again | init again |
+|--------------------|---------|------|------|---------------|------------|
+| compile refused | PURE-05, DIAG-01 twins | HARN-02 | HARN-02 | PURE-05, INT-39 | HARN-02 |
+| compiled | — | IN-01..07 | HARN-01 | PURE-04 | IN-09, PURE-03 |
+| init refused | — | IN-15 | HARN-02 | — | IN-15 |
+| initialised | — | — | every frame | PURE-04 | IN-09, PURE-07 |
+| after a compiler throw | GAP-02 (D10) | — | — | GAP-02 | — |
+
+The per-frame cache (§3.7): PURE-06 (a second frame), PURE-07 (a second instance), PURE-08 (a
+`WHEN` arm that another state selects), LIM-03 (the size where it matters).
+
+**Name resolution** (§2.4). The rows are where a bare read sits. Each cell names its row.
+
+| read in ↓ · name is → | local | sibling | state | static | field | `let` 0 | `let` n | object | builtin | unknown |
+|-----------------------|-------|---------|-------|--------|-------|---------|---------|--------|---------|---------|
+| an object block | RD-08 | RD-02 | PURE-01 | BIF-10 | RD-10 | RD-06 | RD-16 | RD-16 | RD-16 | DIAG-11 |
+| a `WHEN` | WHEN-09 | WHEN-06, 13 | WHEN-01 | WHEN-15 | WHEN-15 | WHEN-06 | RD-16 | RD-16 | RD-16 | WHEN-13 |
+| a `let` body | FN-01 | RD-07 | FN-03 | FN-03 | FN-03 | LIM-01 | RD-16 | RD-16 | RD-16 | DIAG-11 |
+| a field | LET-01 | DIAG-11 | IN-01 | IN-03 | RD-01 | RD-01 | FN-04 | DIAG-11 | BIF-11 | DIAG-11 |
+
+A `let … in` body reads as the position it sits in, plus its binding (§04): LET-01, LET-02,
+LET-03, RD-08, RD-17. So it has no row of its own.
+
+Two declarations that compete: sibling over field and `let` (RD-04), over state and static
+(RD-05), over another object's name (RD-14); local over sibling and inputs (RD-08), over field,
+`let` and object (RD-17), over the function's own name (RD-13). The call form `name(…)`: a call
+always names a function (RD-06, RD-12, RD-13), else the message names what the name is (FN-05).
+The dotted form: in every scope (RD-03, RD-09, WHEN-07, RD-14), and a dotted read of what is no
+object (DIAG-11). The inherited names (§3.2), table by table: outputs OUT-07..10, objects OUT-13,
+kinds OBJ-08, OBJ-09, properties OUT-10, RD-15, WHEN targets WHEN-11, WHEN-16, state and static
+IN-10..12, functions FN-07..09, parameters and bindings RD-15, builtins FN-08, curves INT-14.
+
+**Matrix cells with no case of their own.**
+
+- §3.1: `NaN` and the infinities cannot be written as a literal, so they enter through the state
+  (NUM-05, NUM-09). `-0` cannot be a kind argument: `cell(-0)` does not parse (DIAG-05).
+- §3.2: every reserved word in every name slot is DIAG-08, 196 rows. A name that starts like a
+  keyword was probed in the field slot only (OUT-11): the lexer treats every slot alike, and
+  DIAG-08 shows that it does for keywords.
+- §3.5: only nested calls grew faster than linear (GAP-03, D12). Measured in a cold process,
+  one run per point: an `if` chain 33 ms at depth 20, 43 ms at 100, 614 ms at 1000; `let … in`,
+  unary minus and `^` 32–46 ms at 200, 273–460 ms at 1000, 0.4–1.5 s at 3000. The step past
+  depth 200 includes the deep-stack path. Juxtaposed groups, an `if` as a condition, a `let` as
+  a value, `-(…)` and `o.v(…)` stayed flat, 25–33 ms, from depth 6 to 12. Parentheses in a `WHEN`
+  were measured at depth 200 only: 290 ms.
+- §3.6: an extra, a missing and a wrong-type host value are NA-03, NA-04 and GAP-04.
+- §3.11: the differential harness has no example with `^` at the cells of OP-07, so it cannot see
+  D16 (OP-09).
+
+**Negative controls**, each a fault put into `src/` and then reverted. `git status src/` was
+empty after the last one.
+
+| fault | red |
+|-------|-----|
+| the zero-argument cache kept per program, so it outlives one draw | PURE-06, PURE-07, PURE-08, the new WHEN-08 scenario. Nothing else: before this change, no row caught it |
+| a call reaches a local or a sibling before the function | RD-12 (five scenarios), RD-13, RD-17, RD-06 |
+| collect does not stop after its faults | DIAG-23 (two rows), INT-22. DIAG-15 stays green |
+| the builtin table read through the prototype | FN-07, FN-08 |
+| a `WHEN` property target accepted when an empty object inherits it | WHEN-11 (`o.constructor`, `o.__proto__`) |
+| `^` with the `f32::powf` special cases | OP-07 (five rows); OP-01 stays green, as its source says |
+| the step ceiling a thousand times higher | `test:expected-failures`: LIM-06 passed, so the run went red |
+
+**Test-design findings.**
+
+1. Before this change, no scenario caught a cache that outlives a draw. PURE-01 draws the second
+   state where a `WHEN` masks the cached read. PURE-06..08 now read a cached value in the frame
+   after the one that filled it.
+2. DIAG-15 cannot fail on its title: with no stop after collect, the duplicate still reports.
+   The stop was proven by INT-22 alone. DIAG-23 now proves it for every pair.
+3. Fourteen outlines and scenarios matched only `Expecting` or `unexpected character`, with no
+   good twin, so a typo in a row passed for the wrong reason: DIAG-05..10, DIAG-19, OP-05,
+   OP-06, FN-10, NUM-06, BR-05, IN-13, WHEN-14. Each now compiles a twin first. During this walk
+   the DIAG-09 twin caught such a typo in its own `WHEN` row.
+4. DIAG-03, DIAG-04, DIAG-13 and BIF-09 matched a part of the message that states no rule. BIF-09
+   matched the word `builtin`. Each now also matches the rule (§3.9).
+5. LIM-03's comment said that the step ceiling never fires on a legal program. LIM-06 shows that
+   it does. The comment now names LIM-06.
+6. BIF-01 asserted `max(-0, 0)` and `min(0, -0)` with no source. The source is IEEE 754-2019
+   §9.6, where `-0` is below `+0`: the D1 ruling chose that standard's `maximum`
+   (`.claude/tasks/wasm-backend.md`). Measured 2026-11-30: `runtime/` gives the same four values.
+
+**Traceability to the Requirements of `state-to-outputs`** (`.claude/tasks/state-to-outputs.md`,
+the plan that added outputs, objects, static inputs, reads and `WHEN`). No Requirement and no
+folded answer settles a pinned row: none speaks of a backslash (OBJ-03), a doubled target
+(WHEN-05), a literal above the range (NUM-02, OBJ-12) or `clamp` with `lo > hi` (BIF-06). Its
+Decision says that a kind number is rounded to `f32`: OBJ-01, OBJ-11. No row contradicts a
+Requirement.
+
+| requirement | rows |
+|-------------|------|
+| one record per frame: fields at the top level, objects as records | OUT-01..05, OUT-12 |
+| `init` throws `static_input_missing`, with the name | IN-05..07, IN-12; the name: NA-02 |
+| a bare read of a static input, a state field, a field, a zero-parameter `let`; a dotted read | IN-01..03, RD-01, RD-03, RD-11 |
+| a bare kind that is no static input is a compile error | DIAG-04, OBJ-09 |
+| a bare property name in its block reads the sibling | RD-02, RD-04, RD-05, RD-14 |
+| `$args` on a call kind in every frame, none on a name kind | OBJ-01, OBJ-04, OUT-06 |
+| a bare name in a `WHEN` reads a local or a top-level name, never a sibling | WHEN-06, WHEN-09, WHEN-13, WHEN-15 |
+| `$kind` on every object: a number, or the call name | OBJ-01, OBJ-04..06, OBJ-08 |
+| a cycle through leaves names the cycle in source terms | DIAG-13, WHEN-12 |
+| the later of two holding `WHEN` blocks sets the value | WHEN-04 |
+| the manifest | n/a: NA-01 |
+| `runtime/` agrees with `evaluate` on every example | n/a: NA-06, `scripts/differential.mjs` |
+| the non-functional five (no new op, no dependency, `EvalError`, codes, the gate) | n/a: `git diff runtime/src`, `package.json`, `cargo test` |
+
+The Requirements of `cucumber-e2e` describe the harness, not the language. HARN-01..19 and the
+gate hold them. None asks for a behaviour row.
+
+**Disagreements.** `^` at the cells of OP-07: handbook part 4 names `f32::powf` (`1`), the
+wasm-backend plan names `Math.pow` (`NaN`), and `evaluate` gives `NaN`. The row is pinned, and
+the owner owes question 8. NUM-08 keeps its disagreement with handbook §09.
+
+**Defects.** D15 (LIM-06, `@bug`): a legal call fan-out through a function with an argument makes
+`draw` throw. D16 (OP-07 pinned, OP-09 n/a): `evaluate` and `runtime/` disagree on `^`.
+
+**Faults seen in the tree, not caused by this change.**
+
+- `e2e/cucumber.mjs` lost `not @bug` from its tag filter a second time, in `de55060`: the filter
+  read `" not @must-fail"`. A `@bug` scenario would then turn `test:e2e` red. This change
+  restores `not @bug and not @must-fail`.
+- A literal of many digits is rounded twice, to `f64` and then to `f32`. A 39-digit literal just
+  below the midpoint above the largest `f32` gives `Infinity`. IEEE 754 demands a correctly
+  rounded conversion only for about 20 digits or fewer, so this has no row.
+
+**Overlap with vitest** (§6). Every new row reads behaviour through the public API. No vitest
+case tests the same rule through the same entry point, so none was removed.
 
 ## The harness itself
 
@@ -386,8 +599,9 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-19 | an init failure with another code | fails | harness.feature |
 
 A `draw` that throws also fails its step. The step ceiling is the one fault a draw can still
-raise, and it is covered by a unit test, not a scenario:
+raise. A unit test covers it for bytecode that did not come from the compiler:
 `test/compile.test.ts`, `the step ceiling stops bytecode that did not come from the compiler`.
+LIM-06 shows that a legal program reaches it too (D15).
 
 ## Not reached by this suite
 
@@ -411,7 +625,6 @@ The vocabulary is thirteen registrations. A case it cannot express stays out of 
 | GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |
 | GAP-04 | a static value of the wrong type, such as `null` or a string | gap P3: the TypeScript types forbid it, and `init` does not check it |
 | GAP-05 | the `at` of a diagnostic | gap P3: no sentence reads it |
-| GAP-06 | a parse error beside a semantic fault: which is reported | gap P3 |
 
 ## Open questions for the owner
 
@@ -425,3 +638,9 @@ Each of these is a **pinned** row, or a place where two sources disagree.
    zero-parameter `e6` does not. Which should change?
 6. INT-04: `interpolate` of a `NaN` input gives the output end `d`, so a fault in the input is hidden.
    Should it give `NaN`, like `max`, `min` and `clamp`?
+7. Closed 2026-11-30: D13 and D14 were repaired, and the handbook stands.
+8. OP-07, defect D16: `1 ^ NaN`, `1 ^ ±Infinity` and `-1 ^ ±Infinity`. `evaluate` gives `NaN`
+   (`Math.pow`). `runtime/` gives `1` (`f32::powf`, which handbook part 4 names for `Pow`). The
+   wasm-backend plan routes `pow` to `Math.pow`, so it would give `NaN`. Which value is the
+   language's? `NaN` matches the D1 ruling's reason, "a NaN shows the fault". `1` matches
+   IEEE 754 `pow` and the runtime that ships.

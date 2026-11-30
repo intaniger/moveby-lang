@@ -59,6 +59,32 @@ Feature: Bindings — let … in, named functions and the first-order rule
     When the program is compiled
     Then compilation fails with "unknown name `hidden`"
 
+  @LET-05
+  Scenario Outline: a binding has a name, a value, `in` and a body
+    Given the program:
+      """
+      out field y = let a = 1 in a
+      """
+    When the program is compiled
+    Given the program:
+      """
+      out field y = <expression>
+      """
+    When the program is compiled
+    Then compilation fails with "Expecting"
+
+    Examples:
+      | expression           |
+      | let a = 1 a          |
+      | let a in a           |
+      | let = 1 in 1         |
+      | let a = in a         |
+      | let a = 1 in         |
+      | let 1 = 1 in 1       |
+      | let a b = 1 in a     |
+      | let a = 1, b = 2 in a |
+      | 1 + let a = 1 in a   |
+
   @FN-01
   Scenario Outline: a call passes its arguments by position
     Given the program:
@@ -154,6 +180,7 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | out field a = 1 out field y = a(1)                         | `a` is an output, not a function |
       | object o = text("o") { a = 1, b = a(1) }                   | `a` is a property, not a function |
       | object o = text("o") { a = 1 } out field y = o(1)          | `o` is an object, not a function |
+      | object o = text("o") { v = 1 } out field y = 1 WHEN 1 { y = v(1) } | unknown function `v` |
 
   @FN-06
   Scenario Outline: a user function takes exactly its parameters
@@ -221,6 +248,12 @@ Feature: Bindings — let … in, named functions and the first-order rule
   Scenario Outline: a declaration is not a lambda and not curried
     Given the program:
       """
+      let g a b = a
+      out field y = g(1, 2)
+      """
+    When the program is compiled
+    Given the program:
+      """
       <program>
       """
     When the program is compiled
@@ -232,3 +265,30 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | let g a, b = a out field y = g(1, 2)    |
       | let g a = a out field y = g(1)(2) +     |
       | out field y = (a => a)(1)               |
+
+  @FN-11
+  Scenario Outline: a declaration has a name, an equals sign and a body
+    Given the program:
+      """
+      let g a = a
+      out field y = g(1)
+      """
+    When the program is compiled
+    Given the program:
+      """
+      <declaration>
+      out field y = 1
+      """
+    When the program is compiled
+    Then compilation fails with "Expecting"
+
+    Examples:
+      | declaration    |
+      | let = 1        |
+      | let g          |
+      | let g =        |
+      | let g a        |
+      | let 1 = 1      |
+      | let g 1 = 1    |
+      | let g a = a in |
+      | g a = a        |

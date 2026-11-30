@@ -23,9 +23,12 @@ Feature: WHEN — an override applies while its condition holds
     Examples:
       | position  | alpha | camera |
       | 19        | 0     | 2      |
+      | 19.999998 | 0     | 2      |
       | 20        | 0     | 2      |
+      | 20.000002 | 1     | 2      |
       | 21        | 1     | 2      |
       | 30        | 1     | 2      |
+      | 30.000002 | 0.5   | 3      |
       | 31        | 0.5   | 3      |
       | -Infinity | 0     | 2      |
       | Infinity  | 0.5   | 3      |
@@ -65,6 +68,8 @@ Feature: WHEN — an override applies while its condition holds
       | 0.5       | 2     |
       | NaN       | 2     |
       | Infinity  | 2     |
+      | -Infinity | 2     |
+      | 1e-45     | 2     |
 
   @WHEN-04
   Scenario Outline: the later block wins by file order, not by condition
@@ -172,6 +177,7 @@ Feature: WHEN — an override applies while its condition holds
   Scenario Outline: a target must name an output that exists
     Given the program:
       """
+      state { s }
       let g = 1
       static input { k }
       out field y = 1
@@ -190,6 +196,11 @@ Feature: WHEN — an override applies while its condition holds
       | o.nope | `o` has no property `nope`         |
       | y.v    | `y` is not a declared object       |
       | q.v    | `q` is not a declared object       |
+      | s      | `s` names no output                |
+      | constructor   | `constructor` names no output        |
+      | toString      | `toString` names no output           |
+      | o.constructor | `o` has no property `constructor`    |
+      | o.__proto__   | `o` has no property `__proto__`      |
 
   @WHEN-12
   Scenario Outline: a WHEN that reads its own target is a cycle
@@ -205,6 +216,9 @@ Feature: WHEN — an override applies while its condition holds
       | out field y = 1 WHEN 1 { y = y }                           | `y` is recursive       |
       | out field y = 1 WHEN y > 0 { y = 2 }                       | `y` is recursive       |
       | object o = text("o") { v = 1 } WHEN o.v > 0 { o.v = 2 }    | `o.v` is recursive     |
+      | out field a = 1 out field b = a WHEN b > 0 { a = 2 }       | `a` is recursive (a → b → a) |
+      | out field a = 1 out field b = a WHEN 1 { a = b }           | `a` is recursive (a → b → a) |
+      | object o = text("o") { v = 1, w = v } WHEN 1 { o.v = o.w } | `o.v` is recursive (o.v → o.w → o.v) |
 
   @WHEN-13
   Scenario: a bare property name in a WHEN condition is unknown
@@ -221,14 +235,95 @@ Feature: WHEN — an override applies while its condition holds
     Given the program:
       """
       out field y = 1
+      object o = text("o") { v = 1 }
+      WHEN 1 { y = 2, o.v = 3 }
+      """
+    When the program is compiled
+    Given the program:
+      """
+      out field y = 1
+      object o = text("o") { v = 1 }
       <block>
       """
     When the program is compiled
-    Then compilation fails with "Expecting"
+    Then compilation fails with "<message>"
 
     Examples:
-      | block              |
-      | WHEN 1 { }         |
-      | WHEN { y = 2 }     |
-      | WHEN 1 y = 2       |
-      | WHEN 1 { y = 2, }  |
+      | block                 | message              |
+      | WHEN 1 { }            | Expecting            |
+      | WHEN { y = 2 }        | Expecting            |
+      | WHEN 1 y = 2          | Expecting            |
+      | WHEN 1 { y = 2, }     | Expecting            |
+      | WHEN 1 { y = 2 o.v = 3 } | Expecting         |
+      | WHEN 1 { y }          | Expecting            |
+      | WHEN 1 { y 2 }        | Expecting            |
+      | WHEN 1 { y = }        | Expecting            |
+      | WHEN 1 { o. = 2 }     | Expecting            |
+      | WHEN 1 { o.v.w = 2 }  | Expecting            |
+      | WHEN 1 { 2 = y }      | Expecting            |
+      | WHEN 1 { y = 2        | Expecting            |
+      | WHEN 1 { o.$kind = 2 } | unexpected character |
+      | WHEN 1 { o.$args = 2 } | unexpected character |
+
+  @WHEN-08
+  Scenario: readers before and after an overridden output both see the override
+    Given the program:
+      """
+      state { c }
+      out field before = a + 1
+      out field a = 1
+      out field after = a * 10
+      WHEN c { a = 2 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "on" is drawn with state:
+      | c | 1 |
+    And frame "off" is drawn with state:
+      | c | 0 |
+    Then in frame "on", before is 3
+    And in frame "on", after is 20
+    And in frame "off", before is 2
+    And in frame "off", after is 10
+
+  # Handbook §02: a WHEN condition and value resolve outside every object block. Each top-level
+  # name reads as it reads anywhere else.
+  @WHEN-15
+  Scenario Outline: a WHEN condition and value read a static input, a field and another object
+    Given the program:
+      """
+      static input { k }
+      out field a = 4
+      object p = text("p") { v = 6 }
+      out field y = 1
+      WHEN <condition> { y = <value> }
+      """
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | 3 |
+    And frame "f" is drawn
+    Then in frame "f", y is <result>
+
+    Examples:
+      | condition | value     | result |
+      | k > 2     | k + 1     | 4      |
+      | k > 3     | k + 1     | 1      |
+      | a > 3     | a + 1     | 5      |
+      | a > 4     | a + 1     | 1      |
+      | p.v > 5   | p.v + 1   | 7      |
+      | p.v > 6   | p.v + 1   | 1      |
+
+  @WHEN-16
+  Scenario: a WHEN sets a field and a property named like object built-ins
+    Given the program:
+      """
+      out field constructor = 1
+      object o = text("o") { __proto__ = 1, toString = 1 }
+      WHEN 1 { constructor = 2, o.__proto__ = 3, o.toString = 4 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", constructor is 2
+    And in frame "f", o.__proto__ is 3
+    And in frame "f", o.toString is 4
