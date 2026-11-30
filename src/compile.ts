@@ -203,8 +203,46 @@ export interface Manifest {
 }
 
 export type CompileResult =
-    | { ok: true; bytecode: Bytecode; manifest: Manifest; warnings: Diagnostic[] }
-    | { ok: false; errors: Diagnostic[]; warnings: Diagnostic[] };
+    | { ok: true; bytecode: Bytecode; manifest: Manifest; warnings: Diagnostic[]; links: Link[] }
+    | { ok: false; errors: Diagnostic[]; warnings: Diagnostic[]; links: Link[] };
+
+// ── links ───────────────────────────────────────────────────────────────────────
+
+/** A 0-based span of source text: line and character. Langium's own `Range` shape. */
+export interface Range {
+    start: { line: number; character: number };
+    end: { line: number; character: number };
+}
+
+/** What one name resolved to: the resolve walk's kinds, plus the builtin and curve names. */
+export type LinkKind =
+    /** An output field read by name, a sibling, or a dotted read; `path` is the leaf's name. */
+    | 'leaf'
+    /** A static input, or a state field; the target tells which. */
+    | 'input'
+    /** A parameter, or a `let … in` binding. */
+    | 'local'
+    /** A call of, or a bare read of, a `let` function. */
+    | 'func'
+    /** `pi` or `tau`. */
+    | 'constant'
+    /** The object half of a dotted read. */
+    | 'object'
+    /** A call of one of the twelve builtins. */
+    | 'builtin'
+    /** The curve of an `interpolate`. */
+    | 'curve';
+
+/** One resolved name: where the program reads it, and the declaration it names. */
+export interface Link {
+    /** The read: the ID's own characters. */
+    ref: Range;
+    kind: LinkKind;
+    /** What the name resolved to: a leaf is `object.property` or the bare field name; the rest is the bare name. */
+    path: string;
+    /** The declaration the name resolves to, or null when it has none in this file. */
+    target: Range | null;
+}
 
 // ── builtins ────────────────────────────────────────────────────────────────────
 
@@ -470,6 +508,8 @@ interface EmitUnit {
     owner?: string;
     /** The property names of that object: what a bare name can read inside the block. */
     siblings?: Set<string>;
+    /** The `let` declaration, when this unit is a function: it holds the params' own IDs. */
+    decl?: FunDecl;
 }
 
 // ── resolved names ──────────────────────────────────────────────────────────────
@@ -512,10 +552,50 @@ interface WalkScope {
     siblings: Set<string>;
     /** This expression's local bindings. Fresh per expression; a binding never crosses one. */
     slots: Map<string, number>;
+    /** The declaration span of each local: the parameter's or the binding's own ID. */
+    binds: Map<string, Range>;
     /** The unit's shared slot counter, so separate expressions of one leaf never collide. */
     frame: { n: number };
     /** The block that owns the expression, which makes `delta` legal in it. */
     deltaBlock?: DeltaBlock;
+}
+
+/**
+ * The declaration site of every name a read can resolve to: each one's own ID. The resolve
+ * walk reads this table beside every `targets.set`, so a link's target is the declaration.
+ */
+interface DeclSpans {
+    /** A state field's ID inside `state { … }`. */
+    state: Map<string, Range>;
+    /** A static input's ID inside `static input { … }`. */
+    static: Map<string, Range>;
+    /** A field output's ID in its `out field` line. */
+    outputs: Map<string, Range>;
+    /** An object's ID in its `object` declaration. */
+    objects: Map<string, Range>;
+    /** A property's ID inside its object block, keyed `object.property`. */
+    properties: Map<string, Range>;
+    /** A function's ID in its `let` line. */
+    funcs: Map<string, Range>;
+}
+
+/** The links side-output: every declaration's ID, and the links as the walk finds them. */
+interface LinkTable {
+    spans: DeclSpans;
+    /** One entry per resolved name, in walk order. */
+    links: Link[];
+}
+
+/** Record one resolved name beside its `targets.set`: the read's span, and the declaration. */
+function record(
+    table: LinkTable,
+    ref: Range | undefined,
+    kind: LinkKind,
+    path: string,
+    target: Range | undefined | null,
+): void {
+    if (ref === undefined) return; // a synthetic node the parser did not build carries no span
+    table.links.push({ ref, kind, path, target: target ?? null });
 }
 
 interface ResolvedUnit {
@@ -542,6 +622,60 @@ interface WhenPiece {
  */
 function ifElse(condition: Expression, whenTrue: Expression, whenFalse: Expression): Expression {
     return { $type: 'IfElse', condition, whenTrue, whenFalse } as unknown as Expression;
+}
+
+// ── source spans ────────────────────────────────────────────────────────────────
+
+/** One piece of the CST, structurally: composites have children, tokens have neither. */
+interface CstPiece {
+    range: Range;
+    text: string;
+    /** The grammar element that consumed this piece, with its `$container` chain. */
+    grammarSource?: GrammarPiece;
+    /** The AST node this piece belongs to: undefined on a wrapper, which climbs to the owner. */
+    astNode?: unknown;
+    content?: CstPiece[];
+}
+
+/** One element of the grammar, structurally: an Assignment names the property it fills. */
+interface GrammarPiece {
+    $type: string;
+    feature?: string;
+    $container?: GrammarPiece;
+}
+
+/**
+ * The range of the ID a rule assigns to `property`, by Langium's own recipe: walk the
+ * node's tree while the composite still belongs to this AST node, and take the first node
+ * whose grammar source is the assignment of that property. The walk stops at the first
+ * sub-expression, so it costs the rule's own tokens, never its subtree.
+ */
+function propertySpan(
+    node: { $cstNode?: CstPiece } | undefined,
+    property: string,
+): Range | undefined {
+    const find = (piece: CstPiece, owner: unknown): Range | undefined => {
+        let source = piece.grammarSource;
+        while (source !== undefined) {
+            if (source.$type === 'Assignment' && source.feature === property) return piece.range;
+            source = source.$container;
+        }
+        if (piece.content !== undefined && piece.astNode === owner) {
+            for (const child of piece.content) {
+                const hit = find(child, owner);
+                if (hit !== undefined) return hit;
+            }
+        }
+        return undefined;
+    };
+    const root = node?.$cstNode;
+    if (root === undefined) return undefined;
+    return find(root, root.astNode);
+}
+
+/** Put one declaration's span in its table, and keep nothing out of a missing CST. */
+function putSpan(map: Map<string, Range>, name: string, span: Range | undefined): void {
+    if (span !== undefined) map.set(name, span);
 }
 
 // ── the compiler ────────────────────────────────────────────────────────────────
@@ -690,7 +824,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     const byName = new Map<string, FunDecl>();
     for (const f of funcs) if (!byName.has(f.name)) byName.set(f.name, f);
 
-    if (errors.length > 0) return { ok: false, errors, warnings: [] };
+    if (errors.length > 0) return { ok: false, errors, warnings: [], links: [] };
 
     // ── 2 + 4. resolve every unit, with its own scope ────────────────────────
     const symbols: Symbols = {
@@ -702,6 +836,32 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     };
     stateFields.forEach((n, i) => symbols.inputs.set(n, i));
     staticInputs.forEach((n, j) => symbols.inputs.set(n, stateFields.length + j));
+
+    // The links side-output: where every name is declared. The resolve walk reads it beside
+    // every `targets.set`, and one link per resolved name lands in `table.links`.
+    const table: LinkTable = {
+        spans: {
+            state: new Map(),
+            static: new Map(),
+            outputs: new Map(),
+            objects: new Map(),
+            properties: new Map(),
+            funcs: new Map(),
+        },
+        links: [],
+    };
+    stateDecls[0]?.fields.forEach((f) => putSpan(table.spans.state, f.name, propertySpan(f, 'name')));
+    staticDecls[0]?.fields.forEach((f) =>
+        putSpan(table.spans.static, f.name, propertySpan(f, 'name')),
+    );
+    fields.forEach((f) => putSpan(table.spans.outputs, f.name, propertySpan(f, 'name')));
+    for (const o of objects) {
+        putSpan(table.spans.objects, o.name, propertySpan(o, 'name'));
+        o.properties.forEach((p) =>
+            putSpan(table.spans.properties, `${o.name}.${p.name}`, propertySpan(p, 'name')),
+        );
+    }
+    funcs.forEach((f) => putSpan(table.spans.funcs, f.name, propertySpan(f, 'name')));
 
     // The blocks that use `delta`, in file order before the sort below, with their snapshot
     // slots. Slot 0 of the snapshot region sits directly after the static inputs. The units
@@ -743,6 +903,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
             name: f.name,
             params: f.params.map((p) => p.name),
             body: f.body,
+            decl: f,
         });
     }
 
@@ -769,7 +930,10 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
 
     const resolved = new Map<string, ResolvedUnit>();
     for (const unit of [...units, ...condUnits]) {
-        resolved.set(unit.name, resolveUnit(unit, whenPieces.get(unit.name) ?? [], symbols, errors));
+        resolved.set(
+            unit.name,
+            resolveUnit(unit, whenPieces.get(unit.name) ?? [], symbols, errors, table),
+        );
     }
 
     /**
@@ -903,11 +1067,14 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                     },
                 ],
                 warnings: collectWarnings(),
+                links: table.links,
             };
         }
     }
 
-    if (errors.length > 0) return { ok: false, errors, warnings: collectWarnings() };
+    if (errors.length > 0) {
+        return { ok: false, errors, warnings: collectWarnings(), links: table.links };
+    }
 
     // ── 3b. the order of the blocks ─────────────────────────────────────────
     // Block k depends on block j when the condition of k reads, directly or through other
@@ -1093,6 +1260,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         },
         manifest,
         warnings,
+        links: table.links,
     };
 }
 
@@ -1121,6 +1289,7 @@ function resolveUnit(
     pieces: WhenPiece[],
     symbols: Symbols,
     errors: Diagnostic[],
+    table: LinkTable,
 ): ResolvedUnit {
     const targets = new Map<Expression, Resolved>();
     const callees = new Set<string>();
@@ -1134,15 +1303,22 @@ function resolveUnit(
         owner: unit.owner,
         siblings: unit.siblings ?? new Set<string>(),
         slots: new Map<string, number>(),
+        binds: new Map<string, Range>(),
         frame: { n: 0 },
     };
     unit.params.forEach((p, i) => scope.slots.set(p, i));
+    // Each parameter's own ID, so a read of it links to its name in the `let` line.
+    unit.decl?.params.forEach((p) => putSpan(scope.binds, p.name, propertySpan(p, 'name')));
     scope.frame.n = unit.params.length;
 
     const resolveExpr = (e: Expression, s: WalkScope): void => {
         if (isNumberLiteral(e)) return;
 
         if (isRef(e)) {
+            // The read's own spans: each ID of the rule, by its own assignment.
+            const nameAt = propertySpan(e, 'name');
+            const propAt = propertySpan(e, 'property');
+
             if (e.property !== undefined) {
                 // A dotted read names an object, then one of its properties. It is legal
                 // everywhere, also inside that object's own block.
@@ -1157,6 +1333,8 @@ function resolveUnit(
                     targets.set(e, ZERO);
                     return;
                 }
+                // The object name resolved even where its property did not.
+                record(table, nameAt, 'object', e.name, table.spans.objects.get(e.name));
                 if (!props.has(e.property)) {
                     errors.push({
                         message: `\`${e.name}\` has no property \`${e.property}\`.`,
@@ -1166,6 +1344,7 @@ function resolveUnit(
                     return;
                 }
                 const leaf = `${e.name}.${e.property}`;
+                record(table, propAt, 'leaf', leaf, table.spans.properties.get(leaf));
                 targets.set(e, { kind: 'leaf', name: leaf });
                 callees.add(leaf);
                 return;
@@ -1174,26 +1353,42 @@ function resolveUnit(
             // A bare name, in priority order: constant, local, sibling, input, field, function.
             const constant = constantOf(e.name);
             if (constant !== undefined) {
+                // A constant has no declaration in the file.
+                record(table, nameAt, 'constant', e.name, null);
                 targets.set(e, { kind: 'constant', value: constant });
                 return;
             }
             const slot = s.slots.get(e.name);
             if (slot !== undefined) {
+                record(table, nameAt, 'local', e.name, s.binds.get(e.name));
                 targets.set(e, { kind: 'local', slot });
                 return;
             }
             if (s.siblings.has(e.name) && s.owner !== undefined) {
                 const leaf = `${s.owner}.${e.name}`;
+                record(table, nameAt, 'leaf', leaf, table.spans.properties.get(leaf));
                 targets.set(e, { kind: 'leaf', name: leaf });
                 callees.add(leaf);
                 return;
             }
             const input = symbols.inputs.get(e.name);
             if (input !== undefined) {
+                // The wire inputs are the state fields first, then the static inputs; each
+                // read links the declaration it names.
+                record(
+                    table,
+                    nameAt,
+                    'input',
+                    e.name,
+                    input < symbols.stateWidth
+                        ? table.spans.state.get(e.name)
+                        : table.spans.static.get(e.name),
+                );
                 targets.set(e, { kind: 'input', slot: input });
                 return;
             }
             if (symbols.fields.has(e.name)) {
+                record(table, nameAt, 'leaf', e.name, table.spans.outputs.get(e.name));
                 targets.set(e, { kind: 'leaf', name: e.name });
                 callees.add(e.name);
                 return;
@@ -1212,6 +1407,7 @@ function resolveUnit(
                     targets.set(e, ZERO);
                 } else {
                     // A zero-parameter `let` reads like a value, and costs one call.
+                    record(table, nameAt, 'func', e.name, table.spans.funcs.get(e.name));
                     targets.set(e, { kind: 'func', name: e.name, arity: 0 });
                     callees.add(e.name);
                 }
@@ -1258,12 +1454,18 @@ function resolveUnit(
             // value the outer body still reads after the inner body ends.
             const slot = s.frame.n++;
             const outer = s.slots.get(e.name);
+            const outerSpan = s.binds.get(e.name);
             s.slots.set(e.name, slot);
+            const binding = propertySpan(e, 'name');
+            if (binding !== undefined) s.binds.set(e.name, binding);
+            else s.binds.delete(e.name);
             targets.set(e, { kind: 'local', slot });
             resolveExpr(e.body, s);
             // The binding ends where its body ends: restore what the body's scope shadowed.
             if (outer === undefined) s.slots.delete(e.name);
             else s.slots.set(e.name, outer);
+            if (outerSpan === undefined) s.binds.delete(e.name);
+            else s.binds.set(e.name, outerSpan);
             return;
         }
 
@@ -1283,7 +1485,11 @@ function resolveUnit(
             const spring = Object.hasOwn(SPRINGS, curve) ? springHelper(curve) : undefined;
             if (spring !== undefined) {
                 callees.add(spring);
-            } else if (curve !== LINEAR) {
+            }
+            if (spring !== undefined || curve === LINEAR) {
+                // The curve resolved; a curve has no declaration in the file.
+                record(table, propertySpan(e, 'curve'), 'curve', curve, null);
+            } else {
                 const known = [LINEAR, ...Object.keys(SPRINGS)].map((c) => `\`${c}\``).join(', ');
                 errors.push({
                     message:
@@ -1348,6 +1554,14 @@ function resolveUnit(
                 return;
             }
             targets.set(e, { kind: 'delta', slot, snap: block.slots.get(operand.name)! });
+            // The field's bare name resolves too: it links to its ID in `state { … }`.
+            record(
+                table,
+                propertySpan(operand, 'name'),
+                'input',
+                operand.name,
+                table.spans.state.get(operand.name),
+            );
             return;
         }
 
@@ -1375,6 +1589,8 @@ function resolveUnit(
                         at: e.callee,
                     });
                 }
+                // The builtin resolved; it has no declaration in the file.
+                record(table, propertySpan(e, 'callee'), 'builtin', e.callee, null);
                 e.args.forEach((a) => resolveExpr(a, s));
                 return;
             }
@@ -1389,6 +1605,7 @@ function resolveUnit(
                 }
                 e.args.forEach((a) => resolveExpr(a, s));
                 targets.set(e, { kind: 'func', name: e.callee, arity: callee.params.length });
+                record(table, propertySpan(e, 'callee'), 'func', e.callee, table.spans.funcs.get(e.callee));
                 callees.add(e.callee);
                 return;
             }
@@ -1440,13 +1657,19 @@ function resolveUnit(
         owner: undefined,
         siblings: new Set<string>(),
         slots: new Map<string, number>(),
+        binds: new Map<string, Range>(),
         frame: scope.frame,
     };
     for (const piece of pieces) {
-        resolveExpr(piece.condition, { ...outside, slots: new Map<string, number>() });
+        resolveExpr(piece.condition, {
+            ...outside,
+            slots: new Map<string, number>(),
+            binds: new Map<string, Range>(),
+        });
         resolveExpr(piece.value, {
             ...outside,
             slots: new Map<string, number>(),
+            binds: new Map<string, Range>(),
             deltaBlock: piece.block,
         });
     }

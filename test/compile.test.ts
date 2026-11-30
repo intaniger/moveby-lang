@@ -9,6 +9,7 @@ import {
     InitError,
     parse,
     type Bytecode,
+    type Link,
     type Nullary,
     type Op,
 } from '../src/index.js';
@@ -3265,5 +3266,165 @@ describe('fold: dead functions', () => {
             expect(b.funcs.length).toBeLessThanOrEqual(plain.funcs.length);
             expect(b.code.length).toBeLessThanOrEqual(plain.code.length);
         }
+    });
+});
+
+describe('links', () => {
+    /** Compile and return the links, from either side of the result. */
+    const linksOf = async (source: string): Promise<Link[]> => (await compileSource(source)).links;
+
+    /** A 0-based span: line, first character, one past the last. */
+    const at = (line: number, start: number, end: number) => ({
+        start: { line, character: start },
+        end: { line, character: end },
+    });
+
+    test('every resolved name in one program links its read to its declaration', async () => {
+        const src = [
+            'state { time, k }',
+            'static input { bias }',
+            'let wave a = a + bias',
+            'out field y = wave(1) + sin(time) + pi',
+            'object bird = text("b") { x = 2, y = x + time }',
+            'WHEN time > 1 { bird.y = bird.x + wave(k) }',
+        ].join('\n');
+        // The units resolve in declaration order — outputs first, then `let` functions —
+        // and each unit's WHEN pieces after its body. A call resolves its arguments before
+        // its own callee. The WHEN target's two names are a write, not a read, so neither
+        // links — the total below pins that.
+        expect(await linksOf(src)).toEqual([
+            { ref: at(3, 14, 18), kind: 'func', path: 'wave', target: at(2, 4, 8) },
+            { ref: at(3, 24, 27), kind: 'builtin', path: 'sin', target: null },
+            { ref: at(3, 28, 32), kind: 'input', path: 'time', target: at(0, 8, 12) },
+            { ref: at(3, 36, 38), kind: 'constant', path: 'pi', target: null },
+            { ref: at(4, 37, 38), kind: 'leaf', path: 'bird.x', target: at(4, 26, 27) },
+            { ref: at(4, 41, 45), kind: 'input', path: 'time', target: at(0, 8, 12) },
+            { ref: at(5, 5, 9), kind: 'input', path: 'time', target: at(0, 8, 12) },
+            { ref: at(5, 25, 29), kind: 'object', path: 'bird', target: at(4, 7, 11) },
+            { ref: at(5, 30, 31), kind: 'leaf', path: 'bird.x', target: at(4, 26, 27) },
+            { ref: at(5, 39, 40), kind: 'input', path: 'k', target: at(0, 14, 15) },
+            { ref: at(5, 34, 38), kind: 'func', path: 'wave', target: at(2, 4, 8) },
+            { ref: at(2, 13, 14), kind: 'local', path: 'a', target: at(2, 9, 10) },
+            { ref: at(2, 17, 21), kind: 'input', path: 'bias', target: at(1, 15, 19) },
+        ]);
+    });
+
+    test('one unknown name fails the program, and the names that resolved still link', async () => {
+        const result = await compileSource('state { time }\nout field y = time + nope');
+        expect(result.ok).toBe(false);
+        expect(result.links).toEqual([
+            { ref: at(1, 14, 18), kind: 'input', path: 'time', target: at(0, 8, 12) },
+        ]);
+    });
+
+    test('a fault before the resolve stage links nothing', async () => {
+        expect(await linksOf('state { time }')).toEqual([]);
+        expect(await linksOf('state { t } state { t }')).toEqual([]);
+    });
+
+    test('a parse error links nothing', async () => {
+        const result = await compileSource('out field y = )(');
+        expect(result.ok).toBe(false);
+        expect(result.links).toEqual([]);
+    });
+
+    test('a name a JavaScript object inherits links its own declaration in every table', async () => {
+        const src = [
+            'object constructor = text("c") { valueOf = 1, w = valueOf + 1 }',
+            'out field toString = 2',
+            'out field y = constructor.valueOf + toString',
+        ].join('\n');
+        expect(await linksOf(src)).toEqual([
+            { ref: at(0, 50, 57), kind: 'leaf', path: 'constructor.valueOf', target: at(0, 33, 40) },
+            { ref: at(2, 14, 25), kind: 'object', path: 'constructor', target: at(0, 7, 18) },
+            { ref: at(2, 26, 33), kind: 'leaf', path: 'constructor.valueOf', target: at(0, 33, 40) },
+            { ref: at(2, 36, 44), kind: 'leaf', path: 'toString', target: at(1, 10, 18) },
+        ]);
+    });
+
+    test('a cycle fails the program after the resolve stage, and its names still link', async () => {
+        const result = await compileSource('let a = b\nlet b = a\nout field y = a');
+        expect(result.ok).toBe(false);
+        expect(result.links).toEqual([
+            { ref: at(2, 14, 15), kind: 'func', path: 'a', target: at(0, 4, 5) },
+            { ref: at(0, 8, 9), kind: 'func', path: 'b', target: at(1, 4, 5) },
+            { ref: at(1, 8, 9), kind: 'func', path: 'a', target: at(0, 4, 5) },
+        ]);
+    });
+
+    test('a delta operand links its state field, a spring links its curve, an unknown curve links nothing', async () => {
+        const src = [
+            'state { s }',
+            'out field d = 0',
+            'WHEN s > 0 { d = delta s }',
+            'out field u = interpolate s: 0..1 -> 0..10 [wobbly]',
+            'out field v = interpolate s: 0..1 -> 0..10 [nope]',
+        ].join('\n');
+        const result = await compileSource(src);
+        expect(result.ok).toBe(false);
+        // The condition resolves twice: as the piece of `d`, and as the block's own
+        // `$when_0`, which the instance runs once per frame.
+        expect(result.links).toEqual([
+            { ref: at(2, 5, 6), kind: 'input', path: 's', target: at(0, 8, 9) },
+            { ref: at(2, 23, 24), kind: 'input', path: 's', target: at(0, 8, 9) },
+            { ref: at(3, 26, 27), kind: 'input', path: 's', target: at(0, 8, 9) },
+            { ref: at(3, 44, 50), kind: 'curve', path: 'wobbly', target: null },
+            { ref: at(4, 26, 27), kind: 'input', path: 's', target: at(0, 8, 9) },
+            { ref: at(2, 5, 6), kind: 'input', path: 's', target: at(0, 8, 9) },
+        ]);
+    });
+    test('a sibling beats a state field of the same spelling, and each links its own declaration', async () => {
+        const src = 'state { v }\nobject o = text("o") { v = 5, w = v + 1 }\nout field y = v';
+        expect(await linksOf(src)).toEqual([
+            { ref: at(1, 34, 35), kind: 'leaf', path: 'o.v', target: at(1, 23, 24) },
+            { ref: at(2, 14, 15), kind: 'input', path: 'v', target: at(0, 8, 9) },
+        ]);
+    });
+
+    test('a local beats a state field of the same spelling, and links its binding', async () => {
+        const src = 'state { t }\nout field y = let t = 2 in t + t';
+        expect(await linksOf(src)).toEqual([
+            { ref: at(1, 27, 28), kind: 'local', path: 't', target: at(1, 18, 19) },
+            { ref: at(1, 31, 32), kind: 'local', path: 't', target: at(1, 18, 19) },
+        ]);
+    });
+
+    test('a function used as a value links nothing, and the rest of the program still links', async () => {
+        // The fault is in `y`; the resolve stage still walked `g`, whose body links its
+        // parameter. Only the faulty read itself has no link.
+        expect(await linksOf('let g a = a\nout field y = g')).toEqual([
+            { ref: at(0, 10, 11), kind: 'local', path: 'a', target: at(0, 6, 7) },
+        ]);
+    });
+
+    test('a builtin read bare is an unknown name, and links nothing', async () => {
+        expect(await linksOf('out field y = sin')).toEqual([]);
+    });
+
+    test('a call with a wrong arity still links the callee', async () => {
+        const result = await compileSource('let g a = a\nout field y = g(1, 2)');
+        expect(result.ok).toBe(false);
+        expect(result.links).toEqual([
+            { ref: at(1, 14, 15), kind: 'func', path: 'g', target: at(0, 4, 5) },
+            { ref: at(0, 10, 11), kind: 'local', path: 'a', target: at(0, 6, 7) },
+        ]);
+    });
+
+    test('a dotted read of a missing property still links the object; an undeclared object links nothing', async () => {
+        const src = 'object o = text("o") { v = 1 }\nout field y = o.nope';
+        const result = await compileSource(src);
+        expect(result.ok).toBe(false);
+        expect(result.links).toEqual([
+            { ref: at(1, 14, 15), kind: 'object', path: 'o', target: at(0, 7, 8) },
+        ]);
+        expect(await linksOf('out field y = q.nope')).toEqual([]);
+    });
+
+    test('a zero-parameter let reads as a value and calls as one, and both spellings link', async () => {
+        const src = 'let g = 4\nout field y = g + g()';
+        expect(await linksOf(src)).toEqual([
+            { ref: at(1, 14, 15), kind: 'func', path: 'g', target: at(0, 4, 5) },
+            { ref: at(1, 18, 19), kind: 'func', path: 'g', target: at(0, 4, 5) },
+        ]);
     });
 });
