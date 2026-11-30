@@ -153,7 +153,7 @@ Additive infers Expression:
     Multiplicative ({infer Binary.left=current} operator=('+' | '-') right=Multiplicative)*;
 
 Multiplicative infers Expression:
-    Power ({infer Binary.left=current} operator=('*' | '/') right=Power)*;
+    Power ({infer Binary.left=current} operator=('*' | '/' | '%') right=Power)*;
 
 // Right-associative, so `2^3^2` is `2^(3^2)`.
 Power infers Expression:

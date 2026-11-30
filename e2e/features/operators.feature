@@ -39,6 +39,9 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | 2  | ^        | Infinity | Infinity |
       | 0.5 | ^       | Infinity | 0     |
       | 2  | ^        | 128 | Infinity |
+      | 6  | %        | 3  | 0     |
+      | 3  | %        | 6  | 3     |
+      | 7  | %        | 4  | 3     |
 
   @OP-02
   Scenario Outline: precedence and associativity
@@ -145,7 +148,6 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | 1 != 2     | unexpected character |
       | 1 && 1     | unexpected character |
       | !1         | unexpected character |
-      | 5 % 2      | unexpected character |
       | 1 = 1      | Expecting            |
 
   @OP-06
@@ -303,6 +305,61 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | 1  | -Infinity |
       | -1 | Infinity  |
       | -1 | -Infinity |
+
+  # `%` is the Euclidean remainder: a − |b|·trunc(a / |b|), always in [0, |b|), so a negative
+  # fold argument lands inside the cycle where a truncated `%` would give −1. The table is
+  # the plan's edge table, each value measured against `f32::rem_euclid` (handbook §05;
+  # `CLAUDE.md` §10: `%` is bit-exact, not a transcendental).
+  @OP-10
+  Scenario Outline: the remainder at the edges of its definition
+    Given the program:
+      """
+      state { a, b }
+      out field y = a % b
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | a | <a> |
+      | b | <b> |
+    Then in frame "f", y is <value>
+
+    Examples:
+      | a        | b        | value    |
+      | -1       | 3        | 2        |
+      | 1        | -3       | 1        |
+      | -1       | -3       | 2        |
+      | 5        | 0        | NaN      |
+      | -0       | 3        | -0       |
+      | Infinity | 3        | NaN      |
+      | 5        | Infinity | 5        |
+      | -5       | Infinity | Infinity |
+      | -1e-10   | 1        | 1        |
+
+  # `%` joins the Multiplicative rule, so it takes level 6 of the precedence table
+  # (handbook §05): tighter than +, looser than ^, left to right, and juxtaposition binds
+  # tighter still.
+  @OP-11
+  Scenario Outline: the remainder binds like * and /
+    Given the program:
+      """
+      state { x }
+      out field y = <expression>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | x | 4 |
+    Then in frame "f", y is <value>
+
+    Examples:
+      | expression  | value |
+      | 7 % 4 * 2   | 6     |
+      | 1 + 7 % 4   | 4     |
+      | 17 % 10 % 4 | 3     |
+      | 2x % 3      | 2     |
+      | 2^3 % 5     | 3     |
+      | 7 % 4 == 3  | 1     |
 
   # Handbook §04: "A term next to a term means multiplication", and a dotted read is a term.
   # A call needs a bare name before its parenthesis (§04, "a call"), so `o.v(2)` is a product.

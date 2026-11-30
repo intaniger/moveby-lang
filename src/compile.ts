@@ -61,7 +61,7 @@ export type Op =
 
 /** Every operation that carries no immediate. */
 type Nullary =
-    | 'Add' | 'Sub' | 'Mul' | 'Div' | 'Pow' | 'Neg'
+    | 'Add' | 'Sub' | 'Mul' | 'Div' | 'Mod' | 'Pow' | 'Neg'
     | 'Sin' | 'Cos' | 'Sqrt' | 'Abs' | 'Sign' | 'Exp'
     | 'Max' | 'Min' | 'Step' | 'Mix' | 'Clamp' | 'Select'
     | 'Lt' | 'Gt' | 'Le' | 'Ge' | 'Eq'
@@ -257,6 +257,7 @@ const ARITHMETIC: Record<string, Nullary> = {
     '-': 'Sub',
     '*': 'Mul',
     '/': 'Div',
+    '%': 'Mod',
     '^': 'Pow',
 };
 

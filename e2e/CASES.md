@@ -128,7 +128,7 @@ The last column holds one of:
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
-| OP-01 | each arithmetic operator, with the edges of `^`: a `-0` base, `NaN ^ 0`, an infinite power, overflow | its value; where `f32::powf` (part 4) and `Math.pow` agree. Each cell measured in `runtime/` 2026-11-30: the same value | operators.feature |
+| OP-01 | each arithmetic operator, `%` now among them, with the edges of `^`: a `-0` base, `NaN ^ 0`, an infinite power, overflow | its value; where `f32::powf` (part 4) and `Math.pow` agree. Each cell measured in `runtime/` 2026-11-30: the same value | operators.feature |
 | OP-02 | precedence, associativity, grouping | handbook §05 | operators.feature |
 | OP-03 | five comparisons below, at and above, and with `NaN` | `1` or `0` | operators.feature |
 | OP-04 | `-0 == 0`, `NaN == NaN`, two values that round together | `1`, `0`, `1` | operators.feature |
@@ -137,6 +137,8 @@ The last column holds one of:
 | OP-07 | `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity` | `1` — IEEE `pow`; owner ruling 2026-11-30 (question 8 closed) | operators.feature |
 | OP-08 | five comparisons of `-0` with `0`, of the infinities, and with `NaN` | IEEE 754: `-0 == 0`, `NaN` unordered | operators.feature |
 | OP-09 | `^` in `runtime/` at the cells of OP-07 | n/a: the suite does not reach `runtime/`. Measured 2026-11-30 in a scratch copy: `1.0` for each — the value the owner ruled (question 8). No example has `^` with these operands, so the differential harness does not see it |
+| OP-10 | `%` at the edges of its definition: each sign of `a` and of `b`, `x % 0`, `-0 % 3`, `Infinity % 3`, `5 % Infinity`, `-5 % Infinity`, `-1e-10 % 1` | the Euclidean remainder, always in `[0, |b|)`; the edge table of `.claude/tasks/mod-pi-tau.md`, measured against `f32::rem_euclid` 2026-11-30. No trap on a zero divisor (commitment 8) | operators.feature |
+| OP-11 | `%` beside every other operator | handbook §05 level 6: `7 % 4 * 2` is 6, `1 + 7 % 4` is 4, `17 % 10 % 4` is 3, `2x % 3` groups the product, `2^3 % 5` the power, `7 % 4 == 3` compares | operators.feature |
 | JUX-01 | a term next to a term | their product | operators.feature |
 | JUX-02 | juxtaposition against unary minus, power and division | juxtaposition binds tightest | operators.feature |
 | JUX-03 | `2 -3` | a subtraction | operators.feature |
@@ -388,6 +390,7 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | EX-04 | `projectile`, on the arc | the source formula | examples.feature |
 | EX-05 | `scene`, both objects and the read between them | the source formula | examples.feature |
 | EX-06 | `interpolate`, before, inside and after both ranges | the source formula | examples.feature |
+| EX-07 | `oscillate`, a triangle oscillator through the `%` fold, at a negative and a positive time | the source formula, from the oracle outside the compiler; the amplitude holds where the truncated fold would leave it | examples.feature |
 | LIM-01 | a chain of twenty-one functions | runs | limits.feature |
 | LIM-02 | a read fan-out of sixteen levels | runs | limits.feature |
 | LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |

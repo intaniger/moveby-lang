@@ -747,6 +747,87 @@ describe('operators', () => {
     });
 });
 
+describe('operators: remainder', () => {
+    /** The exact f32 bit pattern, so `-0`, `NaN` and the rounding of a pin cannot hide. */
+    const bits = (v: number): string => {
+        const buf = new DataView(new ArrayBuffer(4));
+        buf.setFloat32(0, Math.fround(v));
+        return '0x' + buf.getUint32(0).toString(16).padStart(8, '0');
+    };
+    const rem = async (a: number, b: number): Promise<number> =>
+        run(await build('state { a, b }\nout field value = a % b'), [a, b]).value;
+
+    test('% is the Euclidean remainder for each sign of a and b', async () => {
+        // The result is always in [0, |b|): a truncated `%` would give -1 below zero.
+        expect(await rem(-1, 3)).toBe(2);
+        expect(await rem(1, -3)).toBe(1);
+        expect(await rem(-1, -3)).toBe(2);
+        expect(await rem(7, 4)).toBe(3);
+        expect(await rem(-7, 4)).toBe(1);
+        expect(await rem(7, -4)).toBe(3);
+        expect(await rem(-7, -4)).toBe(1);
+    });
+
+    test('% binds like * and /, from left to right', async () => {
+        // Same level as * and /, so the group folds left: (7 % 4) * 2 = 6, not 7 % (4 * 2).
+        expect(run(await build('out field value = 7 % 4 * 2')).value).toBe(6);
+        // Addition is looser: 1 + (7 % 4) = 4.
+        expect(run(await build('out field value = 1 + 7 % 4')).value).toBe(4);
+        // Left to right within the level: (17 % 10) % 4 = 3, not 17 % (10 % 4) = 1.
+        expect(run(await build('out field value = 17 % 10 % 4')).value).toBe(3);
+        // Juxtaposition binds tighter, as for *: (2x) % 3 = 2 at x = 4.
+        expect(run(await build('state { x }\nout field value = 2x % 3'), [4]).value).toBe(2);
+        // Power binds tighter still: (2^3) % 5 = 3.
+        expect(run(await build('out field value = 2^3 % 5')).value).toBe(3);
+    });
+
+    test('% gives NaN for a zero divisor, -0 for -0, and |b| for -1e-10 % 1', async () => {
+        expect(await rem(5, 0)).toBeNaN();
+        expect(await rem(Infinity, 3)).toBeNaN();
+        // r = -0 is not < 0, so the fix does not run and the sign survives.
+        expect(bits(await rem(-0, 3))).toBe('0x80000000');
+        // 5 % Infinity is 5; -5 % Infinity is Infinity: the fix adds |b| to -5.
+        expect(await rem(5, Infinity)).toBe(5);
+        expect(await rem(-5, Infinity)).toBe(Infinity);
+        // The fix rounds up to |b|. Rust documents this for rem_euclid; every oscillator
+        // wave gives the same value at u = 1 as at u = 0, so the wrap stays seamless.
+        expect(await rem(-1e-10, 1)).toBe(1);
+    });
+
+    test('% matches the pinned Rust rem_euclid bits', async () => {
+        // The plan's measurement, re-derived 2026-11-30: 198,393 random finite f32 pairs,
+        // `f32::rem_euclid` against this arm, 0 mismatches. A sample is pinned here, the
+        // bits taken from the Rust run. The differential harness sweeps the whole example.
+        const pinned: [number, number, string][] = [
+            [7.25, 2.5, '0x40100000'], // 2.25
+            [-7.25, 2.5, '0x3e800000'], // 0.25 — the fix branch ran
+            [7.25, -2.5, '0x40100000'],
+            [-7.25, -2.5, '0x3e800000'],
+            [0.1, 1, '0x3dcccccd'], // 0.1 through f32
+            [-0.1, 1, '0x3f666666'], // 0.9
+            [-1e-10, 1, '0x3f800000'], // rounds up to 1
+            [1e10, 3, '0x3f800000'], // 1 — a huge quotient, still exact
+            [-1e10, 3, '0x40000000'], // 2
+            [123.456, 0.001, '0x3a8278af'],
+            [-3, 1e-20, '0x1e2bba38'],
+        ];
+        for (const [a, b, want] of pinned) {
+            expect(bits(await rem(a, b))).toBe(want);
+        }
+    });
+
+    test('% emits Mod', async () => {
+        // Unsimplified, as written (commitment 7): x % 1 is not folded away either.
+        const b = await build('state { a, b }\nout field value = a % 1');
+        expect(b.code).toEqual([
+            { op: 'LoadState', index: 0 },
+            { op: 'Push', value: 1 },
+            { op: 'Mod' },
+            { op: 'Ret' },
+        ]);
+    });
+});
+
 describe('implicit multiplication', () => {
     // Legal only because the language is first-order: application is always parenthesised,
     // so a number next to a term can only mean multiplication.

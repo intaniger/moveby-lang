@@ -24,6 +24,8 @@ const RANGES = {
     'projectile.moveby': [0, 6],
     'scene.moveby': [0, 10],
     'interpolate.moveby': [0, 60],
+    // -10..10 crosses phase = -3: the sweep runs the `r < 0` branch of the fold on both sides.
+    'oscillate.moveby': [-10, 10],
 };
 
 function rustOp(op) {

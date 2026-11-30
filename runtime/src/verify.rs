@@ -271,6 +271,7 @@ fn verify_func(p: &Program, fi: usize) -> Result<usize, VerifyError> {
             | Op::Sub
             | Op::Mul
             | Op::Div
+            | Op::Mod
             | Op::Pow
             | Op::Max
             | Op::Min

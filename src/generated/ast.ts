@@ -18,6 +18,7 @@ export const MovebyLangTerminals = {
 export type MovebyLangTerminalNames = keyof typeof MovebyLangTerminals;
 
 export type MovebyLangKeywordNames =
+    | "%"
     | "("
     | ")"
     | "*"
@@ -62,7 +63,7 @@ export interface Binary extends langium.AstNode {
     readonly $container: Binary | Call | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Binary';
     left: Expression;
-    operator: '*' | '+' | '-' | '/' | '<' | '<=' | '==' | '>' | '>=' | '^';
+    operator: '%' | '*' | '+' | '-' | '/' | '<' | '<=' | '==' | '>' | '>=' | '^';
     right: Expression;
 }
 

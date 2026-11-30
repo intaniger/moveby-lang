@@ -64,6 +64,50 @@ fn the_rest_of_the_arithmetic() {
 }
 
 #[test]
+fn mod_is_the_euclidean_remainder() {
+    // `%` is the Euclidean remainder: a - |b|·trunc(a / |b|), always in [0, |b|).
+    // A negative fold argument is normal, so each sign of `a` and of `b` is pinned.
+    let rem = |a: f32, b: f32| eval(vec![Op::Push(a), Op::Push(b), Op::Mod, Op::Ret], &[]);
+    assert_eq!(rem(-1.0, 3.0), 2.0);
+    assert_eq!(rem(1.0, -3.0), 1.0);
+    assert_eq!(rem(-1.0, -3.0), 2.0);
+    assert_eq!(rem(7.0, 4.0), 3.0);
+    assert_eq!(rem(-7.0, 4.0), 1.0);
+    assert_eq!(rem(7.0, -4.0), 3.0);
+    assert_eq!(rem(-7.0, -4.0), 1.0);
+}
+
+#[test]
+fn mod_edges() {
+    // Each row of the plan's edge table, measured against `f32::rem_euclid`'s definition.
+    let rem = |a: f32, b: f32| eval(vec![Op::Push(a), Op::Push(b), Op::Mod, Op::Ret], &[]);
+    // x % 0 is NaN. The truncated remainder by zero is NaN, so no trap — as for x / 0.
+    assert!(rem(5.0, 0.0).is_nan());
+    // -0 % 3 is -0: r = -0 is not < 0, so the fix does not run and the sign survives.
+    assert_eq!(rem(-0.0, 3.0), 0.0);
+    assert!(rem(-0.0, 3.0).is_sign_negative());
+    // Infinity % 3 is NaN: the truncated remainder of an infinity is NaN.
+    assert!(rem(f32::INFINITY, 3.0).is_nan());
+    // 5 % Infinity is 5, and -5 % Infinity is Infinity: r = -5 < 0, so the fix adds |b|.
+    assert_eq!(rem(5.0, f32::INFINITY), 5.0);
+    assert_eq!(rem(-5.0, f32::INFINITY), f32::INFINITY);
+    // -1e-10 % 1 is 1, not a value just below it: the fix rounds up to |b|. Rust documents
+    // this for rem_euclid. Every oscillator wave gives the same value at u = 1 as at u = 0,
+    // so the wrap is seamless anyway.
+    assert_eq!(rem(-1.0e-10, 1.0), 1.0);
+}
+
+#[test]
+fn mod_verify_pops_two_pushes_one() {
+    // Proof A gives Mod the same arm as every binary op: a Mod with one operand on the
+    // stack is a StackUnderflow, not a wrong result.
+    reject(
+        one(vec![Op::Push(1.0), Op::Mod, Op::Ret], 0, 0),
+        VerifyError::StackUnderflow,
+    );
+}
+
+#[test]
 fn the_other_builtins_keep_their_published_meaning() {
     let un = |op: Op, x: f32| eval(vec![Op::Push(x), op, Op::Ret], &[]);
     let bin = |op: Op, a: f32, b: f32| eval(vec![Op::Push(a), Op::Push(b), op, Op::Ret], &[]);

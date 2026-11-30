@@ -182,6 +182,19 @@ function runLeaf(
             case 'Sub': bin(stack, (a, b) => a - b); pc++; break;
             case 'Mul': bin(stack, (a, b) => a * b); pc++; break;
             case 'Div': bin(stack, (a, b) => a / b); pc++; break;
+            case 'Mod':
+                // The Euclidean remainder, as `f32::rem_euclid` computes it: the truncated
+                // remainder, plus the fix `r < 0 → r + |b|`. Two facts make the two arms
+                // bit-identical: the truncated remainder of two finite floats is exact, so
+                // the rounding of `a % b` changes nothing; and the fix is one addition,
+                // whose double rounding (f64, then f32) is the f32 sum, because
+                // 53 ≥ 2·24 + 2 (Figueroa 1995). A zero divisor gives NaN, not a trap.
+                bin(stack, (a, b) => {
+                    const r = f32(a % b);
+                    return r < 0 ? f32(r + Math.abs(b)) : r;
+                });
+                pc++;
+                break;
             case 'Pow':
                 // IEEE 754 `pow` — what `f32::powf` computes, per the handbook — gives 1 for
                 // ±1 to a NaN or infinite power, and the owner ruled the language follows it

@@ -8,16 +8,16 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | plan | status | priority | phase | deps | writes | debt `D` |
 |------|--------|----------|-------|------|--------|----------|
 | [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1: which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7: where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
-| [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 5 | state-to-outputs | `W` `F` `T`; ph4 regen `D`; ph5 also `CLAUDE.md` §10 + `README.md` | — |
+| [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 7 (6 under OQ1 b/c) | state-to-outputs; ph7 on `leaf-memo` ph1 | `W` `F` (`src/index.ts` + the record helper in `src/evaluate.ts`) `T`; ph6 also `CLAUDE.md` §10 + `README.md` | — |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
 | [leaf-memo](leaf-memo.md) | `proposed` | 5 | 0 of 2 (3 under OQ3 b) | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md`; ph3 (OQ3 b only) `E` `D` | — |
-| [mod-pi-tau](mod-pi-tau.md) | `proposed` | 6 | 0 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | — |
+| [mod-pi-tau](mod-pi-tau.md) | `in-progress:2` | 6 | 2 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? |
 
 `mod-pi-tau`: written 2026-11-30 from the owner's request ("`mod` and `pi` … to OSCILLATE like
-beat lang"). Picks: `a % b` infix · Euclidean (`rem_euclid`) · `pi` + `tau`, never shadowed ·
+beat lang"). Picks: `a % b` infix · Euclidean (`rem_euclid`) · `pi` + `tau` as constants ·
 no `oscillate` form · `time` is a plain `state` field (a `delta` keyword under `WHEN` is planned,
-separately). OQ1 open: which declarations may take `pi`/`tau` (agent proposes none). One new instruction `Mod`, bit-exact (198,393 pairs measured).
+separately). OQ1 answered 2026-11-30 (T1), folded (T2): option (a), no declaration site may take `pi`/`tau` — the compiler rejects the name at all eight. OQ = ∅, ready for T3. One new instruction `Mod`, bit-exact (198,393 pairs measured).
 Priority 6 is the agent's proposal. Collides with: `wasm-backend` on `F` `T` `D` (and it owes a
 `Mod` lowering: wasm has no float remainder) · `leaf-memo` on `C` `F` `T` `A`.
 
@@ -25,9 +25,9 @@ Priority 6 is the agent's proposal. Collides with: `wasm-backend` on `F` `T` `D`
 field whose deps did not change, "same concept to `useMemo`"). OQ1–5 open: split logical vs
 physical · always-on vs opt-in · Rust none / `reads` / cache · how a skip is observed · static vs
 run-time read-set. Priority 5 is the agent's proposal. Bytecode unchanged, so no differential
-regen in ph1–2. Collides with: `wasm-backend` on `F` `T` (ph3: `D`) · `state-to-outputs` +
-`interpolate` on `C` `T` (until their T9) · the uncommitted D15 repair on `src/evaluate.ts` +
-`test/compile.test.ts` (commit it first).
+regen in ph1–2. Collides with: `wasm-backend` on `F` (`src/evaluate.ts`) `T` (ph3: `D`) ·
+`state-to-outputs` + `interpolate` on `C` `T` (until their T9). `wasm-backend` ph7 waits on this
+plan's ph1 (`reads`); OQ5 (b) would cancel that phase.
 
 `state-to-outputs`: written 2026-11-29 from `.claude/docs/moveby-lang-redesign-20261129.md` §7.
 OQ1–6 answered 2026-11-29 (T1), folded (T2): `out field` · `$kind` key, every frame, call name as
@@ -60,6 +60,15 @@ path only. Folded in (T2). **Decision H (2026-11-29): no T3 until it is revised 
 `state-to-outputs` layout** (memory for `fill`, an init export, one export per leaf; module values
 stay `f32`, the host wrapper adds `$kind` and `$args`). Depends on
 `state-to-outputs`. Follow-up owed after it: retire `runtime/` (new plan).
+**Revised in place 2026-11-30 (Decision H done), owner order "update the plan":** one fixed
+memory (`in[]`, `out[]`), `$init(statics)`, `$fill(state)`, one export per leaf under its output
+path; module exports start with `$` so an output named `fill` cannot collide; the `pow` ruling
+(D16) lives in the module, not the import. Agent's reading of "init checks the asset set": the
+wrapper's `init` throws `InitError`, `$init` only writes — owner may correct. New ph7: the
+`leaf-memo` skip inside `$fill`. **OQ1–2 open** (skip in module / wrapper / not here · `out[]` as
+the cache or a private `cache[]`), so no T3 yet. Priority inversion: ph7 (priority 2) waits on
+`leaf-memo` ph1 (priority 5) — reported, not reordered. Collides with `mod-pi-tau` (second to
+land owes the `Mod` lowering) and `leaf-memo` on `src/evaluate.ts`.
 
 `cucumber-e2e`: written 2026-11-29. OQ1–5 answered (T1), folded (T2): TS steps on `src/` via
 `tsx` · joins `npm run check` · after `state-to-outputs` · `features/`. OQ6–7 answered (T1),

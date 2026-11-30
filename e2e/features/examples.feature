@@ -112,3 +112,25 @@ Feature: Examples — each program in `examples/` gives the values its source st
       | 30       | 150  | -13.9971  | 5.24375 |
       | 40       | 200  | -14.00000 | 4.79844 |
       | 60       | 200  | -14.00000 | 2.97500 |
+
+  # A triangle oscillator folded by `%`, the engine's fold: u = (time + phase) % period /
+  # period, then 1 − 4·|((u + 0.25) % 1) − 0.5|, times the amplitude 2 (handbook §05). The
+  # phase is −3, so time = −10 makes the sum negative and the `r < 0` fix branch runs. No
+  # transcendental on the arm, so every value is exact, from the oracle outside the compiler.
+  @EX-07
+  Scenario Outline: oscillate, a triangle oscillator through the fold
+    Given the example "oscillate"
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | time | <time> |
+    Then in frame "f", bobber.y is <y>
+
+    Examples:
+      | time | y  |
+      | -10  | -2 |
+      | -1   | 0  |
+      | 0    | 2  |
+      | 2    | -2 |
+      | 3    | 0  |
+      | 7    | 0  |

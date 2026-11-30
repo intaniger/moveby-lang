@@ -154,6 +154,14 @@ fn run(p: &Program, entry: usize, state: &[f32]) -> f32 {
                 stack[top - 1] /= stack[top];
                 pc += 1;
             }
+            Op::Mod => {
+                // The Euclidean remainder. `rem_euclid` is the truncated remainder plus the
+                // fix `r < 0 → r + |b|`; a negative fold argument is normal, so `-1 % 3` is
+                // 2, not -1. Like `Div`, a zero divisor gives `NaN` — no trap.
+                top -= 1;
+                stack[top - 1] = stack[top - 1].rem_euclid(stack[top]);
+                pc += 1;
+            }
             Op::Pow => {
                 top -= 1;
                 stack[top - 1] = stack[top - 1].powf(stack[top]);

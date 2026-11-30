@@ -1366,6 +1366,10 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                     {
                       "$type": "Keyword",
                       "value": "/"
+                    },
+                    {
+                      "$type": "Keyword",
+                      "value": "%"
                     }
                   ]
                 }

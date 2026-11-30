@@ -33,6 +33,8 @@ pub enum Op {
     Sub,
     Mul,
     Div,
+    /// The Euclidean remainder, `f32::rem_euclid`. Spelled `%` in the surface language.
+    Mod,
     /// `f32::powf`. Spelled `^` in the surface language.
     Pow,
     Neg,
