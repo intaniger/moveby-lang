@@ -1,0 +1,44 @@
+{
+    "name": "moveby-lang",
+    "displayName": "moveby-lang",
+    "description": "Syntax highlighting for moveby-lang (.moveby) programs",
+    "version": "0.1.0",
+    "publisher": "intaniger",
+    "private": true,
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/intaniger/moveby-lang.git"
+    },
+    "engines": {
+        "vscode": "^1.75.0"
+    },
+    "categories": [
+        "Programming Languages"
+    ],
+    "keywords": [
+        "moveby",
+        "moveby-lang"
+    ],
+    "contributes": {
+        "languages": [
+            {
+                "id": "moveby",
+                "aliases": [
+                    "moveby",
+                    "moveby-lang"
+                ],
+                "extensions": [
+                    ".moveby"
+                ],
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "moveby",
+                "scopeName": "source.moveby",
+                "path": "./syntaxes/moveby.tmLanguage.json"
+            }
+        ]
+    }
+}

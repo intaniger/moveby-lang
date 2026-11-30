@@ -778,6 +778,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 | `D` | differential | `scripts/differential.mjs`, `runtime/tests/differential.rs` (generated) |
 | `X` | examples | `examples/*.moveby` — the differential harness sweeps these, and `e2e/features/examples.feature` pins their values |
 | `A` | behaviour suite | `e2e/**` |
+| `S` | editor extension | `editors/vscode/**` — the declarative VS Code extension: manifest, TextMate grammar, language configuration; its sync test joins the gate through `test/editor.test.ts` |
 
 **The coupling that matters most:** adding an instruction touches `R`, `V` and `E` together.
 A new variant in `op.rs` is a compile error in `verify.rs` by design — the matches there are

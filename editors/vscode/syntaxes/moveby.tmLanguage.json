@@ -1,0 +1,153 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "moveby",
+    "scopeName": "source.moveby",
+    "fileTypes": ["moveby"],
+    "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#declarations" },
+        { "include": "#names" },
+        { "include": "#numbers" },
+        { "include": "#operators" }
+    ],
+    "repository": {
+        "comments": {
+            "patterns": [
+                {
+                    "name": "comment.line.double-slash.moveby",
+                    "match": "(//).*$\\n?",
+                    "captures": {
+                        "1": { "name": "punctuation.definition.comment.moveby" }
+                    }
+                },
+                {
+                    "name": "comment.block.moveby",
+                    "begin": "/\\*",
+                    "end": "\\*/",
+                    "beginCaptures": {
+                        "0": { "name": "punctuation.definition.comment.moveby" }
+                    },
+                    "endCaptures": {
+                        "0": { "name": "punctuation.definition.comment.moveby" }
+                    }
+                }
+            ]
+        },
+        "strings": {
+            "patterns": [
+                {
+                    "name": "string.quoted.double.moveby",
+                    "begin": "\"",
+                    "end": "\"",
+                    "beginCaptures": {
+                        "0": { "name": "punctuation.definition.string.begin.moveby" }
+                    },
+                    "endCaptures": {
+                        "0": { "name": "punctuation.definition.string.end.moveby" }
+                    }
+                },
+                {
+                    "name": "string.quoted.single.moveby",
+                    "begin": "'",
+                    "end": "'",
+                    "beginCaptures": {
+                        "0": { "name": "punctuation.definition.string.begin.moveby" }
+                    },
+                    "endCaptures": {
+                        "0": { "name": "punctuation.definition.string.end.moveby" }
+                    }
+                }
+            ]
+        },
+        "declarations": {
+            "patterns": [
+                {
+                    "name": "meta.definition.out-field.moveby",
+                    "match": "(\\bout\\s+field\\b)\\s+([_a-zA-Z]\\w*)",
+                    "captures": {
+                        "1": { "name": "keyword.declaration.moveby" },
+                        "2": { "name": "variable.other.property.moveby" }
+                    }
+                },
+                {
+                    "name": "meta.definition.function.moveby",
+                    "match": "(\\blet)\\s+([_a-zA-Z]\\w*)((?:\\s+[_a-zA-Z]\\w*)+)(?=\\s*=)",
+                    "captures": {
+                        "1": { "name": "keyword.declaration.moveby" },
+                        "2": { "name": "entity.name.function.moveby" },
+                        "3": { "name": "variable.parameter.moveby" }
+                    }
+                },
+                {
+                    "name": "meta.definition.binding.moveby",
+                    "match": "(\\blet)\\s+([_a-zA-Z]\\w*)(?=\\s*=)",
+                    "captures": {
+                        "1": { "name": "keyword.declaration.moveby" },
+                        "2": { "name": "variable.other.readwrite.moveby" }
+                    }
+                },
+                {
+                    "name": "meta.definition.object.moveby",
+                    "match": "(\\bobject)\\s+([_a-zA-Z]\\w*)",
+                    "captures": {
+                        "1": { "name": "keyword.declaration.moveby" },
+                        "2": { "name": "entity.name.type.moveby" }
+                    }
+                }
+            ]
+        },
+        "names": {
+            "patterns": [
+                {
+                    "name": "variable.other.property.moveby",
+                    "match": "(?<=\\.)\\s*([_a-zA-Z]\\w*)"
+                },
+                {
+                    "name": "support.constant.curve.moveby",
+                    "match": "(?<=\\[)\\s*([_a-zA-Z]\\w*)(?=\\s*\\])"
+                },
+                {
+                    "name": "constant.language.moveby",
+                    "match": "\\b(?:pi|tau)\\b"
+                },
+                {
+                    "name": "support.function.moveby",
+                    "match": "\\b(?:sin|cos|sqrt|abs|sign|exp|max|min|step|mix|clamp|select)\\b"
+                },
+                {
+                    "name": "keyword.control.moveby",
+                    "match": "\\b(?:WHEN|interpolate|delta|if|then|else|in)\\b"
+                },
+                {
+                    "name": "keyword.declaration.moveby",
+                    "match": "\\b(?:out|field|object|state|static|input|import|from|let)\\b"
+                },
+                {
+                    "name": "entity.name.function.moveby",
+                    "match": "\\b([_a-zA-Z]\\w*)(?=\\s*\\()"
+                },
+                {
+                    "name": "variable.other.property.moveby",
+                    "match": "([_a-zA-Z]\\w*)(?=\\s*=[^=>])"
+                }
+            ]
+        },
+        "numbers": {
+            "patterns": [
+                {
+                    "name": "constant.numeric.moveby",
+                    "match": "\\b\\d+(\\.\\d+)?\\b"
+                }
+            ]
+        },
+        "operators": {
+            "patterns": [
+                {
+                    "name": "keyword.operator.moveby",
+                    "match": "<=|>=|==|\\.\\.|->|[-+*/%^<>=:]"
+                }
+            ]
+        }
+    }
+}

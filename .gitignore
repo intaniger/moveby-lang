@@ -19,3 +19,6 @@ node_modules/
 
 # Cargo build output under experiments
 experiments/**/target/
+
+# VS Code extension packaging output (`npx @vscode/vsce package` in editors/vscode/)
+editors/vscode/*.vsix

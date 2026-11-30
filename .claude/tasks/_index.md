@@ -14,6 +14,25 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [leaf-memo](leaf-memo.md) | `implemented` | 5 | 3 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md` + `CLAUDE.md` §10; ph3 `E` `D` + `runtime/src/lib.rs` | ph1: for `MEMO-24`'s `y = if a > 0 then 0 else b`, which slots are in `y`'s read-set, and which frame would show a stale `y` if `readSets` stopped at the first `JumpIfFalse`? · ph2: if the seed put every leaf's stored value into the memo, changed leaves too, what would `o.v` be in `PURE-01`'s frame "c", and which of its checks goes red? · ph3: `Verified::reads` walks the code and reads no set from `Program`. If its walk skipped `Call`, what would `reads(walk)` give for `examples/delta.moveby`, and what would a host that trusts it keep stale? |
 | [mod-pi-tau](mod-pi-tau.md) | `implemented` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? · ph3: why is `-1 % 3` equal to 2, and which oscillator breaks if it were −1? |
 | [delta](delta.md) | `implemented` | 7 | 6 of 6 | — | `G` `g` `C` `F` `T` `A` `R` `V` `E` `D` `X`; ph6 also `CLAUDE.md` §10 + `docs/02`, `04`, `05`, `06` + `README.md` | ph1: what `delta time` gives on the second frame after a falling edge · ph2: which block runs first when the second block in the file feeds the first · ph3: which slots `step` writes for a block that is off · ph4: why `position - 50` and `delta position` differ under `position > 50` · ph5: what `snapshots()` gives after a falling edge · ph6: which two frames of one program can differ for the same `state` |
+| [vscode-extension](vscode-extension.md) | `implemented` | 8 | 1 of 1 | — | `S` `T` (`test/editor.test.ts` only); ph1 also `CLAUDE.md` §10 + `.gitignore` | ph1: in `moveby.tmLanguage.json`, the `builtins` rule sits before `function-call` — what color does `sin(30)` get, and which rule would win if the two swapped? |
+
+`vscode-extension`: written 2026-11-30 from the owner's request ("generate VS code extension +
+syntax highlighting for `moveby` file + how to install"). OQ = ∅ — the fork (TextMate grammar vs
+Langium LSP extension) is closed in the plan, the rejected option's cost named. **Executive order
+2026-11-30 (R8):** T3+T4 compressed, standing deferral over the one phase; the comprehension
+question is posed in the reply and booked into `D`. Phase 1 built 2026-11-30: `editors/vscode/`
+(manifest `intaniger.moveby-lang` 0.1.0, language configuration, TextMate grammar
+`source.moveby`, README with three install paths), the sync test `test/editor.test.ts` (keyword
+literals extracted from the grammar file; builtins, constants, curves and operators asserted by
+executing the rule regexes), surface `S` in §10, `*.vsix` ignored. Gate: `npx vitest run
+test/editor.test.ts` 7/7 + `tsc` clean — after two assertion fixes, a T5' self-loop, the grammar
+untouched — then one negative control (`delta` dropped from the keyword rule → the sync test
+alone red → reverted), then `npm run check` green (213 TS + 1501 scenarios + 333 rows + 33
+expected failures + cargo + 1 doctest). `verified:1` on the test gate alone (deferral), then
+`implemented` (T7). **T8, then T9, wait on the owner: one question in `D`.** Committed on the
+owner's order 2026-11-30 and pushed to `origin/main` (departs from R6 on that order, as before).
+Collides with nothing live: this plan wrote new files and doc lines only; `fold`
+(`in-progress:1`) touches none of them.
 
 `delta`: written 2026-11-30 from the owner's request (`delta <state field>` under `WHEN`). Queue
 picks: snapshots as extra inputs · from the rising edge · reset · dependency order · block values
