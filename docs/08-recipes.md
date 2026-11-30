@@ -19,6 +19,7 @@ order matters, because step 2 is what tells you steps 3 and 4 are still owed.
 - [03 · Why the order is what it is](#03--why-the-order-is-what-it-is)
 - [04 · Shorter recipe: add a builtin that already has an instruction](#04--shorter-recipe-add-a-builtin-that-already-has-an-instruction)
 - [05 · The checklist](#05--the-checklist)
+- [06 · Recipe: an oscillator](#06--recipe-an-oscillator)
 
 ---
 
@@ -274,6 +275,57 @@ Run this against the diff before presenting it.
 - [ ] An example uses it, and the differential test was regenerated.
 - [ ] `npm run check` is green.
 - [ ] Part 4's instruction table was updated, and the count in its §08 still matches.
+
+---
+
+## 06 · Recipe: an oscillator
+
+The beat engine's `OSCILLATE` folds `time + phase` into one cycle, then reads the wave off the
+fold. With `%` and `tau`, an oscillator is an ordinary `let`: no new form, no new instruction,
+no state the language carries.
+
+```
+  time ──► + phase ──► rem_euclid(period) ──► ÷ period ──► u ∈ [0, 1) ──► wave(u) ──► × amp
+```
+
+The fold is `(time + phase) % period / period`, and it lands in `u ∈ [0, 1)`. `%` is the
+Euclidean remainder, so a negative `phase` folds instead of escaping — a truncated remainder
+would leave the triangle outside its amplitude. The engine's two waves:
+
+```moveby-lang
+state { time }
+
+// 0 at u = 0, peak at 0.25, trough at 0.75 — the engine's Triangle.
+let osc_triangle time amp period phase =
+    let u = (time + phase) % period / period in
+    amp * (1 - 4 * abs((u + 0.25) % 1 - 0.5))
+
+// The engine's Sine: sin(TAU · u). `2 * pi` gives the same bits; `tau` says one turn.
+let osc_sine time amp period phase =
+    amp * sin(tau * ((time + phase) % period / period))
+
+object bobber = text("BOB") {
+    y = osc_triangle(time, 2, 4, -3)
+}
+
+object floater = text("FLOAT") {
+    y = osc_sine(time, 2, 4, -3)
+}
+```
+
+Three facts carry the recipe:
+
+- **`time` is a `state` field the host writes.** The language gets no clock. The working
+  program is `examples/oscillate.moveby`, and the differential harness sweeps it over
+  `[-10, 10]`, across zero in the fold.
+- **The fold makes the wave seamless.** Both waves give the same value at `u = 0` and at
+  `u = 1`, so the wrap never snaps — including at a sum just below the period, where the fix
+  rounds up to `|b|`.
+- **`period` greater than 0 is the author's to keep.** `%` does not check it; the engine's own
+  guarantee (O9 in the oracle) is not carried into the language.
+
+Each property is one more leaf the host composes onto: add the oscillator's value to the
+property's base value where the host reads the frame.
 
 ---
 

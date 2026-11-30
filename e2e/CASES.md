@@ -174,6 +174,7 @@ may take either name (OQ1 (a), owner, 2026-11-30, `.claude/tasks/mod-pi-tau.md`)
 | CONST-04 | `pi` or `tau` in each of the eight declaration slots, one site per program | one diagnostic that names the slot and states the rule | diagnostics.feature |
 | CONST-05 | `pi(…)` and `tau()` | a diagnostic that states the first-order rule | diagnostics.feature |
 | CONST-06 | names beside the constants: `pin`, `pi_2`, `PI`, `TAU`, `tau_x` | ordinary names: the constant wins only for the exact lower-case spelling | numbers.feature |
+| DOC-01 | every `%` and constant example in `docs/02-language.md` and `docs/08-recipes.md` compiles | compiles; four blocks, three in the handbook and the recipe's program | n/a: no sentence reads a doc file. `test/compile.test.ts`, `docs` |
 
 ## Branches
 

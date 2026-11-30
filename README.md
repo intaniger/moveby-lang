@@ -46,7 +46,7 @@ the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 | [1 Overview](docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
 | [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `interpolate`, grammar, precedence, the twelve builtins |
 | [3 Compiler](docs/03-compiler.md) | the six stages, frame layout, the diagnostic contract |
-| [4 Bytecode](docs/04-bytecode.md) | all 31 instructions and their stack effects |
+| [4 Bytecode](docs/04-bytecode.md) | all 32 instructions and their stack effects |
 | [5 Verification](docs/05-verification.md) | Proof A, Proof B, the twenty-two error codes |
 | [6 Runtime](docs/06-runtime.md) | the dispatch loop, a traced frame, the four guarantees |
 | [7 Testing](docs/07-testing.md) | the gate, the hostile suite, the differential harness |

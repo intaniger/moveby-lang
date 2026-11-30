@@ -2,7 +2,7 @@
 
 # Instruction reference
 
-**All 31 instructions, each with its stack effect and its two obligations.** This part is a
+**All 32 instructions, each with its stack effect and its two obligations.** This part is a
 reference. Read §01 and §02 first, then use the tables.
 
 [Index](README.md) · [1 Overview](01-overview.md) · [2 Language](02-language.md) ·
@@ -37,7 +37,7 @@ pub struct Program {
     pub state_arity: u8,      // field count of the STATE record
 }
 
-pub struct Func {             // runtime/src/op.rs:89
+pub struct Func {             // runtime/src/op.rs:91
     pub entry: u32,           // index into `code` of the first instruction
     pub len: u32,             // instruction count, including the trailing Ret
     pub arity: u8,            // parameter count
@@ -135,13 +135,14 @@ the index against `state_arity` and against the function's `frame`.
 
 ## 04 · Arithmetic
 
-Six instructions. All consume from the top of the stack.
+Seven instructions. All consume from the top of the stack.
 
 | Instruction | Stack effect | Meaning | Line |
 |-------------|--------------|---------|------|
 | `Add` `Sub` `Mul` `Div` | −1 | the two operands, in postfix order | `runtime/src/op.rs:32-35` |
-| `Pow` | −1 | `f32::powf`. The surface spells it `^`. | `runtime/src/op.rs:37` |
-| `Neg` | 0 | rewrites the top in place | `runtime/src/op.rs:38` |
+| `Mod` | −1 | the Euclidean remainder, `f32::rem_euclid`. The surface spells it `%`; `x % 0` gives `NaN`, no trap. | `runtime/src/op.rs:37` |
+| `Pow` | −1 | `f32::powf`. The surface spells it `^`. | `runtime/src/op.rs:39` |
+| `Neg` | 0 | rewrites the top in place | `runtime/src/op.rs:40` |
 
 > ### `Div` by zero does not trap, and that is why the language has one number type
 >
@@ -163,11 +164,11 @@ Six instructions. All consume from the top of the stack.
 
 | Instruction | Arity | Stack effect | Definition | Line |
 |-------------|-------|--------------|------------|------|
-| `Sin` `Cos` `Sqrt` `Abs` `Exp` | 1 | 0 | the named function | `runtime/src/op.rs:42-47` |
-| `Sign` | 1 | 0 | `-1`, `0`, or `1`. **`Sign(0)` is `0`.** | `runtime/src/eval.rs:165` |
-| `Max` `Min` | 2 | −1 | the larger or smaller | `runtime/src/op.rs:48-49` |
-| `Step` | 2 | −1 | `step(edge, x)` = `0.0` when `x < edge`, else `1.0` | `runtime/src/eval.rs:186` |
-| `Mix` | 3 | −2 | `mix(a, b, t)` = `(1 - t) * a + t * b` | `runtime/src/eval.rs:194` |
+| `Sin` `Cos` `Sqrt` `Abs` `Exp` | 1 | 0 | the named function | `runtime/src/op.rs:44-49` |
+| `Sign` | 1 | 0 | `-1`, `0`, or `1`. **`Sign(0)` is `0`.** | `runtime/src/eval.rs:172` |
+| `Max` `Min` | 2 | −1 | the larger or smaller | `runtime/src/op.rs:50-51` |
+| `Step` | 2 | −1 | `step(edge, x)` = `0.0` when `x < edge`, else `1.0` | `runtime/src/eval.rs:193` |
+| `Mix` | 3 | −2 | `mix(a, b, t)` = `(1 - t) * a + t * b` | `runtime/src/eval.rs:201` |
 | `Clamp` | 3 | −2 | `clamp(x, lo, hi)` | `runtime/src/eval.rs:203` |
 | `Select` | 4 | −3 | `select(edge, x, a, b)` = `a` when `x < edge`, else `b` | `runtime/src/eval.rs:211` |
 
@@ -189,7 +190,7 @@ them in reverse.
    └─────┘
 ```
 
-`runtime/src/eval.rs:194` reads `t` at `top - 1`, `b` at `top - 2`, and `a` at `top - 3`. It reads
+`runtime/src/eval.rs:201` reads `t` at `top - 1`, `b` at `top - 2`, and `a` at `top - 3`. It reads
 all three **before** it shrinks `top`, because shrinking first would make the later reads index
 above the live region.
 
@@ -212,7 +213,7 @@ above the live region.
 
 | Instruction | Stack effect | Result | Line |
 |-------------|--------------|--------|------|
-| `Lt` `Gt` `Le` `Ge` `Eq` | −1 | `1.0` for true, `0.0` for false | `runtime/src/op.rs:62-66` |
+| `Lt` `Gt` `Le` `Ge` `Eq` | −1 | `1.0` for true, `0.0` for false | `runtime/src/op.rs:64-68` |
 
 A truth value is one `f32`. So the value representation needs no tag, and `if` costs no extra
 machine word. `runtime/src/eval.rs:291` is the one-line helper that produces it.
@@ -225,10 +226,10 @@ machine word. `runtime/src/eval.rs:291` is the one-line helper that produces it.
 
 | Instruction | Immediate | Stack effect | Line |
 |-------------|-----------|--------------|------|
-| `Jump(u32)` | absolute target | 0 | `runtime/src/op.rs:74` |
+| `Jump(u32)` | absolute target | 0 | `runtime/src/op.rs:76` |
 | `JumpIfFalse(u32)` | absolute target | −1 | `runtime/src/op.rs:76` |
-| `Call { target, arity, fp_delta }` | three fields | −`arity`, +1 | `runtime/src/op.rs:81` |
-| `Ret` | — | leaves exactly 1 | `runtime/src/op.rs:84` |
+| `Call { target, arity, fp_delta }` | three fields | −`arity`, +1 | `runtime/src/op.rs:83` |
+| `Ret` | — | leaves exactly 1 | `runtime/src/op.rs:86` |
 
 ### Both jumps are forward only
 
@@ -297,7 +298,7 @@ Every instruction, in one place. Use this when writing a prover arm or an evalua
 |-------|--------------|----------------|--------|
 | push | `Push` `LoadState` `LoadLocal` | 0 | **+1** |
 | store | `StoreLocal` | 1 | **−1** |
-| binary | `Add` `Sub` `Mul` `Div` `Pow` `Max` `Min` `Step` `Lt` `Gt` `Le` `Ge` `Eq` | 2 | **−1** |
+| binary | `Add` `Sub` `Mul` `Div` `Mod` `Pow` `Max` `Min` `Step` `Lt` `Gt` `Le` `Ge` `Eq` | 2 | **−1** |
 | unary | `Neg` `Sin` `Cos` `Sqrt` `Abs` `Sign` `Exp` | 1 | **0** |
 | ternary | `Mix` `Clamp` | 3 | **−2** |
 | quaternary | `Select` | 4 | **−3** |
@@ -306,8 +307,8 @@ Every instruction, in one place. Use this when writing a prover arm or an evalua
 | call | `Call` | `arity` | **−arity, +1** |
 | return | `Ret` | exactly 1 | the path ends |
 
-Counts: 4 operand, 6 arithmetic, 12 builtin, 5 comparison, 4 control flow. **31 total.**
-`runtime/src/op.rs:20-84`
+Counts: 4 operand, 7 arithmetic, 12 builtin, 5 comparison, 4 control flow. **32 total.**
+`runtime/src/op.rs:20-86`
 
 Proof A reads this table at `runtime/src/verify.rs:206-330`. The reference evaluator reads it at
 `src/evaluate.ts:47-157`.

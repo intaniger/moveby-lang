@@ -239,7 +239,7 @@ flowchart TD
   IP --> I["IfElse<br/><code>if c then a else b</code>"]
   I --> CP["Comparison<br/><code>&lt; &gt; &lt;= &gt;= ==</code>"]
   CP --> AD["Additive<br/><code>+ -</code>"]
-  AD --> ML["Multiplicative<br/><code>* /</code>"]
+  AD --> ML["Multiplicative<br/><code>* / %</code>"]
   ML --> PW["Power<br/><code>^</code>"]
   PW --> UN["Unary<br/><code>-x</code>"]
   UN --> JX["Juxtaposition<br/><code>15exp(x)</code>"]
@@ -423,6 +423,72 @@ out field value = 15exp(-1.2 t) + 4.9(t^2)
 
 A term next to a term means multiplication. `src/moveby-lang.langium:167`
 
+### `a % b` — the Euclidean remainder
+
+```moveby-lang
+state { time }
+out field u = (time - 3) % 4 / 4
+```
+
+`%` binds like `*` and `/`, from left to right, at the same level (`src/moveby-lang.langium:155`).
+Its value is the Euclidean remainder, `a - |b|·trunc(a / |b|)`, always in `[0, |b|)`. The value is
+computed the way Rust's `f32::rem_euclid` computes it.
+
+A negative dividend is normal — a drive by scroll position, a negative phase — and it is where
+`%` differs from the remainder of C or JavaScript:
+
+| Expression | C, JavaScript | moveby-lang |
+|------------|---------------|-------------|
+| `-1 % 3`   | −1            | 2           |
+| `1 % -3`   | 1             | 1           |
+| `-1 % -3`  | −1            | 2           |
+
+The fold of an oscillator is the reason. The beat engine folds `time + phase` into one cycle
+before it reads the wave off the fold:
+
+```
+  time ──► + phase ──► rem_euclid(period) ──► ÷ period ──► u ∈ [0, 1) ──► wave(u) ──► × amp
+                       └──── the fold ────┘                              │
+                                                     sine:     sin(TAU · u)
+                                                     triangle: 1 − 4·|((u + 0.25) mod 1) − 0.5|
+```
+
+With `%` an oscillator is an ordinary `let`, and it follows the engine's own steps up to the
+`sin`:
+
+```moveby-lang
+state { time }
+let tri time amp period phase =
+    let u = (time + phase) % period / period in
+    amp * (1 - 4 * abs((u + 0.25) % 1 - 0.5))
+out field bob = tri(time, 2, 4, -3)
+```
+
+The edge values, each measured against `f32::rem_euclid`:
+
+| Expression       | Value      | Why |
+|------------------|------------|-----|
+| `x % 0`          | `NaN`      | No trap, as for `x / 0`. |
+| `-0 % 3`         | `-0`       | The fix `r < 0` never runs, so the sign survives. |
+| `Infinity % 3`   | `NaN`      | The truncated remainder of an infinity is `NaN`. |
+| `5 % Infinity`   | `5`        | |
+| `-5 % Infinity`  | `Infinity` | The fix adds `|b|`. |
+| `-1e-10 % 1`     | `1`        | The fix rounds up to `|b|`. Every wave gives the same value at `u = 1` as at `u = 0`, so the wrap stays seamless. |
+
+### The constants `pi` and `tau`
+
+```moveby-lang
+out field turn = tau
+```
+
+`pi` is the `f32` value nearest π, and `tau` is the `f32` value nearest 2π — one turn.
+`2 * pi` and `tau` give the same bits, because a product by 2 is exact. A constant reads by
+its bare name and compiles to one `Push`, with no call. `2pi` is `2 * pi`, by juxtaposition.
+
+No declaration may take either name — not a state field, a static input, a field, an object, a
+property, a function, a parameter or a local binding — so nothing can shadow a constant, and
+`pi(1)` is a diagnostic. Names beside them — `pin`, `PI`, `tau_x` — stay ordinary names.
+
 ---
 
 ## 05 · Operator precedence
@@ -436,7 +502,7 @@ Loosest first. Every row cites the grammar rule that sets it.
 | 3 | `if … then … else` | — | `src/moveby-lang.langium:144` |
 | 4 | `<` `>` `<=` `>=` `==` | **None.** `a < b < c` is a syntax error. | `src/moveby-lang.langium:149` |
 | 5 | `+` `-` | Left | `src/moveby-lang.langium:152` |
-| 6 | `*` `/` | Left | `src/moveby-lang.langium:155` |
+| 6 | `*` `/` `%` | Left | `src/moveby-lang.langium:155` |
 | 7 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:159` |
 | 8 | unary `-` | Prefix | `src/moveby-lang.langium:162` |
 | 9 | juxtaposition | Left | `src/moveby-lang.langium:167` |

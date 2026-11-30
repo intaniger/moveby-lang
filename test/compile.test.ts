@@ -1604,6 +1604,18 @@ describe('docs', () => {
         expect(blocks).toHaveLength(3);
         for (const block of blocks) await expectToCompile(block);
     });
+
+    test('every % and constant example in docs/02-language.md and docs/08-recipes.md compiles', async () => {
+        const recipes = await readFile(new URL('../docs/08-recipes.md', import.meta.url), 'utf8');
+        const blocks = [
+            ...(await handbookBlocks()),
+            ...[...recipes.matchAll(/```moveby-lang\n([\s\S]*?)```/g)].map((m) => m[1]),
+        ].filter((b) => /%|\bpi\b|\btau\b/.test(b));
+        // Three blocks in the handbook — the remainder, the fold's oscillator, the constants —
+        // and the recipe's program in Part 8.
+        expect(blocks).toHaveLength(4);
+        for (const block of blocks) await expectToCompile(block);
+    });
 });
 
 // ── a worked program ────────────────────────────────────────────────────────────

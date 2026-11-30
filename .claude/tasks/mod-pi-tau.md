@@ -169,7 +169,7 @@ diagnostic too. `2pi` is `2 * pi`, by juxtaposition.
 - **A grammar keyword lost.** It also reserves the name, but the parser then reports a bare
   `Expecting` error. The compiler can say what the rule is (`CLAUDE.md` §10, Craft rules).
 - **A builtin-style rule lost.** Today a builtin name is rejected only as a function name
-  (`src/compile.ts:398`). A constant reads as a bare name, so a parameter or a field named `pi`
+  (`src/compile.ts:444`). A constant reads as a bare name, so a parameter or a field named `pi`
   would shadow it. The rule must reach every site.
 
 ## Implementation Plan
@@ -233,7 +233,8 @@ Test gate: `npx vitest run test/compile.test.ts -t "constants"`, then `npm run c
 - `pi(1) is a diagnostic`.
 
 Comprehension gate topic: what a parameter named `tau` gives, and why the rule is not the builtin
-rule at `src/compile.ts:398`.
+rule at `src/compile.ts:444` (cited as `:398` when the plan was written; the constants block
+shifted it — corrected 2026-11-30, §8).
 
 ### Phase 3 — the documentation
 
