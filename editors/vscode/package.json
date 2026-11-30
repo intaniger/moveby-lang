@@ -1,11 +1,14 @@
 {
     "name": "moveby-lang",
     "displayName": "moveby-lang",
-    "description": "Syntax highlighting for moveby-lang (.moveby) programs",
+    "description": "Syntax highlighting, outline, hover, completion and navigation for moveby-lang (.moveby) programs",
     "version": "0.1.0",
     "publisher": "intaniger",
-    "main": "./extension.js",
+    "main": "./dist/extension.js",
     "private": true,
+    "scripts": {
+        "build": "esbuild extension.js --bundle --outfile=dist/extension.js --external:vscode --platform=node --format=cjs --banner:js=\"const import_meta={url:require('url').pathToFileURL(__filename).href};\" --define:import.meta=import_meta && cp ../../src/parse-worker.mjs dist/parse-worker.mjs"
+    },
     "repository": {
         "type": "git",
         "url": "https://github.com/intaniger/moveby-lang.git"
@@ -41,5 +44,8 @@
                 "path": "./syntaxes/moveby.tmLanguage.json"
             }
         ]
+    },
+    "devDependencies": {
+        "esbuild": "^0.28.2"
     }
 }

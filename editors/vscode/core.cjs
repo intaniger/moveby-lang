@@ -258,4 +258,84 @@ function propertiesOf(scan, object) {
     return found ? found.properties : [];
 }
 
-module.exports = { BUILTINS, CONSTANTS, CURVES, KEYWORDS, scanDeclarations, hoverFor, reservedCompletions, docCompletions, propertiesOf };
+// ── navigation over the compiler's links ────────────────────────────────────────
+//
+// `compileSource` returns one `Link` per resolved name: the read's own span (`ref`), what
+// it resolved to (`kind`, `path`), and the declaration's span (`target`, null when the
+// name has none in this file). Both spans are 0-based line/character pairs, half-open —
+// the same shape and bounds as a VS Code Range.
+
+/** Does the span hold the 0-based position? The bounds are half-open, and a position at
+    the end still counts when it touches the span from the left — where a caret rests just
+    after a typed name, and where VS Code's own word selection lands. */
+function spanHolds(span, line, character) {
+    if (line < span.start.line || line > span.end.line) return false;
+    if (line === span.start.line && character < span.start.character) return false;
+    if (line === span.end.line) {
+        if (character > span.end.character) return false;
+        if (character === span.end.character) {
+            return span.start.character < span.end.character || span.start.line < span.end.line;
+        }
+    }
+    return true;
+}
+
+/** Do two spans name the same characters? */
+function sameSpan(a, b) {
+    return (
+        a !== null &&
+        b !== null &&
+        a.start.line === b.start.line &&
+        a.start.character === b.start.character &&
+        a.end.line === b.end.line &&
+        a.end.character === b.end.character
+    );
+}
+
+/**
+ * The link whose read holds the position, or null: what go-to-definition needs. The
+ * definition itself is the link's `target`, which may be null for a builtin or a constant.
+ */
+function definitionAt(links, line, character) {
+    return links.find((link) => spanHolds(link.ref, line, character)) ?? null;
+}
+
+/** The scanned declaration under the position, as a span, or null. A position at the
+    name's end still touches it — where a caret rests just after a typed name. */
+function declaredAt(scan, line, character) {
+    const hit = (n) => n.line === line && character >= n.col && character <= n.end;
+    const spanOf = (n) => ({
+        start: { line: n.line, character: n.col },
+        end: { line: n.line, character: n.end },
+    });
+    for (const f of scan.stateFields) if (hit(f)) return spanOf(f);
+    for (const f of scan.staticInputs) if (hit(f)) return spanOf(f);
+    for (const f of scan.outFields) if (hit(f)) return spanOf(f);
+    for (const fn of scan.functions) if (hit(fn)) return spanOf(fn);
+    for (const o of scan.objects) {
+        if (hit(o)) return spanOf(o);
+        for (const p of o.properties) if (hit(p)) return spanOf(p);
+    }
+    return null;
+}
+
+/**
+ * Every position that names the thing under the position: the declaration itself, then
+ * each read the compiler linked to it. A read works as well as a declaration, and so does
+ * a `let` binding, whose name only the compiler tracks — both land on the same target. A
+ * name with no links and no declaration gives no positions.
+ */
+function referencesAt(scan, links, line, character) {
+    const onRead = definitionAt(links, line, character);
+    const onTarget = links.find((l) => l.target && spanHolds(l.target, line, character)) ?? null;
+    const target =
+        declaredAt(scan, line, character) ??
+        (onRead ? onRead.target : null) ??
+        (onTarget ? onTarget.target : null);
+    if (target === null) return [];
+    const refs = links.filter((l) => sameSpan(l.target, target)).map((l) => l.ref);
+    if (!refs.some((r) => sameSpan(r, target))) refs.unshift(target);
+    return refs;
+}
+
+module.exports = { BUILTINS, CONSTANTS, CURVES, KEYWORDS, scanDeclarations, hoverFor, reservedCompletions, docCompletions, propertiesOf, spanHolds, definitionAt, referencesAt };

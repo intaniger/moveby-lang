@@ -1,10 +1,15 @@
 'use strict';
 
-// The moveby extension's entry point: three providers over the pure scanner in
-// core.cjs. No build step; VS Code supplies the `vscode` module at runtime.
+// The moveby extension's entry point: five providers — three over the pure scanner in
+// core.cjs, two over the compiler's links. VS Code supplies the `vscode` module at runtime,
+// and esbuild bundles this file with the compiler into dist/extension.js (`npm run build`
+// here); the extension host then loads the bundle, not this source.
 
 const vscode = require('vscode');
 const core = require('./core.cjs');
+// The compiler is TypeScript: esbuild compiles it into the bundle. Only the bundle loads
+// in the extension host (the manifest's `main`), so this specifier never runs as-is.
+const { compileSource } = require('../../src/index.ts');
 
 const SYMBOL_KINDS = {
     state: vscode.SymbolKind.Struct,
@@ -41,6 +46,30 @@ function toSymbol(doc, entry) {
     );
     if (entry.children) symbol.children = entry.children.map((c) => toSymbol(doc, c));
     return symbol;
+}
+
+/**
+ * The program's links, from either side of the compile result: a program with an unknown
+ * name still links the names that resolved. Recompiled only when the document changed.
+ */
+const linkCache = new WeakMap();
+async function linksFor(doc) {
+    const hit = linkCache.get(doc);
+    if (hit && hit.version === doc.version) return hit.links;
+    const result = await compileSource(doc.getText());
+    const links = result.links;
+    linkCache.set(doc, { version: doc.version, links });
+    return links;
+}
+
+/** The VS Code range of one of the links' spans. */
+function rangeOf(span) {
+    return new vscode.Range(
+        span.start.line,
+        span.start.character,
+        span.end.line,
+        span.end.character,
+    );
 }
 
 function activate(context) {
@@ -80,6 +109,27 @@ function activate(context) {
                 });
             },
         }, '.'),
+
+        vscode.languages.registerDefinitionProvider(selector, {
+            async provideDefinition(doc, position) {
+                const links = await linksFor(doc);
+                const link = core.definitionAt(links, position.line, position.character);
+                if (!link || !link.target) return null;
+                return new vscode.Location(doc.uri, rangeOf(link.target));
+            },
+        }),
+
+        vscode.languages.registerReferenceProvider(selector, {
+            async provideReferences(doc, position) {
+                const [scan, links] = await Promise.all([
+                    Promise.resolve(core.scanDeclarations(doc.getText())),
+                    linksFor(doc),
+                ]);
+                return core
+                    .referencesAt(scan, links, position.line, position.character)
+                    .map((span) => new vscode.Location(doc.uri, rangeOf(span)));
+            },
+        }),
     );
 }
 

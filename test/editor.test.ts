@@ -2,9 +2,11 @@
 // and with the names the compiler reserves. See `.claude/tasks/vscode-extension.md`.
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from '../editors/vscode/core.cjs';
+import { compileSource, type Link } from '../src/index.js';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ext = join(repo, 'editors', 'vscode');
@@ -52,7 +54,7 @@ const CURVES = ['linear', 'gentle', 'wobbly', 'stiff', 'noWobble'];
 
 describe('editor extension', () => {
     test('registers the moveby language and its grammar', () => {
-        expect(manifest.main).toBe('./extension.js');
+        expect(manifest.main).toBe('./dist/extension.js');
         const lang = manifest.contributes.languages.find((l: any) => l.id === 'moveby');
         expect(lang, 'a contributes.languages entry with id moveby').toBeTruthy();
         expect(lang.extensions).toContain('.moveby');
@@ -203,5 +205,121 @@ describe('editor core', () => {
         expect(labels).toContain('wave');
         expect(core.propertiesOf(scan, 'sun').map((p) => p.name)).toEqual(['x', 'y']);
         expect(core.propertiesOf(scan, 'nope')).toEqual([]);
+    });
+});
+
+describe('editor navigation', () => {
+    /** The bundle and the build: what the manifest owes now that the entry is compiled. */
+    test('the bundle is the entry, built from the source by esbuild', () => {
+        const pkg = JSON.parse(readFileSync(join(ext, 'package.json'), 'utf8'));
+        expect(pkg.main).toBe('./dist/extension.js');
+        expect(pkg.scripts.build).toContain('esbuild extension.js');
+        expect(pkg.scripts.build).toContain('--external:vscode');
+        // The bundle needs the deep-stack worker beside it, and the extension host loads
+        // the bundle, not the source.
+        expect(pkg.scripts.build).toContain('parse-worker.mjs');
+        expect(readFileSync(join(ext, 'extension.js'), 'utf8')).toContain("require('../../src/index.ts')");
+        expect(pkg.devDependencies && pkg.devDependencies.esbuild).toBeTruthy();
+    });
+
+    /** Compile and return the links. */
+    const linksOf = async (source: string): Promise<Link[]> => (await compileSource(source)).links;
+
+    /** A 0-based span: line, first character, one past the last. */
+    const at = (line: number, start: number, end: number) => ({
+        start: { line, character: start },
+        end: { line, character: end },
+    });
+
+    const src = [
+        'state { time, k }',
+        'static input { bias }',
+        'let wave a = a + bias',
+        'out field y = wave(1) + sin(time) + pi',
+        'object bird = text("b") { x = 2, y = x + time }',
+        'WHEN time > 1 { bird.y = bird.x + wave(k) }',
+    ].join('\n');
+
+    test('a read goes to its declaration, a constant and a builtin go nowhere', async () => {
+        const links = await linksOf(src);
+        // line 3: `out field y = wave(1) + sin(time) + pi`
+        expect(core.definitionAt(links, 3, 15)?.target).toEqual(at(2, 4, 8));
+        expect(core.definitionAt(links, 3, 25)?.target).toBeNull(); // the builtin
+        expect(core.definitionAt(links, 3, 37)?.target).toBeNull(); // pi
+        expect(core.definitionAt(links, 4, 44)?.target).toEqual(at(0, 8, 12)); // the sibling read
+        expect(core.definitionAt(links, 0, 8)).toBeNull(); // a declaration is not a read
+    });
+
+    test('references read from the declaration or from any of its reads', async () => {
+        const scan = core.scanDeclarations(src);
+        const links = await linksOf(src);
+        // From `state { time }` and from either read: the declaration, then each read.
+        const timeSpans = [at(0, 8, 12), at(3, 28, 32), at(4, 41, 45), at(5, 5, 9)];
+        expect(core.referencesAt(scan, links, 0, 8)).toEqual(timeSpans);
+        expect(core.referencesAt(scan, links, 3, 29)).toEqual(timeSpans);
+        expect(core.referencesAt(scan, links, 5, 6)).toEqual(timeSpans);
+        // From the object's name: the dotted reads of bird.x, beside the declaration.
+        expect(core.referencesAt(scan, links, 4, 26)).toEqual([
+            at(4, 26, 27),
+            at(4, 37, 38),
+            at(5, 30, 31),
+        ]);
+        // bias is declared and read once, by the `wave` body.
+        expect(core.referencesAt(scan, links, 1, 16)).toEqual([at(1, 15, 19), at(2, 17, 21)]);
+        // A name nobody reads still reports itself: the WHEN writes bird.y, but a write is
+        // not a read, so only the declaration comes back.
+        expect(core.referencesAt(scan, links, 4, 33)).toEqual([at(4, 33, 34)]);
+    });
+
+    test('a let-in binding is the compiler alone: its reads and its own name all report', async () => {
+        const source = 'out field hop =\n    let t = 1\n    in t + t';
+        const scan = core.scanDeclarations(source);
+        const links = await linksOf(source);
+        // The binding's name at line 1, char 8: not a scan entry, but the links know it.
+        const spans = [at(1, 8, 9), at(2, 7, 8), at(2, 11, 12)];
+        expect(core.referencesAt(scan, links, 1, 8)).toEqual(spans);
+        expect(core.referencesAt(scan, links, 2, 8)).toEqual(spans);
+    });
+
+    test('a name the program never declares links nothing and reports nothing', async () => {
+        const bad = 'state { time }\nout field y = time + nope';
+        const scan = core.scanDeclarations(bad);
+        const links = await linksOf(bad);
+        expect(links.length).toBe(1); // time resolved; nope did not
+        expect(core.definitionAt(links, 1, 22)).toBeNull();
+        expect(core.referencesAt(scan, links, 1, 22)).toEqual([]);
+    });
+
+    /** Every declaration span the scanner finds, in the links' shape. */
+    const declaredSpans = (scan: ReturnType<typeof core.scanDeclarations>): any[] => [
+        ...scan.stateFields,
+        ...scan.staticInputs,
+        ...scan.outFields,
+        ...scan.functions,
+        ...scan.objects.flatMap((o) => [o, ...o.properties]),
+    ].map((n) => ({ start: { line: n.line, character: n.col }, end: { line: n.line, character: n.end } }));
+
+    test('every target of every link in every example is a declaration the scanner names', async () => {
+        for (const file of readdirSync(join(repo, 'examples')).filter((f) => f.endsWith('.moveby'))) {
+            const source = readFileSync(join(repo, 'examples', file), 'utf8');
+            const scan = core.scanDeclarations(source);
+            const spans = declaredSpans(scan);
+            const links = await linksOf(source);
+            for (const link of links) {
+                const hit = spans.some(
+                    (s) =>
+                        s.start.line === link.target?.start.line &&
+                        s.start.character === link.target?.start.character &&
+                        s.end.line === link.target?.end.line &&
+                        s.end.character === link.target?.end.character,
+                );
+                // A `let` binding has no scan entry: the compiler alone tracks locals.
+                expect(
+                    hit || link.target === null || link.kind === 'local',
+                    `${file}: ${link.path} at ${link.ref.start.line}:${link.ref.start.character} targets a declaration the scanner missed`,
+                ).toBe(true);
+            }
+            expect(links.length, `${file} links names`).toBeGreaterThan(0);
+        }
     });
 });

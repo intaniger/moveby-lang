@@ -49,6 +49,35 @@ export function hoverFor(word: string): string | null;
 export function reservedCompletions(): CompletionEntry[];
 export function docCompletions(scan: ScanResult): CompletionEntry[];
 export function propertiesOf(scan: ScanResult, object: string): NameSpan[];
+
+/** A 0-based source span, half-open: the shape the compiler's links carry. */
+export interface Span {
+    start: { line: number; character: number };
+    end: { line: number; character: number };
+}
+
+/** One link of the compiler's `CompileResult.links`. */
+export interface LinkEntry {
+    ref: Span;
+    kind: 'leaf' | 'input' | 'local' | 'func' | 'constant' | 'object' | 'builtin' | 'curve';
+    path: string;
+    target: Span | null;
+}
+
+/** Does the span hold the position? The bounds are half-open, end-touching. */
+export function spanHolds(span: Span, line: number, character: number): boolean;
+
+/** The link whose read holds the position, or null. */
+export function definitionAt(links: LinkEntry[], line: number, character: number): LinkEntry | null;
+
+/** Every position that names the thing under the position, declaration first. */
+export function referencesAt(
+    scan: ScanResult,
+    links: LinkEntry[],
+    line: number,
+    character: number,
+): Span[];
+
 export const BUILTINS: { readonly [name: string]: number };
 export const CONSTANTS: { readonly [name: string]: number };
 export const CURVES: { readonly [name: string]: string };
