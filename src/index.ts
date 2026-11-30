@@ -25,8 +25,10 @@ export {
     InitError,
     type DrawResult,
     type Instance,
+    type LeafStats,
     type SnapshotEntry,
     type StaticValues,
+    type Stats,
 } from './evaluate.js';
 
 /** Build the language services. One set is enough for a whole process. */

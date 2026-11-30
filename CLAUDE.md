@@ -625,8 +625,9 @@ each object carrying `$kind`.
 
 A call kind's literal arguments are the only strings in the system, and they are carried into
 the result untouched. There are no other strings, no collections, and no effects. The only
-state carried between calls is the snapshot table of a `delta` program, held by the instance.
-A program is a mathematical function, and the host owns everything else.
+state carried between calls is what the instance holds: the snapshot table of a `delta`
+program, and the last value of each leaf. A program is a mathematical function, and the host
+owns everything else.
 
 ```
 state { position }                  the record the host supplies every frame

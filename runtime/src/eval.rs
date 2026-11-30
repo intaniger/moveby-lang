@@ -52,6 +52,37 @@ pub struct OutputId {
     func: u32,
 }
 
+/// The read-set of one output leaf: every slot of the input record its code can read.
+///
+/// A bit per slot. Four words hold 256 slots, and no record the wire can hold is wider, because
+/// `LoadState`'s index is one byte wide (`MAX_SLOTS`). [`Verified::reads`] builds one from the
+/// verified code: a host that keeps a value per output uses it to skip a leaf whose inputs did
+/// not change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotSet([u64; 4]);
+
+impl SlotSet {
+    /// The set with no slot.
+    pub const fn new() -> Self {
+        SlotSet([0; 4])
+    }
+
+    /// Whether no slot is in the set.
+    pub const fn is_empty(&self) -> bool {
+        (self.0[0] | self.0[1] | self.0[2] | self.0[3]) == 0
+    }
+
+    /// Whether `slot` is in the set.
+    pub const fn contains(&self, slot: u8) -> bool {
+        has_bit(&self.0, slot as usize)
+    }
+
+    /// Every slot in the set, in ascending order.
+    pub fn slots(&self) -> impl Iterator<Item = u8> + '_ {
+        (0..u8::MAX).filter(|slot| self.contains(*slot))
+    }
+}
+
 /// A program that has passed both proofs.
 ///
 /// This type cannot be built any other way, so holding one is the proof that evaluating it is
@@ -92,6 +123,79 @@ impl Verified {
         }
         let entry = self.program.funcs[output.func as usize].entry as usize;
         Ok(run(&self.program, entry, input))
+    }
+
+    /// The read-set of one output leaf: every slot of the input record the leaf can read,
+    /// through every call and in either arm of every branch.
+    ///
+    /// The walk reads the verified code only. The runtime never takes a read-set from the
+    /// `Program`, because bytecode may arrive from a source the runtime does not control, and a
+    /// set that missed a slot would make a host keep a stale value. It visits each function
+    /// once, on two fixed sets over `MAX_FUNCS`, and allocates nothing.
+    pub fn reads(&self, output: OutputId) -> SlotSet {
+        let p = &self.program;
+        let mut reads = SlotSet::new();
+        // The functions still to walk, and the ones already walked. Both index `funcs`, so
+        // both are sets over `MAX_FUNCS`: 256 bits, like a slot set.
+        let mut todo = [0u64; 4];
+        let mut done = [0u64; 4];
+        set_bit(&mut todo, output.func as usize);
+        while let Some(f) = pop_bit(&mut todo) {
+            set_bit(&mut done, f);
+            let func = &p.funcs[f];
+            for pc in func.entry..func.end() {
+                match p.code[pc as usize] {
+                    Op::LoadState(i) => set_bit(&mut reads.0, i as usize),
+                    Op::Call { target, .. } => {
+                        // The callee is the one function that starts at `target`; `verify`
+                        // checked that one does. A search allocates nothing, where a table
+                        // would be a heap value in the runtime.
+                        for (callee, g) in p.funcs.iter().enumerate() {
+                            if g.entry == target
+                                && !has_bit(&done, callee)
+                                && !has_bit(&todo, callee)
+                            {
+                                set_bit(&mut todo, callee);
+                            }
+                        }
+                    }
+                    // Only `LoadState` reads the record, and only `Call` reaches another
+                    // function. Every other variant is named, so a new one is a compile error
+                    // here too, and cannot read a slot that this walk misses.
+                    Op::Push(_)
+                    | Op::LoadLocal(_)
+                    | Op::StoreLocal(_)
+                    | Op::Add
+                    | Op::Sub
+                    | Op::Mul
+                    | Op::Div
+                    | Op::Mod
+                    | Op::Pow
+                    | Op::Neg
+                    | Op::Sin
+                    | Op::Cos
+                    | Op::Sqrt
+                    | Op::Abs
+                    | Op::Sign
+                    | Op::Exp
+                    | Op::Max
+                    | Op::Min
+                    | Op::Step
+                    | Op::Mix
+                    | Op::Clamp
+                    | Op::Select
+                    | Op::Lt
+                    | Op::Gt
+                    | Op::Le
+                    | Op::Ge
+                    | Op::Eq
+                    | Op::Jump(_)
+                    | Op::JumpIfFalse(_)
+                    | Op::Ret => {}
+                }
+            }
+        }
+        reads
     }
 
     /// One snapshot step over the record the host holds, for a program that uses `delta`.
@@ -402,4 +506,29 @@ fn bool_f32(b: bool) -> f32 {
     } else {
         0.0
     }
+}
+
+// A set of 256 in four words. `SlotSet` is one over record slots, and `Verified::reads` keeps
+// two over functions: `MAX_SLOTS` and `MAX_FUNCS` are both 256.
+
+/// Put `index` into the set.
+fn set_bit(set: &mut [u64; 4], index: usize) {
+    set[index / 64] |= 1 << (index % 64);
+}
+
+/// Whether `index` is in the set.
+const fn has_bit(set: &[u64; 4], index: usize) -> bool {
+    set[index / 64] & (1 << (index % 64)) != 0
+}
+
+/// Take the lowest index out of the set. `None` when the set is empty.
+fn pop_bit(set: &mut [u64; 4]) -> Option<usize> {
+    for (w, word) in set.iter_mut().enumerate() {
+        if *word != 0 {
+            let index = w * 64 + word.trailing_zeros() as usize;
+            *word &= *word - 1;
+            return Some(index);
+        }
+    }
+    None
 }

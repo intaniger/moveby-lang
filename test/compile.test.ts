@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { inspect } from 'node:util';
 import {
     compileSource,
     evaluate,
@@ -30,6 +31,40 @@ async function errorsOf(source: string): Promise<string[]> {
  * union would demand a narrowing check on every read.
  */
 const run = (b: Bytecode, state: number[] = []): any => evaluate(b, state);
+
+/** Equal under `Object.is` per number, with the same own keys at every level. */
+function same(a: unknown, b: unknown): boolean {
+    if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+        return Object.is(a, b);
+    }
+    const x = a as Record<string, unknown>;
+    const y = b as Record<string, unknown>;
+    const keys = Object.keys(x);
+    return (
+        Array.isArray(x) === Array.isArray(y) &&
+        keys.length === Object.keys(y).length &&
+        keys.every((k) => Object.hasOwn(y, k) && same(x[k], y[k]))
+    );
+}
+
+/** A seeded generator in [0, 1), so a failure repeats on the same frames. */
+function seeded(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/** One value of a sweep's pool: a special value, or a finite number. */
+function pooled(rand: () => number): number {
+    const special = [0, -0, NaN, Infinity, -Infinity];
+    const pick = Math.floor(rand() * 8);
+    return pick < special.length ? special[pick] : Math.fround(rand() * 200 - 100);
+}
 
 // ── the shape of the language ───────────────────────────────────────────────────
 
@@ -97,8 +132,8 @@ describe('outputs: fields', () => {
         // One leaf per output, laid out first, in output order; the `let` functions follow.
         const b = await build('out field a = 1\nlet f x = x\nout field b = 2');
         expect(b.outputs).toEqual([
-            { name: 'a', type: 'field', func: 0 },
-            { name: 'b', type: 'field', func: 1 },
+            { name: 'a', type: 'field', func: 0, reads: [] },
+            { name: 'b', type: 'field', func: 1, reads: [] },
         ]);
         expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b', 'f']);
         // A leaf takes no parameter: it produces its value from the input record alone.
@@ -149,15 +184,16 @@ describe('objects', () => {
                 type: 'object',
                 kind: { type: 'name', slot: 0 },
                 properties: [
-                    { name: 'x', func: 0 },
-                    { name: 'y', func: 1 },
-                    { name: 'scale', func: 2 },
+                    { name: 'x', func: 0, reads: [] },
+                    { name: 'y', func: 1, reads: [] },
+                    { name: 'scale', func: 2, reads: [] },
                 ],
             },
             {
                 name: 'base',
                 type: 'field',
                 func: 3,
+                reads: [],
             },
         ]);
         expect(b.funcs.map((f) => f.name)).toEqual([
@@ -2040,6 +2076,369 @@ describe('delta: host', () => {
         expect(Object.hasOwn(entries[0].values, '__proto__')).toBe(true);
         expect(entries[0].values.__proto__).toBe(7);
         expect(Object.keys(entries[0].values)).toEqual(['__proto__']);
+    });
+});
+
+// ── the read-set of a leaf ─────────────────────────────────────────────────────
+
+describe('leaf reads', () => {
+    /** The read-set of every leaf, in output order: each field, then each property of each object. */
+    const readsOf = (b: Bytecode): number[][] => {
+        const sets: number[][] = [];
+        for (const out of b.outputs) {
+            if (out.type === 'field') sets.push(out.reads);
+            else out.properties.forEach((p) => sets.push(p.reads));
+        }
+        return sets;
+    };
+
+    test('a field reads the slots of every function it calls', async () => {
+        const b = await build(`
+            state { a, b }
+            let g = a * 2
+            let f x = x + a
+            out field p = g()
+            out field q = f(b)
+        `);
+        // Neither field names an input itself. `p` reads what `g` reads. `q` names `b` as its
+        // argument, and `f` names `a`.
+        expect(readsOf(b)).toEqual([[0], [0, 1]]);
+    });
+
+    test('a WHEN condition adds its slots to the target leaf', async () => {
+        const b = await build(`
+            state { a, b }
+            out field y = a
+            WHEN b > 0 { y = a + 100 }
+        `);
+        // Both values name `a` only. The slot of `b` comes from the condition.
+        expect(readsOf(b)).toEqual([[0, 1]]);
+    });
+
+    test('a slot read only in an untaken arm is in the set', async () => {
+        const b = await build(`
+            state { a, b }
+            out field y = if a > 0 then 1 else b
+        `);
+        // At this state the run reads no `b`. The set is a fact of the code, not of the run.
+        expect(run(b, [1, 2]).y).toBe(1);
+        expect(readsOf(b)).toEqual([[0, 1]]);
+    });
+
+    test('a leaf that reads no input has an empty set', async () => {
+        const b = await build('state { s }\nout field y = 2 + 3 * 4');
+        expect(readsOf(b)).toEqual([[]]);
+    });
+
+    test('a static input is a slot like a state field', async () => {
+        const b = await build('state { s }\nstatic input { k, m }\nout field y = m + s');
+        // The static inputs sit in the slots after the state fields, in declaration order.
+        expect(readsOf(b)).toEqual([[0, 2]]);
+    });
+
+    test('a spring helper adds no slot', async () => {
+        const b = await build('state { x }\nout field y = interpolate x: 0..1 -> 0..100 [wobbly]');
+        // The helper reads its own parameter, and the record not at all.
+        expect(readsOf(b)).toEqual([[0]]);
+    });
+
+    test('the slots are in ascending order, each once', async () => {
+        const b = await build('state { a, b, c }\nout field y = c + a + c');
+        expect(readsOf(b)).toEqual([[0, 2]]);
+    });
+});
+
+// ── the leaf cache of an instance ──────────────────────────────────────────────
+
+describe('draw skips unchanged leaves', () => {
+    test('the first frame runs every leaf', async () => {
+        const b = await build('state { a, b }\nout field x = a\nout field y = b');
+        const instance = init(b, {});
+        instance.draw([1, 2]);
+        expect(instance.stats()).toEqual({
+            x: { runs: 1, skips: 0, calls: 0 },
+            y: { runs: 1, skips: 0, calls: 0 },
+        });
+    });
+
+    test('a frame with the same input runs no leaf and gives the same record', async () => {
+        const b = await build(`
+            state { a, b }
+            static input { k }
+            out field x = a + k
+            object o = text("o") { v = b }
+        `);
+        const instance = init(b, { k: 10 });
+        const first = instance.draw([1, 2]);
+        const again = instance.draw([1, 2]);
+        expect(again).toEqual(first);
+        expect(instance.stats()).toEqual({
+            x: { runs: 1, skips: 1, calls: 0 },
+            'o.v': { runs: 1, skips: 1, calls: 0 },
+        });
+    });
+
+    test('a change in one slot runs only the leaves that read it', async () => {
+        // The leaves read no other leaf, so the test is about the slots alone.
+        const b = await build(`
+            state { a, b }
+            out field x = a * 10
+            out field y = b * 10
+            out field z = a + b
+        `);
+        const instance = init(b, {});
+        instance.draw([1, 2]);
+        expect(instance.draw([1, 5])).toEqual({ x: 10, y: 50, z: 6 });
+        expect(instance.stats()).toEqual({
+            x: { runs: 1, skips: 1, calls: 0 },
+            y: { runs: 2, skips: 0, calls: 0 },
+            z: { runs: 2, skips: 0, calls: 0 },
+        });
+    });
+
+    test('a host that mutates one state array in place between draws gets the new value', async () => {
+        const b = await build('state { a }\nout field x = a');
+        const instance = init(b, {});
+        const state = [1];
+        instance.draw(state);
+        state[0] = 3;
+        expect(instance.draw(state).x).toBe(3);
+        expect(instance.stats().x).toEqual({ runs: 2, skips: 0, calls: 0 });
+    });
+
+    test('+0 to -0 is a change; NaN to NaN is not', async () => {
+        const b = await build('state { s }\nout field inv = 1 / s');
+        const instance = init(b, {});
+        expect(instance.draw([0]).inv).toBe(Infinity);
+        expect(instance.draw([-0]).inv).toBe(-Infinity);
+        expect(instance.draw([NaN]).inv).toBeNaN();
+        expect(instance.draw([NaN]).inv).toBeNaN();
+        expect(instance.stats().inv).toEqual({ runs: 3, skips: 1, calls: 0 });
+    });
+
+    test('a short state still throws, also after a cached frame, and changes no count', async () => {
+        const b = await build('state { a, b }\nout field y = a + b');
+        const instance = init(b, {});
+        expect(() => instance.draw([1])).toThrow(/needs 2/);
+        expect(instance.stats().y).toEqual({ runs: 0, skips: 0, calls: 0 });
+        instance.draw([1, 2]);
+        expect(() => instance.draw([1])).toThrow(/needs 2/);
+        expect(instance.stats().y).toEqual({ runs: 1, skips: 0, calls: 0 });
+        // The refused frame is not "the frame before": the next full frame compares with the
+        // last full one.
+        instance.draw([1, 2]);
+        expect(instance.stats().y).toEqual({ runs: 1, skips: 1, calls: 0 });
+    });
+
+    test('stats gives a fresh copy that a later draw does not change', async () => {
+        const b = await build('state { a }\nout field x = a');
+        const instance = init(b, {});
+        instance.draw([1]);
+        const before = instance.stats();
+        instance.draw([2]);
+        expect(before).toEqual({ x: { runs: 1, skips: 0, calls: 0 } });
+        expect(instance.stats()).toEqual({ x: { runs: 2, skips: 0, calls: 0 } });
+        expect(instance.stats()).not.toBe(instance.stats());
+    });
+
+    test('a call from another leaf adds to calls, not to runs', async () => {
+        const b = await build('state { s }\nout field a = s\nout field b = a + 1');
+        const instance = init(b, {});
+        expect(instance.draw([1])).toEqual({ a: 1, b: 2 });
+        // `draw` ran `a` once. `b` then read it through a `Call` that found nothing in the
+        // memo, because a run started by `draw` leaves nothing there.
+        expect(instance.stats()).toEqual({
+            a: { runs: 1, skips: 0, calls: 1 },
+            b: { runs: 1, skips: 0, calls: 0 },
+        });
+    });
+
+    test('each frame is a fresh record; mutating one changes no later frame', async () => {
+        const b = await build('state { s }\nobject o = text("o") { v = s }');
+        const instance = init(b, {});
+        const first: any = instance.draw([1]);
+        first.o.v = 99;
+        first.o.$args.push('x');
+        const again = instance.draw([1]);
+        expect(again).toEqual({ o: { $kind: 'text', $args: ['o'], v: 1 } });
+        expect(again.o).not.toBe(first.o);
+    });
+
+    test('a host value that differs only below f32 precision runs the leaf again', async () => {
+        // The change test reads the record as the host wrote it. Two values with one `f32`
+        // look changed, so the leaf runs again and gives the same value. Safe, never stale.
+        const b = await build('state { s }\nout field y = s');
+        const instance = init(b, {});
+        const first = Math.fround(0.1);
+        instance.draw([first]);
+        expect(instance.draw([first + 1e-12]).y).toBe(first);
+        expect(instance.stats().y).toEqual({ runs: 2, skips: 0, calls: 0 });
+    });
+
+    test('an extra state value that changes runs nothing', async () => {
+        // `draw` takes exactly the declared fields (D8), so a value beyond them is not compared.
+        const b = await build('state { a }\nout field x = a');
+        const instance = init(b, {});
+        instance.draw([1, 9]);
+        expect(instance.draw([1, 7]).x).toBe(1);
+        expect(instance.stats().x).toEqual({ runs: 1, skips: 1, calls: 0 });
+    });
+
+    test('a short state in a delta program is refused and leaves the instance as it was', async () => {
+        // Defect D18. The step's write used to grow a short record to full width, so the frame
+        // was not refused, and it stored a wrong snapshot. The length is now checked first.
+        const b = await build(`
+            state { time, a }
+            out field y = 0
+            WHEN time > 1 { y = delta a }
+        `);
+        const instance = init(b, {});
+        expect(instance.draw([5, 7]).y).toBe(0); // the rising edge, at a = 7
+        expect(() => instance.draw([5])).toThrow(/needs 3/);
+        expect(instance.snapshots().map((entry) => entry.values)).toEqual([{ a: 7 }]);
+        expect(instance.stats().y).toEqual({ runs: 1, skips: 0, calls: 0 });
+        expect(instance.draw([5, 9]).y).toBe(2); // 9 - 7: the snapshot taken before
+    });
+
+    test('after reset, each frame equals the frame of a fresh instance', async () => {
+        // The cache stays across `reset()`. It is keyed on the record, so it stays right: the
+        // step rewrites the snapshot slots, and a leaf that reads one runs again.
+        const b = await build('state { time }\nout field y = 0\nWHEN time > 1 { y = delta time }');
+        const instance = init(b, {});
+        instance.draw([2]);
+        instance.draw([5]);
+        instance.reset();
+        const fresh = init(b, {});
+        for (const time of [5, 6, 0, 3]) {
+            expect(instance.draw([time])).toEqual(fresh.draw([time]));
+        }
+    });
+
+    test('over every example, 200 seeded frames equal a fresh evaluate, bit for bit', async () => {
+        const files = (await readdir(new URL('../examples/', import.meta.url)))
+            .filter((f) => f.endsWith('.moveby'))
+            .sort();
+        expect(files.length).toBeGreaterThan(5);
+
+        /**
+         * The record one frame of a `delta` program runs on, built outside `draw` from the
+         * rule in `docs/06-runtime.md` §09: the blocks in table order, a condition run on the
+         * record, a rising edge copying its fields, an on-block writing its stored values into
+         * the record. A condition is a function, and `evaluate` runs one when it is the only
+         * output. `memory` is the caller's, one per instance.
+         */
+        const step = (b: Bytecode, memory: { snaps: number[]; on: boolean[] }, record: number[]) => {
+            const base = b.stateFields.length + b.staticInputs.length;
+            record.push(...memory.snaps);
+            b.blocks.forEach((block, i) => {
+                const condition: Bytecode = {
+                    ...b,
+                    outputs: [{ name: 'c', type: 'field', func: block.cond, reads: [] }],
+                };
+                const isOn = evaluate(condition, record).c !== 0;
+                if (isOn) {
+                    if (!memory.on[i]) {
+                        for (const f of block.fields) memory.snaps[f.snap - base] = record[f.slot];
+                    }
+                    for (const f of block.fields) record[f.snap] = memory.snaps[f.snap - base];
+                }
+                memory.on[i] = isOn;
+            });
+        };
+
+        for (const file of files) {
+            const b = await build(await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8'));
+            const rand = seeded(20261130);
+            const statics = Object.fromEntries(b.staticInputs.map((name) => [name, pooled(rand)]));
+            const tail = b.staticInputs.map((name) => Math.fround(statics[name]));
+            const instance = init(b, statics);
+            const memory = {
+                snaps: new Array<number>(b.stateArity - b.stateFields.length - tail.length).fill(0),
+                on: new Array<boolean>(b.blocks.length).fill(false),
+            };
+
+            let state = Array.from({ length: b.stateFields.length }, () => pooled(rand));
+            let skips = 0;
+            for (let frame = 0; frame < 200; frame++) {
+                // Each frame changes a random subset of the slots, and some change none.
+                state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
+                const got = instance.draw(state);
+                // The record `draw` ran on: the state and the statics, stepped for `delta`.
+                const record = [...state, ...tail];
+                if (b.blocks.length > 0) step(b, memory, record);
+                const expected = evaluate(b, record);
+                expect(
+                    same(got, expected),
+                    `${file}, frame ${frame}, state ${inspect(state)}: draw ${inspect(got)}, ` +
+                        `evaluate ${inspect(expected)}`,
+                ).toBe(true);
+                skips += Object.values(instance.stats()).reduce((n, s) => n + s.skips, 0);
+            }
+            // The sweep must reach the skip path, or it compares nothing but first frames.
+            expect(skips, file).toBeGreaterThan(0);
+        }
+    });
+});
+
+// ── a changed leaf reads an unchanged one ──────────────────────────────────────
+
+describe('draw reads stored leaves', () => {
+    test('a changed field that reads an unchanged field does not run it', async () => {
+        const b = await build('state { s, t }\nout field a = s\nout field b = a + t');
+        const instance = init(b, {});
+        instance.draw([1, 1]);
+        expect(instance.draw([1, 5])).toEqual({ a: 1, b: 6 });
+        // The first frame's read entered `a` once, because a run started by `draw` leaves
+        // nothing in the memo. The second frame read the stored value.
+        expect(instance.stats()).toEqual({
+            a: { runs: 1, skips: 1, calls: 1 },
+            b: { runs: 2, skips: 0, calls: 0 },
+        });
+    });
+
+    test('a changed property that reads an unchanged sibling does not run it', async () => {
+        const b = await build('state { s, t }\nobject o = text("o") { a = s, b = a + t }');
+        const instance = init(b, {});
+        instance.draw([1, 1]);
+        expect(instance.draw([1, 5])).toEqual({ o: { $kind: 'text', $args: ['o'], a: 1, b: 6 } });
+        expect(instance.stats()).toEqual({
+            'o.a': { runs: 1, skips: 1, calls: 1 },
+            'o.b': { runs: 2, skips: 0, calls: 0 },
+        });
+    });
+
+    test('the seeded value equals what a fresh run gives', async () => {
+        // A diamond of reads: `d` reads `b` and `c`, and both read `a`, which reads `s`. The
+        // sweep over every example (above) runs the same `draw`, with the seed in place.
+        const b = await build(`
+            state { s, t }
+            out field a = s * 2
+            out field b = a + t
+            out field c = a - t
+            out field d = b * c
+        `);
+        const instance = init(b, {});
+        const rand = seeded(20261201);
+        let state = [pooled(rand), pooled(rand)];
+        // The frames in which `a` was skipped and `d` still ran: the seed carried `a`'s value.
+        let carried = 0;
+        for (let frame = 0; frame < 200; frame++) {
+            state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
+            const before = instance.stats();
+            const got = instance.draw(state);
+            const expected = evaluate(b, state);
+            expect(
+                same(got, expected),
+                `frame ${frame}, state ${inspect(state)}: draw ${inspect(got)}, ` +
+                    `evaluate ${inspect(expected)}`,
+            ).toBe(true);
+            const after = instance.stats();
+            if (after.a.skips === before.a.skips + 1 && after.d.runs === before.d.runs + 1) {
+                carried++;
+            }
+        }
+        // The sweep must reach the seed path, or it compares nothing but full runs.
+        expect(carried).toBeGreaterThan(0);
     });
 });
 

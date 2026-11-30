@@ -23,6 +23,7 @@ It is the only code that runs more than once per program.
 - [07 · The one runtime error](#07--the-one-runtime-error)
 - [08 · The reference evaluator in TypeScript](#08--the-reference-evaluator-in-typescript)
 - [09 · The snapshot step](#09--the-snapshot-step)
+- [10 · The leaf cache of the TypeScript instance](#10--the-leaf-cache-of-the-typescript-instance)
 
 ---
 
@@ -316,6 +317,57 @@ range because the block-table check passed (Part 5 §05).
 The TypeScript instance at `src/evaluate.ts` does the same step inside `draw`, and holds the
 `Snapshots` for you. A program with no `delta` has no table, and its `draw` and frames are exactly
 what they were before.
+
+---
+
+## 10 · The leaf cache of the TypeScript instance
+
+`Instance.draw` (`src/evaluate.ts`) does not run every leaf in every frame. The compiler gives
+each leaf a **read-set**: the slots of the input record its code can read, through every call and
+in either arm of every branch (`Bytecode.outputs[*].reads`, Part 4 §01). The instance keeps the
+record of the frame before, and the last value of each leaf.
+
+```
+draw(state)
+  ├─ record     = declared state fields | static values | snapshot slots
+  ├─ step       (§09, a `delta` program only) — before the change test
+  ├─ changed[i] = !Object.is(record[i], last[i])
+  └─ for each leaf, in output order:
+        the first frame, or a changed slot in reads(leaf)  ─► run it, and store its value
+        otherwise                                          ─► take the stored value
+```
+
+| Rule | Why | What breaks if ignored |
+|------|-----|------------------------|
+| The change test is `Object.is`, not `===` | `+0` and `-0` are different inputs: `1 / s` gives `Infinity` and `-Infinity`. `NaN` is the same input as `NaN`. | `===` returns the `+0` frame for a `-0` frame, and never skips a leaf that reads a `NaN` slot. |
+| The read-set is a fact of the code, not of the run | a slot that only the untaken arm reads can be read in the next frame | the arm shows the value from before the slot changed |
+| `changed` is built after the step | a leaf that reads `delta f` reads only the snapshot slot, and the step writes it | a rising edge is missed, and the leaf keeps its base value |
+| A short record is refused before the step | the step writes into the record, and a short one has its slots in the wrong places | a refused frame returns a result, and stores a wrong snapshot (D18) |
+
+A leaf is a function of the record alone, so the stored value of a skipped leaf is the value a
+run would give. `evaluate` stays stateless, and it is the oracle: `test/compile.test.ts` draws
+200 seeded frames of every example, and compares each frame with a fresh `evaluate`, bit for
+bit.
+
+A changed leaf that reads an unchanged leaf takes the stored value too. Before the frame runs,
+the value of each unchanged leaf goes into the frame's memo, so the reader's `Call` costs one
+read.
+
+`instance.stats()` gives three totals per leaf since `init`, under its path (the output name, or
+`object.property`): `runs`, `skips` and `calls`. `runs + skips` is the number of frames. `calls`
+counts the entries into a leaf through a `Call` that found nothing in the memo: the first reader
+of a leaf that `draw` just ran is one, and so is a `WHEN` condition that reads the leaf. No call
+resets the totals. The behaviour suite pins them in `e2e/features/memo.feature`.
+
+The cost is one `Object.is` per input slot, one test per leaf and three counters per leaf in
+every frame. A host pays it also when it never reads the counts and gains no skip.
+
+The Rust runtime has the read-set and no cache. `Verified::reads(output)` gives a `SlotSet`: a
+bit per slot, in four words, because `LoadState`'s index is one byte wide. The walk reads the
+verified code only, on two fixed sets, and allocates nothing. The runtime never takes a set from
+the `Program`: bytecode may arrive from a source it does not control, and a set that missed a
+slot would make a host keep a stale value. A Rust host evaluates one output per call, so it
+skips a leaf by not calling `eval` for it.
 
 ---
 

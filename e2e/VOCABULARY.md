@@ -25,3 +25,4 @@ A table form takes `| name | value |` rows.
 | `Then in frame {string}, {path} is about {f32}` | Checks one number within half a unit of the last written digit. | frames[name] | - | `e2e/steps/checks.steps.ts:67` |
 | `Then in frame {string}, {path} is absent` | Checks that the frame holds no such key. For `object.key`, the object must exist. | frames[name] | - | `e2e/steps/checks.steps.ts:83` |
 | `Then frames {string} and {string} are equal` | Checks that two frames have the same keys and, by the exact rule, the same values. | frames[a], frames[b] | - | `e2e/steps/checks.steps.ts:101` |
+| `Then {path} has {int} run(s), {int} skip(s) and {int} call(s)` | Checks the three totals of one leaf since init: its runs, its skips and its calls. | instance | - | `e2e/steps/checks.steps.ts:113` |

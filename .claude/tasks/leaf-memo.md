@@ -1,14 +1,53 @@
 # Skip a leaf whose reads did not change
 
+## Status — latest (2026-11-30)
+
+**`implemented` (T7).** Built on the owner's executive order (R8, standing deferral) in one
+continuous run: `proposed → in-progress:1 → verified:1 → in-progress:2 → verified:2 →
+in-progress:3 → verified:3`, then the `e2e/METHODOLOGY.md` walk. The pre-flight ran twice. It
+stopped at 21:14 on a live collision with `delta`. The owner cleared it: "`delta` is
+implemented, go." Every phase ran its test gate and `npm run check`. Each comprehension question
+was posed at the boundary and is booked into the board's debt `D`: three questions, none
+answered, so **T9 waits on the owner**. No commit was ordered. The work is uncommitted on
+`1e4d698`, which is the owner's commit of `delta`. Final gate: 206 front-end tests + 1468
+scenarios (333 catalogue rows, 33 `@must-fail`) + 33 expected failures + 55 runtime tests + 12
+differential tests + 1 doctest. `cases:check` and `vocabulary:check` are green. `npm run build
+&& node scripts/differential.mjs && npm run test:runtime` is green. Seven negative controls ran
+and were reverted.
+
+Where the build diverged from the plan:
+
+- The step sentence is `Then {path} has {int} run(s), {int} skip(s) and {int} call(s)`. Cucumber's
+  optional plural lets one sentence state "1 run", which the plan's own rows require.
+- Every `MEMO` scenario reads its totals as well as its values. A value alone cannot show that a
+  leaf was skipped.
+- `draw` refuses a short record before the step runs. The plan said "first, as today". The old
+  check came after the step. In a `delta` program with a block on, that let a short state
+  through. That is defect D18, measured and closed.
+- `calls` counts the entry that a `delta` block's condition makes (MEMO-23). This is owner
+  question 9 in `e2e/CASES.md`.
+- The order of the change test and the step matters after `reset()` only. No sentence resets an
+  instance, so that test is in vitest and not in a scenario.
+- The phase 1 comprehension topic named `MEMO-07`. Its slot sits on the fall-through path, so a
+  walk that kept only that path loses nothing there. `MEMO-24` was added for the arm at the jump
+  target.
+- The third test of `draw reads stored leaves` is a diamond of reads. The sweep over every
+  example in phase 1 carries the examples.
+- `readSets` gives the read-set of every function. A leaf's set is its function's. The Rust walk
+  names every `Op` variant, so a new variant is a compile error there too.
+- Phase 2 also changed the sentence of state in `CLAUDE.md` §10, which `delta` phase 6 wrote.
+- The catalogue grew to `MEMO-01`..`24` and `HARN-20`. Rows `NA-12`..`17` name the vitest tests
+  that own the cells no sentence can reach.
+
 ## Summary
 
-Today `draw` runs every output leaf in every frame, also when no input it reads has changed.
-This plan gives each leaf a **read-set**: the input slots its code can read. The compiler
-derives it from the linked bytecode. `draw` then keeps the last frame's input and leaf values.
-It runs a leaf again only when a slot in its read-set changed. Otherwise it returns the stored
-value. This is the `useMemo` rule, with dependencies that the compiler derives and the author
-never writes. A host reads three totals per leaf from `Instance.stats()`: `runs`, `skips` and
-`calls`. The behaviour suite pins them. The Rust runtime gives the same read-set from
+Before this plan, `draw` ran every output leaf in every frame, also when no input it reads
+had changed. This plan gives each leaf a **read-set**: the input slots its code can read. The
+compiler derives it from the linked bytecode. `draw` then keeps the last frame's input and leaf
+values. It runs a leaf again only when a slot in its read-set changed. Otherwise it returns the
+stored value. This is the `useMemo` rule, with dependencies that the compiler derives and the
+author never writes. A host reads three totals per leaf from `Instance.stats()`: `runs`, `skips`
+and `calls`. The behaviour suite pins them. The Rust runtime gives the same read-set from
 `Verified::reads`. The cost is one compare per input slot, one set test per leaf and one count
 per leaf in every frame. A program whose leaves all read the same changing slot gains nothing
 and pays that cost.
@@ -17,21 +56,20 @@ and pays that cost.
 
 ### The per-field split exists already
 
-The owner's request is "divide each field's bytecode (or machine)". Most of that split is in
-the tree today:
+The owner's request is "divide each field's bytecode (or machine)". Most of that split was in
+the tree before this plan:
 
 - Each output value is its own **leaf function**. `Program.outputs` names one function per
-  output value (`runtime/src/op.rs:112`–`119`). The compiler emits one unit per field and one per
-  object property (`src/compile.ts:542`–`562`).
-- The Rust runtime already evaluates **one output per call**: `Verified::eval(output, input)`
-  (`runtime/src/eval.rs:89`). A Rust host can skip an output now. It only lacks the fact that
-  says when a skip is safe.
-- Only the TypeScript `evaluate` runs every output in one call (`src/evaluate.ts:87`–`120`).
-  `Instance.draw` calls it once per frame (`src/evaluate.ts:69`–`70`).
+  output value (`runtime/src/op.rs`). The compiler lays out one leaf per field and one per
+  object property (`src/compile.ts`, stage 6).
+- The Rust runtime already evaluates **one output per call**: `Verified::eval(output, input)`.
+  A Rust host can skip an output now. It only lacks the fact that says when a skip is safe.
+- Only the TypeScript `evaluate` runs every output in one call. `Instance.draw` called it once
+  per frame.
 
 ```
-  today, one frame
-  ────────────────
+  before this plan, one frame
+  ───────────────────────────
   draw(state)
     └─► evaluate(bytecode, state ++ statics)
           for each leaf, in output order:
@@ -45,7 +83,7 @@ cache that outlives one frame.
 
 ### Why the read-set is a static fact
 
-A leaf reads an input only through `LoadState` (`src/compile.ts:1199`). Every call is direct,
+A leaf reads an input only through `LoadState` (`src/compile.ts:1599`, `1671`–`1672`). Every call is direct,
 because the language is first-order (`CLAUDE.md` §10, commitment 4). The call graph is acyclic
 (commitment 5). So a walk over the bytecode finds every `LoadState` a leaf can reach, and the
 walk ends:
@@ -58,9 +96,9 @@ walk ends:
   reads(camera_y) = { 0 }
 ```
 
-A `WHEN` override is lowered into its target leaf (`src/compile.ts:1027`–`1033`). So the
-condition's reads are in the leaf's read-set with no extra rule. A spring helper reads no input
-(`src/compile.ts:233`).
+A `WHEN` override is lowered into its target leaf (`src/compile.ts:1431`, emitted by
+`emitBranch`). So the condition's reads are in the leaf's read-set with no extra rule. A spring
+helper reads no input (`src/compile.ts:275`).
 
 ### Why the cache must compare bits, not values
 
@@ -78,7 +116,7 @@ separates `+0` from `-0` and treats `NaN` as equal to `NaN`. The Rust form of th
 
 ### What the suite already guards
 
-`e2e/features/purity.feature` holds `PURE-01`..`08` (`e2e/CASES.md:476`–`483`). `PURE-06`..`08`
+`e2e/features/purity.feature` holds `PURE-01`..`08` (`e2e/CASES.md:774`–`781`). `PURE-06`..`08`
 fail if a remembered value reaches a frame whose inputs differ. A cross-frame cache is exactly
 such a remembered value. So those rows stay, unchanged, and every phase keeps them green.
 
@@ -119,18 +157,18 @@ The costs:
 ```
   compile, once                         draw, every frame
   ─────────────                         ─────────────────
-  link ──► bytecode                     input   = state ++ statics          (as today)
-             │                          changed = [ !Object.is(input[i], last[i]) ]
-             ▼                          for each leaf:
-  readsOf(code, funcs)                     first frame, or changed[r] for some r in reads(leaf)
-    per leaf: LoadState slots,               ├─ yes ─► run the leaf; store its value
-    closed over Call targets                 └─ no  ─► take the stored value
-             │                          last = input
-             ▼                          └─► a fresh record, built from the values
+  link ──► bytecode                     record  = state ++ statics; then the step writes the snapshot slots
+              │                          changed = [ !Object.is(record[i], last[i]) ]     after the step
+              ▼                          for each leaf:
+  readSets(code, funcs)                    first frame, or changed[r] for some r in reads(leaf)
+     per function: LoadState slots,          ├─ yes ─► run the leaf; store its value
+     closed over Call targets                └─ no  ─► take the stored value
+              │                          last = record
+              ▼                          └─► a fresh record, built from the values
   Bytecode.outputs[*].reads
 ```
 
-`readsOf` scans each function once for `LoadState` and `Call`. Then it takes the union of each
+`readSets` scans each function once for `LoadState` and `Call`. Then it takes the union of each
 function's own slots and its callees' sets. The graph is a DAG, so a memoized walk visits each
 function once.
 
@@ -141,8 +179,16 @@ leaf as changed. This is safe, and it costs some skips.
 
 The `delta` plan adds snapshot slots to the input record. A step writes them before
 the leaves run. A leaf reads such a slot with `LoadState`, so its read-set holds the slot. The
-cache needs one rule: `draw` builds `changed` after the step writes the slots. The plan that
-lands second owes that order and its test.
+cache needs one rule: `draw` builds `changed` after the step writes the slots. This plan lands
+second: `delta` reached `implemented` first, and the owner committed it as `1e4d698`. So phase 1
+builds `changed` after the step, and owes that order its test.
+
+The order matters in one case. A block's condition is in the read-set of every leaf that reads
+the block's slot. So when the step writes a snapshot slot, an input slot of those leaves has
+already changed, and the leaf runs in either order. `reset()` is the exception. It turns every
+block off. So the next frame takes a new snapshot while no input changed. The order's test is
+in `test/compile.test.ts` (`after reset, each frame equals the frame of a fresh instance`),
+because no step sentence resets an instance.
 
 ### Options considered
 
@@ -171,26 +217,35 @@ phase is `npm run check` on Node 22 (`project_node_22_required.md`).
 
 Build:
 
-- `readsOf` in `src/compile.ts`, after link. A `reads: number[]` on `FieldOutput` and on
+- `readSets` in `src/compile.ts`, after link: the read-set of every function, by its index. A
+  `reads: number[]` on `FieldOutput` and on
   `ObjectPropertyLeaf`, in ascending slot order.
 - In `src/evaluate.ts`: `init` keeps `last` (the input record) and one value per leaf. `draw`
-  checks the state length first, as today. Then it builds `changed` and runs or skips each
-  leaf. It builds a fresh record every frame, with fresh `$args` arrays.
+  refuses a short record before the step runs, before anything is counted or stored. Then it
+  steps, builds `changed` and runs or skips each leaf. It builds a fresh record every frame,
+  with fresh `$args` arrays. (Before this plan the check sat in `evaluate`, after the step. In
+  a `delta` program with a block on, the step's write grew a short record to full width, and
+  `draw` returned a frame on a misaligned record. That is defect D18 on the board.)
 - A public `stats()` on `Instance`, and its type exported from `src/index.ts`. It returns a
   fresh record with one entry per leaf, under the leaf's `{path}`. Each entry holds three
   totals since `init`. `runs` counts the frames in which `draw` ran the leaf. `skips` counts
   the frames in which `draw` took the stored value. `calls` counts the entries through a
-  `Call` into the leaf that miss the per-frame memo. So `runs + skips` is the number of frames.
-  Phase 2 needs `calls` apart from `runs`. With `runs` alone, the phase 2 test passes before
-  phase 2 exists.
+  `Call` into the leaf that miss the per-frame memo. A `WHEN` condition that reads the leaf
+  enters it before the frame's leaves run, and that entry counts too. So `runs + skips` is the
+  number of frames, and `runs + calls` is the number of times the leaf's code ran. Phase 2
+  needs `calls` apart from `runs`. With `runs` alone, the phase 2 test passes before phase 2
+  exists.
 - `draw` and `evaluate` share one internal run function. Only `draw` gives it the counts. The
   signature of `evaluate` does not change.
 - `last` is a copy of the input record, never the host's array.
 - `e2e/features/memo.feature` and a `## Skipped leaves` section in `e2e/CASES.md`, rows
-  `MEMO-01`..`10`. Rows `01`..`08` use the existing step sentences. Rows `09` and `10` use one
-  new sentence: `Then {path} has {int} runs, {int} skips and {int} calls`. It reads the totals
-  of one leaf from the instance. `{int}` is a built-in parameter type, so the vocabulary grows
-  by that one row (R7). Run `npm run vocabulary` after it.
+  `MEMO-01`..`10`. Every row reads its totals through one new sentence: `Then {path} has {int}
+  run(s), {int} skip(s) and {int} call(s)`. The `(s)` is Cucumber's optional plural: the plan's
+  own rows say "1 run", which `runs` cannot match. Rows `01`..`08` check values through `Then
+  in frame {string}, {path} is {literal}` and also read the totals, because a value alone
+  cannot show that a leaf was skipped, and `NaN` is `NaN` either way. `{int}` is a built-in
+  parameter type, so the vocabulary grows by that one row (R7). Run `npm run vocabulary`
+  after it.
 
 Test gate: `npx vitest run test/compile.test.ts -t "leaf reads"`, then
 `npx vitest run test/compile.test.ts -t "draw skips unchanged leaves"`, then `npm run check`.
@@ -220,8 +275,8 @@ Test gate: `npx vitest run test/compile.test.ts -t "leaf reads"`, then
   changes a random subset of slots. The values come from `0`, `-0`, `NaN`, `±Infinity`, and
   random finite numbers. Equal means `Object.is` per number.
 
-`e2e/features/memo.feature`. Rows `01`..`08` check values through `Then in frame {string},
-{path} is {literal}`. Rows `09` and `10` check totals:
+`e2e/features/memo.feature`. Each row checks values through `Then in frame {string},
+{path} is {literal}` and its totals through the new sentence. The plan fixes the totals:
 
 | row | frames | required |
 |-----|--------|----------|
@@ -236,9 +291,9 @@ Test gate: `npx vitest run test/compile.test.ts -t "leaf reads"`, then
 | `MEMO-09` | the same state two times | each leaf has 1 run, 1 skip, 0 calls |
 | `MEMO-10` | two leaves, of `a` and of `b`; only `b` changes | `a`'s leaf has 1 run and 1 skip; `b`'s has 2 runs |
 
-Comprehension gate topic: for `MEMO-07`, which slots are in the leaf's read-set, and which
-frame goes stale if `readsOf` scanned only the fall-through path and skipped the arm at the jump
-target.
+Comprehension gate topic: for `MEMO-24` (`if a > 0 then 0 else b`), which slots are in the leaf's
+read-set, and which frame goes stale if `readSets` scanned only the fall-through path and skipped
+the arm at the jump target.
 
 ### Phase 2 — a changed leaf takes an unchanged leaf's stored value
 
@@ -246,9 +301,10 @@ Build:
 
 - In `src/evaluate.ts`: before a frame runs, seed the per-frame memo with each unchanged leaf's
   stored value, keyed by its entry. A `Call` to that leaf then costs one read
-  (`src/evaluate.ts:271`–`280`).
+  (`src/evaluate.ts:511`–`521`).
 - `docs/06-runtime.md` and `docs/04-bytecode.md`: the read-set, the rule, `stats()`, and the
-  cost.
+  cost. Also the one sentence of state in `CLAUDE.md` §10, which `delta` phase 6 wrote: the
+  instance now holds the leaf values beside the snapshot table.
 - Row `MEMO-11`: `out field a = s` and `out field b = a + t`; only `t` changes. `a` has 1 run, 1
   skip and 1 call. The one call is from the first frame.
 
@@ -257,7 +313,8 @@ Test gate: `npx vitest run test/compile.test.ts -t "draw reads stored leaves"`, 
 
 - `a changed field that reads an unchanged field does not run it`.
 - `a changed property that reads an unchanged sibling does not run it`.
-- `the seeded value equals what a fresh run gives` (over every example, as in phase 1).
+- `the seeded value equals what a fresh run gives` (a diamond of reads, 200 seeded frames). The
+  sweep over every example in phase 1 runs the same `draw`, so it carries the examples.
 
 Comprehension gate topic: in which frame a seeded value would be wrong if the seed ran before
 `changed` was built, and which `PURE` row would catch it.
@@ -278,7 +335,8 @@ Build:
 Test gate: `npm run build && node scripts/differential.mjs && npm run test:runtime`, then
 `npm run check`.
 
-- `runtime/tests/runtime.rs`: `reads_follow_calls_and_both_arms`, `reads_of_a_constant_leaf_is_empty`.
+- `runtime/tests/runtime.rs`: `reads_follow_calls_and_both_arms`, `reads_of_a_constant_leaf_is_empty`,
+  and `reads_reach_the_fourth_word_of_the_set` for the bitset's fourth word.
 - `runtime/tests/differential.rs` (generated): one `reads_<example>` test per example.
 
 Comprehension gate topic: why `Verified::reads` must walk the code instead of taking a set from
@@ -288,33 +346,33 @@ the `Program`, and what a wrong set would return.
 
 Functional:
 
-- [ ] Each field and each object property in `Bytecode.outputs` carries `reads`: every input
+- [x] Each field and each object property in `Bytecode.outputs` carries `reads`: every input
       slot its leaf can reach through `LoadState`, in either arm of every branch.
-- [ ] `draw` returns, in every frame, the record that `evaluate(bytecode, state ++ statics)`
+- [x] `draw` returns, in every frame, the record that `evaluate(bytecode, state ++ statics)`
       returns, bit for bit (`Object.is` per number).
-- [ ] `draw` runs a leaf only on the first frame, or when one slot in its read-set changed
+- [x] `draw` runs a leaf only on the first frame, or when one slot in its read-set changed
       under `Object.is`.
-- [ ] A change from `+0` to `-0`, or back, runs the leaves that read the slot.
-- [ ] A state that is too short throws `EvaluateError`, cached frame or not.
-- [ ] `last` is a copy. A host that mutates one state array in place between draws still
+- [x] A change from `+0` to `-0`, or back, runs the leaves that read the slot.
+- [x] A state that is too short throws `EvaluateError`, cached frame or not.
+- [x] `last` is a copy. A host that mutates one state array in place between draws still
       triggers the change test.
-- [ ] Each frame is a fresh record. A host that mutates one frame changes no later frame.
-- [ ] `PURE-01`..`08` stay green with no edit.
-- [ ] `stats()` returns a fresh record with one entry per leaf, under the leaf's `{path}`. Each
+- [x] Each frame is a fresh record. A host that mutates one frame changes no later frame.
+- [x] `PURE-01`..`08` stay green with no edit.
+- [x] `stats()` returns a fresh record with one entry per leaf, under the leaf's `{path}`. Each
       entry holds `runs`, `skips` and `calls` since `init`. No call resets them. `runs + skips`
       is the number of frames that `draw` completed.
-- [ ] Phase 2: a changed leaf that reads an unchanged leaf takes the stored value. The `calls`
+- [x] Phase 2: a changed leaf that reads an unchanged leaf takes the stored value. The `calls`
       count of the unchanged leaf does not rise in that frame.
-- [ ] Phase 3: `Verified::reads` equals the TypeScript `reads` for every leaf of every example.
-- [ ] Rows `MEMO-09`..`11` check the totals through `Then {path} has {int} runs, {int} skips
+- [x] Phase 3: `Verified::reads` equals the TypeScript `reads` for every leaf of every example.
+- [x] Rows `MEMO-09`..`11` check the totals through `Then {path} has {int} runs, {int} skips
       and {int} calls`. `e2e/VOCABULARY.md` gains no other sentence.
 
 Non-functional:
 
-- [ ] `evaluate` keeps no state between calls.
-- [ ] The instructions do not change. `Bytecode.outputs` gains `reads`. The regenerated
+- [x] `evaluate` keeps no state between calls.
+- [x] The instructions do not change. `Bytecode.outputs` gains `reads`. The regenerated
       differential test differs only by the new `reads_*` tests.
-- [ ] No new error code and no new throw path in `draw`.
+- [x] No new error code and no new throw path in `draw`.
 
 ## Non-goals
 
@@ -326,8 +384,8 @@ Non-functional:
 - **A cross-frame cache for `let` functions.** Only leaves are cached. A zero-parameter `let`
   keeps its per-frame memo (D11).
 - **D8** (a long state shifts the statics). The cache compares the composed record that
-  `evaluate` sees, so D8 behaves the same with and without the cache. `delta` phase 1 plans the
-  repair (it files the same fault as D17).
+  `evaluate` sees, so D8 behaves the same with and without the cache. `delta` phase 1 repaired
+  it on 2026-11-30.
 - **The skip inside a wasm module.** `wasm-backend` phase 7 (under its OQ1 a) turns `reads` into
   constant code inside `$fill`. It depends on this plan's phase 1. This plan does not touch
   `src/wasm.ts`.
@@ -342,14 +400,15 @@ None.
   `runtime/`. Phase 3 computes into fixed `[u64; 4]` sets and allocates nothing.
 - **Commitment 3, nothing runs before both proofs.** Phase 3 derives the set from a `Verified`
   only. It never takes a set from the `Program`.
-- **Commitments 4 and 5, first-order and acyclic.** They are the premise of `readsOf`: every
+- **Commitments 4 and 5, first-order and acyclic.** They are the premise of `readSets` and of
+  `Verified::reads`: every
   `Call` target is known, and the walk ends. A plan that adds indirect calls must revisit it.
 - **Commitment 7, no simplification.** A skip returns the value that the same code computed
   from the same bits. Nothing is reassociated. The equivalence test checks this bit for bit.
 - **Commitment 8, no draw-time error.** The cache adds no throw. The only throw stays the short
   state, checked before the cache.
 - **§10, "no state carried between calls".** The language stays a pure function. The state
-  lives in `Instance`, which already holds the static values (`src/evaluate.ts:61`–`73`).
+  lives in `Instance`, which already holds the static values (`src/evaluate.ts:113`–`124`).
   The counts of `stats()` live there too. `evaluate` stays stateless.
 - **§10, Numbers.** The transcendentals are not bit-identical between the evaluators. This
   plan compares a cached TypeScript frame with a fresh TypeScript frame, so the comparison is
@@ -367,13 +426,14 @@ None.
   unordered with every value, itself included.
 - **R3 (Tier 2)** — ECMA-262, `Object.is` and the SameValue operation: `+0` and `-0` differ,
   and `NaN` equals `NaN`.
-- **R4 (Tier 3)** — the per-output leaf: `runtime/src/op.rs:112`–`119`, `runtime/src/eval.rs:89`,
-  `src/compile.ts:542`–`562`. The loop over every output: `src/evaluate.ts:87`–`120`. The
-  per-frame memo: `src/evaluate.ts:271`–`299`. `WHEN` lowering: `src/compile.ts:1027`–`1033`.
-  Line numbers are at commit `694b988`.
+- **R4 (Tier 3)** — the per-output leaf: `runtime/src/op.rs:135`, `runtime/src/eval.rs:120`,
+  `src/compile.ts:1036`. The frame runner: `src/evaluate.ts:319`. The per-frame memo:
+  `src/evaluate.ts:511`–`546`. `WHEN` lowering: `src/compile.ts:1431`, `1475`. The read-set:
+  `src/compile.ts:1737`, `runtime/src/eval.rs:135`. Line numbers are in the working tree after
+  this build, on `1e4d698` (2026-11-30).
 - **R5 (Tier 3)** — `-0` is observable: D13 and `INT-41` (`.claude/tasks/_index.md`, Known
   defects).
-- **R6 (Tier 3)** — the purity rows `PURE-01`..`08`, `e2e/CASES.md:476`–`483`.
+- **R6 (Tier 3)** — the purity rows `PURE-01`..`08`, `e2e/CASES.md:774`–`781`.
 - **R7 (Tier 1)** — `{int}` is a built-in parameter type: `@cucumber/cucumber-expressions`
   20.1.0, `dist/defineDefaultParameterTypes.js:8`. The tree defines three custom types
   (`e2e/support/grammar.ts:58`–`74`), and the vocabulary lists only those

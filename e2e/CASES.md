@@ -226,6 +226,166 @@ pre-control bytes after the last one.
 front-end tests, 39 runtime) were already stale before this change; the recorded decision of
 the earlier walks leaves them, and this walk does too.
 
+## Skipped leaves
+
+`Instance.draw` keeps the value of each leaf and the record of the frame before. It runs a leaf
+again only when a slot in its read-set changed under `Object.is`: `+0` and `-0` differ, and
+`NaN` equals `NaN`. The compiler derives the read-set from the linked code. `stats()` gives
+three totals per leaf since `init`: `runs`, `skips` and `calls`. The behaviour is new
+(`leaf-memo.md`, 2026-11-30); its rows are written phase by phase with the build, as the delta
+rows were.
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| MEMO-01 | `+0` to `-0` in a slot a leaf reads | a change: the leaf runs again, and `1 / s` gives `-Infinity` | memo.feature |
+| MEMO-02 | `NaN` to `NaN` in a slot a leaf reads | no change: the leaf is skipped, and still gives `NaN` | memo.feature |
+| MEMO-03 | a change in one slot, beside a leaf that does not read it and two that do | the first is skipped and keeps its value; the others run and follow | memo.feature |
+| MEMO-04 | a field that reads a field of the changed slot | the reader's read-set holds the slot through the call, so it runs and follows | memo.feature |
+| MEMO-05 | a `WHEN` whose condition reads a slot the body does not | the condition's slot is in the read-set: the override starts and stops | memo.feature |
+| MEMO-06 | a `let` that reads a slot the field's own expression does not; a slot no leaf reads | the field follows the `let`'s slot; a slot no leaf reads runs nothing | memo.feature |
+| MEMO-07 | a slot read only in the `then` arm, changed while the `else` arm runs, then a flip | the `then` arm shows the new value: the set is a fact of the code, not of the run | memo.feature |
+| MEMO-08 | a property that reads a sibling of the changed slot | it runs and follows; the same state skips it | memo.feature |
+| MEMO-09 | the same state twice | each leaf has 1 run, 1 skip and 0 calls | memo.feature |
+| MEMO-10 | two leaves, of `a` and of `b`; only `b` changes | `a`'s leaf has 1 run and 1 skip; `b`'s has 2 runs | memo.feature |
+| MEMO-11 | a changed leaf that reads an unchanged leaf | it reads the stored value: the unchanged leaf has 1 run, 1 skip and 1 call, and the call is from the first frame | memo.feature |
+| MEMO-12 | a skipped leaf and the sign of zero: `s * 0` at `-2`, drawn twice, then at `2` | the skip gives back the stored `-0`; the next change gives `0` | memo.feature |
+| MEMO-13 | the same infinity twice, then the other infinity, then `NaN` | the same infinity is not a change; neither infinity is the other; `NaN` is a value like any other | memo.feature |
+| MEMO-14 | a field named `constructor`, a field named `__proto__`, and a property named `__proto__`, read through `stats()` | each is an own key in `stats()` with its totals, beside its value in the frame (§3.2) | memo.feature |
+| MEMO-15 | a `WHEN` on a bare slot: `NaN` three times, then `-0`, then `0` | `NaN` is on, and the same `NaN` is skipped; `-0` and `0` are off, and the two are a change (handbook §02; DELTA-03) | memo.feature |
+| MEMO-16 | fifty leaves of one slot and one of another; the other slot changes | the fifty are skipped and the one runs; the totals of the first and the last of the fifty say so | memo.feature |
+| MEMO-17 | a state seen before, with a different frame between | the leaf runs again: the cache compares with the frame before only | memo.feature |
+| MEMO-18 | a second `init` of the same program, after a skipped frame | every leaf runs in the new instance's first frame, and the totals start again | memo.feature |
+| MEMO-19 | a frame in which an object's property is skipped | the object is there with its `$kind` and `$args`, and the frame equals the one before | memo.feature |
+| MEMO-20 | a field that reads a field declared after it in the file | it follows the source: the read-set does not depend on the file order | memo.feature |
+| MEMO-21 | a reader of an overridden output, in frames that select each arm | it follows the arm each frame selects, and is skipped when nothing changes | memo.feature |
+| MEMO-22 | a `delta` leaf whose condition reads another slot: its block off and on again, with a change between | skipped while its slots hold, and follows its block off and on again. The order of the change test and the step is vitest's, after `reset()` (NA-15) | memo.feature |
+| MEMO-23 | a `delta` block's `WHEN` condition that reads a leaf, in a frame that skips the leaf | the step enters the leaf for the condition, and `calls` counts it: `runs + calls` is the number of times the leaf's code ran | memo.feature |
+| MEMO-24 | a slot read only in the `else` arm, the arm at the jump target | in the set: a change runs the leaf while the `then` arm is selected, and shows in the value once the `else` arm is | memo.feature |
+
+### How the Skipped-leaves rows were derived
+
+By `METHODOLOGY.md` §1→§7, across the three phases of `.claude/tasks/leaf-memo.md`, built on
+the owner's executive order (R8, standing deferral), 2026-11-30, after `delta` reached
+`implemented`. Rows `MEMO-01`..`11` were written with the phases; the matrix walk of §3 closed
+the set (`MEMO-12`..`24`). Values come from the plan's Decision and Requirements (the totals and
+the read-set rule) and from the handbook's arithmetic, the `WHEN` truth rule (§02) and IEEE 754
+through the operators. No expected value was copied from a run of the code under test; two
+first drafts were wrong and were corrected from the sources (see findings 1 and 2).
+
+**Coverage.** The §3 matrix, over every surface the plan touched — the compiler's read-set, the
+instance's cache and counts, the new sentence, the Rust walk and the differential:
+
+- §3.1 numbers: MEMO-01 and MEMO-12 (the sign of zero: a change in a slot, and a stored `-0`
+  given back), MEMO-13 (the two infinities and `NaN` as slot values), MEMO-02 (`NaN` equals
+  `NaN`), MEMO-15 (the truth edge with `NaN`, `-0` and `0`). The `f32` rounding edge cannot
+  reach the cache through a table, because the table rounds to `f32`; that cell is NA-14.
+- §3.2 names: MEMO-14 (`constructor` and `__proto__` as fields, `__proto__` as a property, each
+  an own key in `stats()`, the one new table a name reaches).
+- §3.3 syntax: no row. The plan adds no language form; the grammar and `src/generated` are
+  byte-identical to `1e4d698`.
+- §3.4 edges of a choice: MEMO-05 (a `WHEN` whose condition's slot crosses its edge), MEMO-07
+  and MEMO-24 (a slot read in one arm only: the arm on the fall-through path, and the arm at
+  the jump target), MEMO-15, MEMO-21 and MEMO-22 (each arm selected in turn).
+- §3.5 size: MEMO-16 (fifty leaves skipped by a change in another slot). The verifier's
+  ceilings are not reached, as before.
+- §3.6 host input: every row sends every declared value. A missing value is NA-04, an extra
+  one and a sub-`f32` change are NA-14, a value of the wrong type stays GAP-04.
+- §3.7 lifecycle and purity: MEMO-17 (one frame deep), MEMO-18 (a second `init`), MEMO-19 (a
+  fresh frame), MEMO-09 (the same state twice), and PURE-01..08 unchanged. The cache gets its
+  own cases, as the section asks of a cache: its scope is one instance and one frame back.
+  `reset()` is NA-15, and a host that writes into its arrays is NA-13.
+- §3.8 stage order: no row. The plan adds no stage.
+- §3.9 result contract: MEMO-19 and MEMO-14 (a skipped output is in the frame with its value),
+  HARN-20 (a path that is not a leaf is refused, beside a leaf that is read).
+- §3.10 values from other values: MEMO-04, MEMO-20 (the reader before the source and after
+  it), MEMO-21 (a reader of an overridden output), MEMO-08 (a sibling), MEMO-06 (through a
+  `let`), MEMO-11 (a stored value read through a call). A chain and a diamond of reads are in
+  vitest (`draw reads stored leaves`); the cycle shapes stay with `no recursion`.
+- §3.11 two ways to one result: `draw` against `evaluate` is NA-16 (vitest); the two evaluators
+  stay with the differential, NA-06, which now also compares the read-sets.
+- §3.12 a form added to the language: none. No reserved word, so no old program changed; the
+  whole suite stayed green at every phase gate.
+
+**Traceability to the plan's Requirements** (`.claude/tasks/leaf-memo.md`).
+
+| requirement | rows |
+|-------------|------|
+| each field and property carries `reads`: every slot it reaches, in either arm | MEMO-04, 05, 06, 07, 08, 24; the shape of `reads`: NA-17 |
+| `draw` gives the record `evaluate` gives, bit for bit | NA-16; the values of MEMO-01..08, 12, 13, 19..22; PURE-01..08 |
+| a leaf runs only on the first frame, or when a slot of its read-set changed | MEMO-03, 06, 09, 10, 16, 17 |
+| `+0` to `-0` is a change | MEMO-01, 12, 15 |
+| a short state throws, cached frame or not | NA-04 |
+| `last` is a copy; each frame is a fresh record | NA-13; PURE-02; MEMO-19 |
+| `PURE-01`..`08` stay green with no edit | the gate: `git diff 1e4d698 -- e2e/features/purity.feature` is empty |
+| `stats()`: a fresh record per leaf, three totals since `init`, no reset, `runs + skips` is the frames | MEMO-09..11, 14, 18, 23; a fresh copy: NA-12 |
+| phase 2: a changed leaf reads an unchanged leaf's stored value, and its `calls` do not rise | MEMO-11 |
+| phase 3: `Verified::reads` equals the TypeScript `reads` for every leaf of every example | NA-06 (`reads_<example>`); `runtime/tests/runtime.rs`, `reads_follow_calls_and_both_arms` |
+| rows `MEMO-09`..`11` read the totals through one sentence; the vocabulary gains no other | MEMO-09..11; `vocabulary:check`: fourteen registrations |
+| `evaluate` keeps no state | NA-16; PURE-06, 07 |
+| the instructions do not change; the regenerated differential differs only by the `reads_*` tests | measured: 0 lines removed, 543 added |
+| no new error code and no new throw path in `draw` | NA-04: the same `EvaluateError`, the same message |
+
+**Gaps.** None new. INT-26, INT-45 and GAP-02..05 stand as they were. Four cells the vocabulary
+cannot reach are vitest's, and their rows say so: NA-12..17.
+
+**Defects.** **D18**, found by a probe during phase 1 and closed by the plan's own order: in a
+`delta` program with a block on, a short state was not refused, because the step's write grew
+the record to full width before `evaluate` checked its length. `draw` returned a frame on a
+misaligned record, and stored a wrong snapshot. Measured before the build: `state { time, a }`
+with `WHEN time > 1 { y = delta a }`, `draw([5])` returned `{ y: 0 }` and stored `a: 0`; the next
+`draw([5, 7])` gave `y = 7`, where a clean instance gives `0`. The plan says the length is
+checked first; the build does that, and NA-04's test pins that a refused frame now leaves the
+instance as it was.
+
+**Disagreements.** None between the handbook, the plan and the code. The plan's text was wrong
+in three places, and was corrected in place: its sentence said `runs, skips and calls` while its
+own rows say "1 run"; it said the length check was "first, as today", and today's came after the
+step (D18); and it asked which frame of `MEMO-07` goes stale when the walk keeps only the
+fall-through path, and the answer is none, because that row's slot sits on that path (finding 3).
+
+**Negative controls**, each put into `src/` or `runtime/src/` and then reverted; the three files
+matched their pre-control hashes after the last one. Each ran the whole suite and the vitest file.
+
+| fault | red |
+|-------|-----|
+| the change test with `===` (`src/evaluate.ts`) | MEMO-01 (`inv is Infinity, expected -Infinity`), MEMO-02 (2 runs, 0 skips), DELTA-27; three vitest sweeps |
+| `changed` built before the step (`src/evaluate.ts`) | no scenario; vitest `delta: host` and `after reset, each frame equals the frame of a fresh instance` (finding 4) |
+| the walk stops at the first jump (`src/compile.ts`) | MEMO-07 on its totals (2 runs, 2 skips), MEMO-24 on a value (`y is 7, expected 9`), MEMO-22, three `delta` rows; six vitest |
+| the walk does not follow `Call` (`src/compile.ts`) | MEMO-04, 06, 08, 20, 21, PURE-06, PURE-08, a `WHEN` row; three vitest sweeps |
+| the seed covers changed leaves too (`src/evaluate.ts`) | PURE-01 (frame "c" holds the `o.v` of frame "b"), MEMO-04, 08, 20, 21, PURE-06, PURE-08, a `WHEN` row, DELTA-14; three vitest |
+| the seed removed (`src/evaluate.ts`) | MEMO-11 alone, on `calls` (2, expected 1); two vitest count tests |
+| the Rust walk ignores `Call` (`runtime/src/eval.rs`) | `reads_delta` (`[0, 1]` against `[0, 1, 2]`), `reads_scene`, and `reads_follow_calls_and_both_arms` |
+| the totals sentence (`e2e/steps/checks.steps.ts`), kept in the suite | HARN-20: a wrong runs, a wrong skips, a wrong calls, and a path that is not a leaf, each `@must-fail` |
+
+**Test-design findings.**
+
+1. MEMO-19's first draft expected `$kind` to be `"o"` and `$args` to be `[1]`. The rule (OBJ-01)
+   is the call name and its literals: `text("o", 1)` gives `"text"` and `["o", 1]`.
+2. MEMO-23's first draft expected 2 calls. The step enters `a` once per frame (2), and the
+   first frame runs `y`, whose own code holds the same condition (1 more): 3.
+3. MEMO-07 cannot go stale on a walk that keeps only the fall-through path, because its slot
+   sits on that path. It goes red on that fault through its totals, and MEMO-24 was added for
+   the arm at the jump target, where the fault shows in a value.
+4. The order of the change test and the snapshot step matters in one case only: `reset()` turns
+   every block off, so the next frame takes a new snapshot while no input changed. No sentence
+   resets an instance, so no scenario can see the order (NA-15). It is pinned in vitest, by
+   delta's `after reset` test and by the one added here; the control above shows both red.
+5. MEMO-15's first draft had two `NaN` frames and a second `0` frame. Under `===`, `NaN` looks
+   changed and `-0` looks like `0`, and the two errors cancelled in its totals. A third `NaN`
+   frame ends that: the control is red on it now.
+6. The third test of `draw reads stored leaves` is green without the seed. It compares values,
+   which a missing seed does not change. It catches a wrong seed (control 5); MEMO-11 and the
+   two count tests catch a missing one (control 6).
+7. A value alone cannot show that a leaf was skipped. Every scenario that names a skip also
+   reads its totals through the new sentence, including the rows the plan described as value
+   rows.
+
+**Faults seen in the tree, not caused by this change.** `docs/04-bytecode.md` §01 lists a
+`Program` of "three fields" with four, and without `outputs`, which `runtime/src/op.rs` has
+carried since `state-to-outputs`. The README's Status counts were stale before this change, as
+the earlier walks recorded. `cargo test` stops at the first failing target, so a red
+differential hides the unit tests of that run; the control above ran the unit test on its own.
+
 ## Inputs and init
 
 | id | case | expected | covered by |
@@ -838,6 +998,7 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-17 | equality of two different frames | fails | harness.feature |
 | HARN-18 | a compile failure with another message | fails | harness.feature |
 | HARN-19 | an init failure with another code | fails | harness.feature |
+| HARN-20 | the totals sentence with a wrong number of runs, of skips, or of calls; and on a path that is not a leaf | fails: each number is compared on its own, and a path that is not a leaf fails and names the leaves | harness.feature |
 
 A `draw` that throws also fails its step. After D15's repair (2026-11-30) the step ceiling is
 gone: a legal program's work grows with the path count of its call graph, so no fixed ceiling
@@ -847,16 +1008,16 @@ fault a legal program can reach.
 
 ## Not reached by this suite
 
-The vocabulary is thirteen registrations. A case it cannot express stays out of Gherkin.
+The vocabulary is fourteen registrations. A case it cannot express stays out of Gherkin.
 
 | id | case | covered by |
 |----|------|------------|
 | NA-01 | the content of the manifest | n/a: no sentence reads it. `test/compile.test.ts`, `manifest` |
 | NA-02 | the missing name that `InitError` carries | n/a: only the code is read. `test/compile.test.ts`, `static input` |
 | NA-03 | `init` ignores a value that the program does not declare | n/a: the input step refuses unknown names. `test/compile.test.ts`, `static input` |
-| NA-04 | a state record that is too short | n/a: the draw step always sends every field. `test/compile.test.ts` |
+| NA-04 | a state record that is too short | n/a: the draw step always sends every field. `test/compile.test.ts`, `draw skips unchanged leaves`: a short state throws, also after a cached frame, and in a `delta` program it leaves the instance as it was (defect D18) |
 | NA-05 | a cycle suppresses the later diagnostics | n/a: no sentence asserts that a message is missing. `test/compile.test.ts`, `no recursion` |
-| NA-06 | the Rust runtime gives the same values | n/a: nothing delivers bytecode to it. `scripts/differential.mjs` |
+| NA-06 | the Rust runtime gives the same values, and the same read-sets | n/a: nothing delivers bytecode to it. `scripts/differential.mjs`: `differential_<example>`, `reads_<example>` |
 | NA-07 | defect D1, `NaN` in Rust `max` and `min` | n/a: the suite does not reach `runtime/` |
 | NA-08 | the size ceilings of the verifier | n/a: `runtime/tests/runtime.rs` |
 | NA-09 | files an `import` names | n/a: not built |
@@ -866,6 +1027,12 @@ The vocabulary is thirteen registrations. A case it cannot express stays out of 
 | GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |
 | GAP-04 | a static value of the wrong type, such as `null` or a string | gap P3: the TypeScript types forbid it, and `init` does not check it |
 | GAP-05 | the `at` of a diagnostic | gap P3: no sentence reads it |
+| NA-12 | `stats()` is a fresh copy, and a later `draw` does not change it | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
+| NA-13 | a host that writes into its state array between two draws, or into a frame it was given | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
+| NA-14 | a state value that changes only below `f32` precision; an extra state value that changes | n/a: the state table rounds to `f32`, and sends exactly the declared fields. `test/compile.test.ts`, `draw skips unchanged leaves` |
+| NA-15 | `reset()` with the leaf cache: the change test is built after the snapshot step | n/a: no sentence resets an instance. `test/compile.test.ts`, `draw skips unchanged leaves` and `delta: host` |
+| NA-16 | `draw` against the stateless `evaluate`: 200 seeded frames of every example, bit for bit | n/a: no sentence calls `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves` and `draw reads stored leaves`. The Rust side is NA-06 |
+| NA-17 | the shape of `reads` on the bytecode: ascending, each once, through every call | n/a: no sentence reads bytecode. `test/compile.test.ts`, `leaf reads`; the Rust twin is NA-06 |
 
 ## Open questions for the owner
 
@@ -882,3 +1049,7 @@ Each of these is a **pinned** row, or a place where two sources disagree.
 7. Closed 2026-11-30: D13 and D14 were repaired, and the handbook stands.
 8. Closed 2026-11-30: the owner ruled `1`. IEEE `pow` and `runtime/` stand; `evaluate`
    special-cases ±1 to a NaN or infinite power; OP-07 asserts `1`.
+9. MEMO-23: a `delta` block's condition enters a leaf it reads once per frame, and `calls`
+   counts it, so `runs + calls` is the number of times a leaf's code ran. The plan defines
+   `calls` as every entry through a `Call` that misses the memo, and the step's entry is one.
+   Confirm, or exclude the step's entries from the count.

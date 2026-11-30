@@ -104,3 +104,26 @@ Then('frames {string} and {string} are equal', function (this: MovebyWorld, a: s
     const right = this.requireFrame(b);
     assert.ok(isSame(left, right), `"${a}" is ${show(left)}\n"${b}" is ${show(right)}`);
 });
+
+/**
+ * @does Checks the three totals of one leaf since init: its runs, its skips and its calls.
+ * @reads instance
+ * @writes -
+ */
+Then(
+    '{path} has {int} run(s), {int} skip(s) and {int} call(s)',
+    function (this: MovebyWorld, path: string, runs: number, skips: number, calls: number) {
+        const stats = this.requireInstance().stats();
+        // An own key: a leaf may be named `constructor` or `__proto__`.
+        assert.ok(
+            Object.hasOwn(stats, path),
+            `stats has no ${path}. Its leaves: ${Object.keys(stats).join(', ') || 'none'}`,
+        );
+        const got = stats[path];
+        assert.ok(
+            got.runs === runs && got.skips === skips && got.calls === calls,
+            `${path} has ${got.runs} runs, ${got.skips} skips and ${got.calls} calls, ` +
+                `expected ${runs}, ${skips} and ${calls}`,
+        );
+    },
+);

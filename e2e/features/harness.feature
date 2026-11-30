@@ -309,3 +309,53 @@ Feature: Harness — no check passes on nothing
     When the program is compiled
     And the program is initialised
     Then initialisation fails with code "another_code"
+
+  # The totals sentence. Each of its three numbers is compared on its own. `y` and `o.v` each
+  # have 1 run, 0 skips and 0 calls after the frame below.
+
+  @HARN-20 @must-fail
+  Scenario: totals, with a wrong number of runs
+    Fails with: y has 1 runs, 0 skips and 0 calls, expected 2, 0 and 0
+
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | 1 |
+    And frame "f" is drawn with state:
+      | a | 1 |
+    Then y has 2 runs, 0 skips and 0 calls
+
+  @HARN-20 @must-fail
+  Scenario: totals, with a wrong number of skips
+    Fails with: y has 1 runs, 0 skips and 0 calls, expected 1, 1 and 0
+
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | 1 |
+    And frame "f" is drawn with state:
+      | a | 1 |
+    Then y has 1 run, 1 skip and 0 calls
+
+  @HARN-20 @must-fail
+  Scenario: totals, with a wrong number of calls
+    Fails with: y has 1 runs, 0 skips and 0 calls, expected 1, 0 and 1
+
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | 1 |
+    And frame "f" is drawn with state:
+      | a | 1 |
+    Then y has 1 run, 0 skips and 1 call
+
+  # A presence beside the absence: `o.v` is a leaf and reads its totals; `o.$kind` is not a
+  # leaf, and the sentence refuses it.
+  @HARN-20 @must-fail
+  Scenario: totals, on a path that is not a leaf
+    Fails with: stats has no o.$kind
+
+    When the program is compiled
+    And the program is initialised with static input:
+      | k | 1 |
+    And frame "f" is drawn with state:
+      | a | 1 |
+    Then o.v has 1 run, 0 skips and 0 calls
+    And o.$kind has 0 runs, 0 skips and 0 calls

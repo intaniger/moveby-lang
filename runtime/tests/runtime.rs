@@ -1056,6 +1056,96 @@ mod outputs {
     }
 }
 
+// ── the read-set of an output leaf ──────────────────────────────────────────────
+//
+// `Verified::reads` derives, from the verified code alone, the slots an output leaf can read:
+// its own `LoadState`s, and those of every function it calls, in either arm of every branch.
+// A host that keeps a value per output uses it to skip a leaf whose inputs did not change.
+
+mod reads {
+    use super::*;
+
+    /// Two outputs over three slots. `a` is `if s0 > 0 then s1 else b()`, and `b` is `s2 * 2`.
+    fn program() -> Program {
+        Program {
+            code: vec![
+                // a — entry 0. The call sits in the else arm.
+                Op::LoadState(0),
+                Op::Push(0.0),
+                Op::Gt,
+                Op::JumpIfFalse(6),
+                Op::LoadState(1),
+                Op::Jump(7),
+                Op::Call {
+                    target: 8,
+                    arity: 0,
+                    fp_delta: 0,
+                },
+                Op::Ret,
+                // b — entry 8
+                Op::LoadState(2),
+                Op::Push(2.0),
+                Op::Mul,
+                Op::Ret,
+            ],
+            funcs: vec![
+                Func {
+                    entry: 0,
+                    len: 8,
+                    arity: 0,
+                    frame: 0,
+                },
+                Func {
+                    entry: 8,
+                    len: 4,
+                    arity: 0,
+                    frame: 0,
+                },
+            ],
+            blocks: vec![],
+            outputs: vec![0, 1],
+            state_arity: 3,
+        }
+    }
+
+    #[test]
+    fn reads_follow_calls_and_both_arms() {
+        let v = Verified::new(program()).expect("should verify");
+        let ids: Vec<OutputId> = v.outputs().collect();
+        // `a`: slot 0 from the condition, slot 1 from the arm this input does not take, and
+        // slot 2 through the call to `b`.
+        assert_eq!(v.reads(ids[0]).slots().collect::<Vec<u8>>(), vec![0, 1, 2]);
+        assert!(v.reads(ids[0]).contains(2));
+        // `b`: its own slot only.
+        assert_eq!(v.reads(ids[1]).slots().collect::<Vec<u8>>(), vec![2]);
+        // The program is the one the set describes.
+        assert_eq!(v.eval(ids[0], &[1.0, 5.0, 3.0]), Ok(5.0));
+        assert_eq!(v.eval(ids[0], &[-1.0, 5.0, 3.0]), Ok(6.0));
+        assert_eq!(v.eval(ids[1], &[1.0, 5.0, 3.0]), Ok(6.0));
+    }
+
+    #[test]
+    fn reads_of_a_constant_leaf_is_empty() {
+        let v = Verified::new(one(vec![Op::Push(1.0), Op::Ret], 2, 0)).expect("should verify");
+        let reads = v.reads(first(&v));
+        assert!(reads.is_empty());
+        assert_eq!(reads.slots().count(), 0);
+        assert!(!reads.contains(0));
+    }
+
+    #[test]
+    fn reads_reach_the_fourth_word_of_the_set() {
+        // Slot 200 is bit 8 of the fourth word. A set that indexed one word would lose it.
+        let program = one(vec![Op::LoadState(200), Op::Ret], 201, 0);
+        let v = Verified::new(program).expect("should verify");
+        let reads = v.reads(first(&v));
+        assert_eq!(reads.slots().collect::<Vec<u8>>(), vec![200]);
+        assert!(reads.contains(200));
+        assert!(!reads.contains(199));
+        assert!(!reads.contains(0));
+    }
+}
+
 // ── the `delta` step ─────────────────────────────────────────────────────────────
 //
 // `Verified::step` runs the block table over memory the host holds between frames: one

@@ -122,6 +122,11 @@ npm run build && node scripts/differential.mjs && npm run test:runtime
 | the swept range | per example | `scripts/differential.mjs:22` | A range that misses a breakpoint leaves one arm untested |
 | tolerance | `1e-5` relative | the generated file header | Tightening it to equality makes the transcendental arms fail. See Part 6 §08. |
 
+Each example also gets a `reads_<example>` test. The TypeScript compiler derives a read-set per
+output leaf (`Bytecode.outputs[*].reads`, Part 4 §01), and the Rust runtime derives its own from
+the verified code (`Verified::reads`, Part 6 §10). The test fails when the two derivations
+disagree on any leaf, so a change to one walk that the other misses is caught.
+
 The generated file is **git-ignored**. `.gitignore` lists it, because it is derived from
 `examples/` and the two evaluators. Regenerate it; do not commit it.
 

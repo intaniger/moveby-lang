@@ -56,9 +56,31 @@ export interface SnapshotEntry {
     values: Record<string, number>;
 }
 
+/** What `draw` counted for one leaf since `init`. No call resets the three totals. */
+export interface LeafStats {
+    /** The frames in which `draw` ran the leaf. */
+    runs: number;
+    /** The frames in which `draw` took the value an earlier frame stored. */
+    skips: number;
+    /**
+     * The entries into the leaf through a `Call` that found nothing in the frame's memo, so
+     * the leaf ran again for one reader. The memo holds only what a `Call` computed, so the
+     * first reader of a leaf that `draw` just ran enters it once more.
+     */
+    calls: number;
+}
+
+/** The totals of every leaf, each under its path: the output name, or `object.property`. */
+export type Stats = Record<string, LeafStats>;
+
 /** One compiled program, bound to its static values. */
 export interface Instance {
-    /** Evaluate every output against one STATE record. */
+    /**
+     * Evaluate every output against one STATE record. A leaf runs again only when a slot of
+     * its read-set changed since the frame before, under `Object.is`: `+0` and `-0` differ,
+     * and `NaN` equals `NaN`. Otherwise the frame takes the value that frame stored. The frame
+     * is the one `evaluate` gives for the same record.
+     */
     draw(state: readonly number[]): DrawResult;
     /** Drop every snapshot. The next frame whose condition holds is a rising edge. */
     reset(): void;
@@ -67,6 +89,11 @@ export interface Instance {
      * copy — writing into it changes nothing the instance holds.
      */
     snapshots(): SnapshotEntry[];
+    /**
+     * The totals of every leaf, under its path. A copy: a later `draw` does not change it.
+     * `runs + skips` is the number of frames that `draw` completed.
+     */
+    stats(): Stats;
 }
 
 /**
@@ -76,6 +103,12 @@ export interface Instance {
  * `draw` takes exactly the declared state fields from each call and appends the bound values
  * after them, so a read costs the same `LoadState` either way. A program that uses `delta`
  * also carries its snapshot slots in the record; this instance holds them between frames.
+ *
+ * The instance also holds the leaf cache: the record of the frame before, and the value of
+ * each leaf. A leaf is a function of the record alone, so a leaf whose read-set did not
+ * change gives the value it gave before. A changed leaf that reads an unchanged leaf takes
+ * that stored value too. `evaluate` keeps no state; it is the oracle that the cached `draw`
+ * must match, bit for bit.
  */
 export function init(bytecode: Bytecode, statics: StaticValues): Instance {
     const tail: number[] = bytecode.staticInputs.map((name) => {
@@ -90,14 +123,34 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
     // block that is off is never read, so its stale value surfaces nowhere.
     const snaps = new Array<number>(snapCount).fill(0);
     const on = new Array<boolean>(bytecode.blocks.length).fill(false);
+    // The leaf cache and the counts, in output order.
+    const leaves = leafEntries(bytecode);
+    const stored = new Array<number>(leaves.length);
+    const counts: LeafCounts = {
+        runs: new Array<number>(leaves.length).fill(0),
+        skips: new Array<number>(leaves.length).fill(0),
+        calls: new Array<number>(leaves.length).fill(0),
+        leafAtEntry: new Map(leaves.map((leaf, i) => [leaf.entry, i])),
+    };
+    // The record of the frame before: this instance's own array, built by `draw`. Never the
+    // host's, which the host may write into between two frames.
+    let last: number[] | undefined;
     return {
         draw(state: readonly number[]): DrawResult {
             // Exactly the declared fields: one element too many used to move every static
             // slot behind the state fields (defect D8, repaired 2026-11-30).
             const record = state.slice(0, bytecode.stateFields.length);
             record.push(...tail);
+            if (snapCount > 0) record.push(...snaps);
+            // The length is a property of the call, so it is refused before anything is
+            // stepped, counted or stored (commitment 8). A refused frame leaves the instance
+            // as it was.
+            if (record.length < bytecode.stateArity) {
+                throw new EvaluateError(
+                    `state record has ${record.length} field(s), the program needs ${bytecode.stateArity}`,
+                );
+            }
             if (snapCount > 0) {
-                record.push(...snaps);
                 for (const [i, block] of bytecode.blocks.entries()) {
                     // Step 1: each block's condition runs on the record, in table order.
                     const c = runLeaf(
@@ -105,6 +158,7 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
                         bytecode.funcs[block.cond].entry,
                         record,
                         new Map(),
+                        counts,
                     );
                     const isOn = c !== 0;
                     if (isOn) {
@@ -119,7 +173,36 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
                     on[i] = isOn;
                 }
             }
-            return evaluate(bytecode, record);
+            // The step has written the snapshot slots, so the change test sees them. Slot i
+            // changed when it is not the value it had in the frame before, under `Object.is`:
+            // `+0` and `-0` differ, and `NaN` equals `NaN`. The first frame has no frame
+            // before, and runs every leaf.
+            const before = last;
+            const changed =
+                before === undefined
+                    ? undefined
+                    : record.map((value, i) => !Object.is(value, before[i]));
+            const memo = new Map<number, number>();
+            // A leaf that will be skipped does not run, so a reader's `Call` would enter it
+            // and run it. Its stored value in the memo makes that call cost one read.
+            if (changed) {
+                leaves.forEach((leaf, i) => {
+                    if (!leaf.reads.some((slot) => changed[slot])) {
+                        memo.set(leaf.entry, stored[i]);
+                    }
+                });
+            }
+            const result = runFrame(bytecode, record, memo, counts, (leaf, run) => {
+                if (changed === undefined || leaves[leaf].reads.some((slot) => changed[slot])) {
+                    counts.runs[leaf]++;
+                    stored[leaf] = run();
+                } else {
+                    counts.skips[leaf]++;
+                }
+                return stored[leaf];
+            });
+            last = record;
+            return result;
         },
         reset(): void {
             on.fill(false);
@@ -146,6 +229,17 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
             }
             return entries;
         },
+        stats(): Stats {
+            const stats: Stats = {};
+            leaves.forEach((leaf, i) => {
+                setKey(stats, leaf.path, {
+                    runs: counts.runs[i],
+                    skips: counts.skips[i],
+                    calls: counts.calls[i],
+                });
+            });
+            return stats;
+        },
     };
 }
 
@@ -163,6 +257,9 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
  * different frames for the same state by history; its snapshot slots are written before the
  * first output runs, so a remembered value still cannot go stale inside one frame. A call
  * with arguments never memoizes: its value depends on them.
+ *
+ * Stateless: every leaf runs on every call, and nothing is counted. `Instance.draw` runs the
+ * same frame with the leaf cache.
  */
 export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResult {
     if (input.length < bytecode.stateArity) {
@@ -170,12 +267,72 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
             `state record has ${input.length} field(s), the program needs ${bytecode.stateArity}`,
         );
     }
+    return runFrame(bytecode, input, new Map(), undefined, (_leaf, run) => run());
+}
 
-    const memo = new Map<number, number>();
-    const result: DrawResult = {};
+/** One leaf of the output table, with the path `stats()` reports it under. */
+interface LeafEntry {
+    path: string;
+    entry: number;
+    reads: readonly number[];
+}
+
+/** Every leaf in output order: each field, then each property of each object. */
+function leafEntries(bytecode: Bytecode): LeafEntry[] {
+    const entries: LeafEntry[] = [];
     for (const out of bytecode.outputs) {
         if (out.type === 'field') {
-            setKey(result, out.name, runLeaf(bytecode, bytecode.funcs[out.func].entry, input, memo));
+            entries.push({
+                path: out.name,
+                entry: bytecode.funcs[out.func].entry,
+                reads: out.reads,
+            });
+        } else {
+            for (const p of out.properties) {
+                entries.push({
+                    path: `${out.name}.${p.name}`,
+                    entry: bytecode.funcs[p.func].entry,
+                    reads: p.reads,
+                });
+            }
+        }
+    }
+    return entries;
+}
+
+/**
+ * What one instance counts per leaf, in output order. Only `draw` passes it to a frame, so
+ * `evaluate` stays stateless.
+ */
+interface LeafCounts {
+    runs: number[];
+    skips: number[];
+    calls: number[];
+    /** The leaf at each function entry, so a `Call` finds the leaf it enters. */
+    leafAtEntry: Map<number, number>;
+}
+
+/**
+ * Run every output of one frame on `input`, and build the frame. `take` says where the value
+ * of leaf `i` comes from: `evaluate` runs it, and `draw` runs it or takes the value it stored.
+ */
+function runFrame(
+    bytecode: Bytecode,
+    input: readonly number[],
+    memo: Map<number, number>,
+    counts: LeafCounts | undefined,
+    take: (leaf: number, run: () => number) => number,
+): DrawResult {
+    const valueOf = (func: number, leaf: number): number => {
+        const entry = bytecode.funcs[func].entry;
+        return take(leaf, () => runLeaf(bytecode, entry, input, memo, counts));
+    };
+
+    const result: DrawResult = {};
+    let leaf = 0;
+    for (const out of bytecode.outputs) {
+        if (out.type === 'field') {
+            setKey(result, out.name, valueOf(out.func, leaf++));
         } else {
             const record: ObjectRecord = {};
             // The kind entry: a name kind reads the static value the input record already
@@ -191,7 +348,7 @@ export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResu
                 );
             }
             for (const p of out.properties) {
-                setKey(record, p.name, runLeaf(bytecode, bytecode.funcs[p.func].entry, input, memo));
+                setKey(record, p.name, valueOf(p.func, leaf++));
             }
             setKey(result, out.name, record);
         }
@@ -218,12 +375,16 @@ function setKey(target: object, key: string, value: unknown): void {
  *
  * The loop is driven by an explicit `pc` rather than by iterating the instruction slice,
  * because an iterator cannot jump. That single change is what the branch instructions need.
+ *
+ * `counts` is given by `draw` alone. A `Call` that enters a leaf and finds nothing in `memo`
+ * counts as one `calls` entry of that leaf.
  */
 function runLeaf(
     bytecode: Bytecode,
     entry: number,
     state: readonly number[],
     memo: Map<number, number>,
+    counts: LeafCounts | undefined,
 ): number {
     const code = bytecode.code;
     const stack: number[] = [];
@@ -357,6 +518,10 @@ function runLeaf(
                         pc++;
                         break;
                     }
+                }
+                if (counts) {
+                    const leaf = counts.leafAtEntry.get(instr.target);
+                    if (leaf !== undefined) counts.calls[leaf]++;
                 }
                 const args = stack.splice(stack.length - instr.arity, instr.arity);
                 calls.push({ pc: pc + 1, fp });

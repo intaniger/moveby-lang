@@ -28,13 +28,15 @@
 //! let gate = v.outputs().next().expect("one output");
 //! assert_eq!(v.eval(gate, &[3.0]).unwrap(), 1.0);
 //! assert_eq!(v.eval(gate, &[30.0]).unwrap(), 2.0);
+//! assert_eq!(v.reads(gate).slots().collect::<Vec<u8>>(), vec![0]);
 //! ```
 //!
 //! ## Structure
 //!
 //! * [`op`] — the instruction set and the shape of a compiled program.
 //! * [`verify`] — the two bound proofs. Nothing is evaluated until they pass.
-//! * [`eval`] — the dispatch loop, on three fixed arrays, and the `delta` snapshot step.
+//! * [`eval`] — the dispatch loop, on three fixed arrays; the `delta` snapshot step; and the
+//!   read-set of an output, [`Verified::reads`].
 //!
 //! ## What this crate does not do
 //!
@@ -48,6 +50,6 @@ pub mod eval;
 pub mod op;
 pub mod verify;
 
-pub use eval::{EvalError, OutputId, Snapshots, Verified};
+pub use eval::{EvalError, OutputId, SlotSet, Snapshots, Verified};
 pub use op::{Block, Func, Op, Program};
 pub use verify::{verify, Bounds, VerifyError, MAX_FUNCS, MAX_SLOTS};

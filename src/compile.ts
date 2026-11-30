@@ -82,6 +82,17 @@ export interface FieldOutput {
     type: 'field';
     /** Index into `funcs` of this output's leaf. */
     func: number;
+    /**
+     * The read-set of this leaf: every slot of the input record its code can read, in
+     * ascending order and each once. A leaf reads the record only through `LoadState`, so the
+     * set holds the slots of its own `LoadState`s and of those in every function it calls,
+     * through any depth, in either arm of every branch.
+     *
+     * `Instance.draw` runs a leaf again only when a slot in its read-set changed
+     * (`src/evaluate.ts`). A set that missed a slot would return a stale value there, so the
+     * set comes from the linked code, which is what runs.
+     */
+    reads: number[];
 }
 
 /** One leaf of an object output: one property, computed by its own function. */
@@ -89,6 +100,8 @@ export interface ObjectPropertyLeaf {
     name: string;
     /** Index into `funcs` of this property's leaf. */
     func: number;
+    /** The read-set of this property's leaf, as `FieldOutput.reads` defines it. */
+    reads: number[];
 }
 
 /** The kind of an object, as the output table carries it. */
@@ -979,6 +992,7 @@ export function compile(ast: AstProgram): CompileResult {
     }
 
     const funcIndex = new Map(layout.map((f, i) => [f.name, i]));
+    const reads = readSets(code, layout);
 
     const manifest: Manifest = {
         state: stateFields,
@@ -1025,6 +1039,7 @@ export function compile(ast: AstProgram): CompileResult {
                           name: d.name,
                           type: 'field' as const,
                           func: funcIndex.get(d.name)!,
+                          reads: reads[funcIndex.get(d.name)!],
                       }
                     : {
                           name: d.name,
@@ -1044,6 +1059,7 @@ export function compile(ast: AstProgram): CompileResult {
                           properties: d.properties.map((p) => ({
                               name: p.name,
                               func: funcIndex.get(`${d.name}.${p.name}`)!,
+                              reads: reads[funcIndex.get(`${d.name}.${p.name}`)!],
                           })),
                       },
             ),
@@ -1707,6 +1723,45 @@ function duplicates(names: string[]): string[] {
         seen.add(n);
     }
     return [...dupes];
+}
+
+/**
+ * The read-set of every function, by its index in `funcs`: the slots its own `LoadState`
+ * instructions name, and those of every function it calls, in either arm of every branch. A
+ * leaf's read-set is its function's (`FieldOutput.reads`).
+ *
+ * The walk reads the linked code, because the code is what runs. It visits each function once,
+ * and it recurses one level per call in a chain: no deeper than the cycle search of stage 3
+ * already went over the same edges. Stage 3 rejected every cycle, so the walk ends.
+ */
+function readSets(code: Op[], funcs: Func[]): number[][] {
+    const indexOfEntry = new Map(funcs.map((f, i) => [f.entry, i] as const));
+    /** The slots a function names itself, and the functions it calls, by index. */
+    const own: Set<number>[] = [];
+    const callees: number[][] = [];
+    funcs.forEach((f, i) => {
+        own[i] = new Set<number>();
+        callees[i] = [];
+        for (let pc = f.entry; pc < f.entry + f.len; pc++) {
+            const instr = code[pc];
+            if (instr.op === 'LoadState') own[i].add(instr.index);
+            else if (instr.op === 'Call') callees[i].push(indexOfEntry.get(instr.target)!);
+        }
+    });
+
+    const sets: (Set<number> | undefined)[] = new Array(funcs.length);
+    const readOf = (i: number): Set<number> => {
+        let set = sets[i];
+        if (!set) {
+            set = new Set(own[i]);
+            for (const callee of callees[i]) {
+                for (const slot of readOf(callee)) set.add(slot);
+            }
+            sets[i] = set;
+        }
+        return set;
+    };
+    return funcs.map((_, i) => [...readOf(i)].sort((a, b) => a - b));
 }
 
 /** Depth-first search for a cycle reachable from `start`, over resolved call edges. */

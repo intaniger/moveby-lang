@@ -56,6 +56,15 @@ then the snapshot slots of `blocks`. A program with no `delta` has `blocks: vec!
 record exactly as wide as before. The host that runs one holds the snapshot values between
 frames and hands them to `Verified::step` (Part 6 §03).
 
+**The read-set of a leaf.** Each output value is one leaf function. The TypeScript
+`Bytecode.outputs` table gives each leaf a `reads` array: every slot of the input record the
+leaf can read, in ascending order and each once. A leaf reads the record only through
+`LoadState`, so the set holds the slots in its own code and in the code of every function it
+calls, through any depth and in either arm of every branch. The compiler derives it from the
+linked code, after stage 6, and the instance uses it to skip a leaf whose inputs did not
+change (Part 6 §10). The Rust runtime derives the same set from a verified program,
+`Verified::reads`; the differential harness holds the two together (Part 7 §03).
+
 ```
    code: one flat array. `funcs` carves it into windows.
 
