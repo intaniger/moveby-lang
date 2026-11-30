@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as core from '../editors/vscode/core.cjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ext = join(repo, 'editors', 'vscode');
@@ -51,6 +52,7 @@ const CURVES = ['linear', 'gentle', 'wobbly', 'stiff', 'noWobble'];
 
 describe('editor extension', () => {
     test('registers the moveby language and its grammar', () => {
+        expect(manifest.main).toBe('./extension.js');
         const lang = manifest.contributes.languages.find((l: any) => l.id === 'moveby');
         expect(lang, 'a contributes.languages entry with id moveby').toBeTruthy();
         expect(lang.extensions).toContain('.moveby');
@@ -120,5 +122,86 @@ describe('editor extension', () => {
         for (const p of langConfig.autoClosingPairs) {
             expect(p.open.length, 'auto-closing pairs are single characters').toBe(1);
         }
+    });
+});
+
+describe('editor core', () => {
+    test('the scanner reads the examples', () => {
+        const scene = core.scanDeclarations(readFileSync(join(repo, 'examples', 'scene.moveby'), 'utf8'));
+        expect(scene.stateFields.map((f) => f.name)).toEqual(['t']);
+        expect(scene.functions.map((f) => f.name)).toEqual(['wave']);
+        expect(scene.functions[0].detail).toBe('a b');
+        expect(scene.objects.map((o) => o.name)).toEqual(['sun', 'bird']);
+        expect(scene.objects[1].properties.map((p) => p.name)).toEqual(['x', 'y']);
+
+        const interp = core.scanDeclarations(readFileSync(join(repo, 'examples', 'interpolate.moveby'), 'utf8'));
+        expect(interp.outFields.map((f) => f.name)).toEqual(['lift', 'drop', 'hop']);
+        expect(interp.functions.map((f) => f.name)).toEqual(['projectile']);
+        expect(interp.functions[0].detail).toBe('e0 v0 t');
+    });
+
+    test('name spans are 0-based and point at the name', () => {
+        const scan = core.scanDeclarations('state { time, k }\n');
+        expect(scan.stateFields).toEqual([
+            { name: 'time', line: 0, col: 8, end: 12 },
+            { name: 'k', line: 0, col: 14, end: 15 },
+        ]);
+    });
+
+    test('the multi-line blocks scan too, and an indented let is not a declaration', () => {
+        const scan = core.scanDeclarations('state {\n    a,\n    b,\n}\n');
+        expect(scan.stateFields.map((f) => f.name)).toEqual(['a', 'b']);
+        expect(scan.stateFields[1].line).toBe(2);
+        const indented = core.scanDeclarations('out field hop =\n    let t = 1\n    in t\n');
+        expect(indented.functions).toEqual([]);
+    });
+
+    test('the hover tables match the compiler', () => {
+        const compileSrc = readFileSync(join(repo, 'src', 'compile.ts'), 'utf8');
+        const block = (name: string): string => {
+            const m = new RegExp(`const ${name}[\\s\\S]*?= \\{([\\s\\S]*?)\\n};`).exec(compileSrc);
+            expect(m, `a ${name} table in src/compile.ts`).toBeTruthy();
+            return m![1];
+        };
+
+        const builtins = [...block('BUILTINS').matchAll(/(\w+): \{ arity: (\d+)/g)];
+        expect(builtins.length, 'the compiler has twelve builtins').toBe(12);
+        for (const [, name, arity] of builtins) {
+            expect(core.BUILTINS[name]).toBe(Number(arity));
+        }
+        expect(Object.keys(core.BUILTINS).length).toBe(12);
+
+        const constants = [...block('CONSTANTS').matchAll(/(\w+): Math\.fround\(([^)]+)\)/g)];
+        expect(constants.map(([, name]) => name)).toEqual(['pi', 'tau']);
+        const sources: Record<string, number> = { 'Math.PI': Math.PI, '2 * Math.PI': 2 * Math.PI };
+        for (const [, name, expr] of constants) {
+            expect(core.CONSTANTS[name]).toBe(Math.fround(sources[expr]));
+        }
+
+        const springs = [...block('SPRINGS').matchAll(/(\w+): \{ stiffness/g)];
+        expect(springs.map(([, name]) => name).sort()).toEqual(['gentle', 'noWobble', 'stiff', 'wobbly']);
+        for (const [, name] of springs) expect(core.CURVES).toHaveProperty(name);
+        expect(core.CURVES).toHaveProperty('linear');
+    });
+
+    test('every grammar keyword carries a hover line and a completion item', () => {
+        for (const w of wordLiterals) {
+            expect(core.KEYWORDS).toHaveProperty(w);
+        }
+        const labels = core.reservedCompletions().map((i) => i.label);
+        for (const w of wordLiterals) expect(labels).toContain(w);
+        for (const b of Object.keys(core.BUILTINS)) expect(labels).toContain(b);
+        for (const c of Object.keys(core.CONSTANTS)) expect(labels).toContain(c);
+        for (const c of Object.keys(core.CURVES)) expect(labels).toContain(c);
+    });
+
+    test('completion covers the document names and dotted properties', () => {
+        const scan = core.scanDeclarations(readFileSync(join(repo, 'examples', 'scene.moveby'), 'utf8'));
+        const labels = core.docCompletions(scan).map((i) => i.label);
+        expect(labels).toContain('sun');
+        expect(labels).toContain('sun.x');
+        expect(labels).toContain('wave');
+        expect(core.propertiesOf(scan, 'sun').map((p) => p.name)).toEqual(['x', 'y']);
+        expect(core.propertiesOf(scan, 'nope')).toEqual([]);
     });
 });

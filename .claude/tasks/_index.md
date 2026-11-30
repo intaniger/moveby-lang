@@ -15,6 +15,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [mod-pi-tau](mod-pi-tau.md) | `implemented` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? · ph3: why is `-1 % 3` equal to 2, and which oscillator breaks if it were −1? |
 | [delta](delta.md) | `implemented` | 7 | 6 of 6 | — | `G` `g` `C` `F` `T` `A` `R` `V` `E` `D` `X`; ph6 also `CLAUDE.md` §10 + `docs/02`, `04`, `05`, `06` + `README.md` | ph1: what `delta time` gives on the second frame after a falling edge · ph2: which block runs first when the second block in the file feeds the first · ph3: which slots `step` writes for a block that is off · ph4: why `position - 50` and `delta position` differ under `position > 50` · ph5: what `snapshots()` gives after a falling edge · ph6: which two frames of one program can differ for the same `state` |
 | [vscode-extension](vscode-extension.md) | `implemented` | 8 | 1 of 1 | — | `S` `T` (`test/editor.test.ts` only); ph1 also `CLAUDE.md` §10 + `.gitignore` | ph1: in `moveby.tmLanguage.json`, the `builtins` rule sits before `function-call` — what color does `sin(30)` get, and which rule would win if the two swapped? |
+| [vscode-lsp](vscode-lsp.md) | `verified:1` | 7 | 1 of 3 | ph2/ph3 on `fold` at a boundary (worktree only on the owner's order) | `S` `T` (`test/editor.test.ts`); ph2 `C` `F` `T` (`test/compile.test.ts`); ph3 also `package.json`+`package-lock.json` | ph1: the outline and completion both read `scanDeclarations` — clicking the outline entry for `bird` selects which characters, and which provider consumes `objects[].properties`? |
 
 `vscode-extension`: written 2026-11-30 from the owner's request ("generate VS code extension +
 syntax highlighting for `moveby` file + how to install"). OQ = ∅ — the fork (TextMate grammar vs
@@ -34,6 +35,19 @@ owner's order 2026-11-30 and pushed to `origin/main` (departs from R6 on that or
 Collides with nothing live: this plan wrote new files and doc lines only; `fold`
 (`in-progress:1`) touches none of them.
 
+`vscode-lsp`: written 2026-11-30 from the owner's pick ("Go for B") of the A/B/C menu in the
+thread. **Executive order 2026-11-30 (R8):** T3+T4 compressed, standing deferral over every
+phase; questions booked into `D`. Pre-flight: `fold` is `in-progress:1` and was writing
+`src/compile.ts` (mtime 22:35) — ph1 (`S` `T` only) is collision-free and ran in this tree;
+ph2/ph3 wait on fold's boundary. Phase 1 built 2026-11-30: `editors/vscode/core.cjs` (the
+scanner + the hover/completion tables), `extension.js` (symbol, hover, completion providers),
+`core.d.cts`, manifest `main`, README features. Two T5' self-loops: single-line bodies lost the
+comma tail (`x = 40 t, y = 0` → `['x']`) and one destructure bound the full match instead of
+the groups. Gate: vitest editor 13/13 + `tsc` clean; one negative control (`mix` arity 3→2 →
+the table-sync test alone red → reverted). Full `npm run check` red only in fold's files (3
+failures in `test/compile.test.ts`, its WIP) — per the plan's collision rule the check re-runs
+at fold's boundary. `verified:1` on the named gate. Committed on the owner's order 2026-11-30
+(not pushed). One question in `D`.
 `delta`: written 2026-11-30 from the owner's request (`delta <state field>` under `WHEN`). Queue
 picks: snapshots as extra inputs · from the rising edge · reset · dependency order · block values
 only · state fields only · warning · no save/restore, "snapshot can be read-only". OQ1–4 answered

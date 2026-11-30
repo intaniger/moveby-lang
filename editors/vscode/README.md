@@ -9,6 +9,17 @@ It knows the whole surface: `state`/`static input`/`out field`/`object`/`WHEN` d
 names, the twelve builtins, the constants `pi` and `tau`, `delta`, comments (`//` and `/* */`),
 both string quotes, and numbers.
 
+You also get, with no build step:
+
+- an **outline** — `state`, `static input`, `out field`, `object` (with properties nested),
+  `let` functions with their parameters, and `WHEN` conditions;
+- **hover** — keyword meanings, builtin arities, the `pi`/`tau` values, and the curve presets;
+- **completion** — keywords, builtins, constants, curves, plus the current program's own
+  names, with property completion after `object.`.
+
+Go-to-definition and find-references arrive with the compiler-backed links (phases 2–3 of the
+`vscode-lsp` plan, `.claude/tasks/vscode-lsp.md`).
+
 ## Install
 
 ### Option A — symlink (recommended while working in the repo)

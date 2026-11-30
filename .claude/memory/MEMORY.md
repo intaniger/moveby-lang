@@ -33,6 +33,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-30 `delta` build](session_log_20261130_delta_build.md) — R8 order, one run: 6 phases + METHODOLOGY walk, `implemented`; DELTA-01..31 + EX-10, five verify codes, `Snapshots`/`step`, `warnings`, D8/D17 repaired; 4 negative controls (2 rows strengthened); 6 questions in `D`; uncommitted
 - [2026-11-30 language redesign hand-off](session_log_20261130_language_redesign_handoff.md) — **read first**: the whole redesign in one place — the owner's rulings, what is built and awaits T8/T9 (incl. `%`/`pi`/`tau`, landed tonight), what is only proposed, the 25 open choices + the owed comprehension questions, the repo state, the rules for agents; as of 2026-11-30 19:57
 - [2026-11-30 VS Code extension](session_log_20261130_vscode_extension.md) — R8 order; declarative TextMate extension in `editors/vscode/` (surface `S`), sync test in the gate extracts keywords from the grammar file; `implemented`, 1 question in `D`; install paths in `editors/vscode/README.md`
+- [2026-11-30 vscode-lsp plan + ph1](session_log_20261130_vscode_lsp.md) — owner picked B ("Go for B"): compiler links map + bundled compiler; ph1 (outline/hover/completion, no build step) `verified:1` beside live `fold`; ph2/ph3 on fold's boundary; 1 question in `D`
 
 ## Feedback
 

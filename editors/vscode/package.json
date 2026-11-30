@@ -4,6 +4,7 @@
     "description": "Syntax highlighting for moveby-lang (.moveby) programs",
     "version": "0.1.0",
     "publisher": "intaniger",
+    "main": "./extension.js",
     "private": true,
     "repository": {
         "type": "git",
