@@ -678,6 +678,21 @@ describe('manifest', () => {
         const hello = m.outputs[0] as Extract<typeof m.outputs[0], { type: 'object' }>;
         expect(hello.kind.args?.[0]).toBe('HELLO');
     });
+
+    test('the manifest maps each block\'s index to its file:line, in file order', async () => {
+        // `examples/delta.moveby`: the table runs the second file block first, and the
+        // manifest follows the file whatever the table order.
+        const text = await readFile(new URL('../examples/delta.moveby', import.meta.url), 'utf8');
+        const result = await compileSource(text, 'file:///delta.moveby');
+        if (!result.ok) throw new Error(result.errors.map((e) => e.message).join('\n  '));
+        expect(result.manifest.blocks).toEqual([
+            { index: 0, at: 'delta.moveby:17' },
+            { index: 1, at: 'delta.moveby:18' },
+        ]);
+        // A program with no block gives the empty list.
+        const none = await manifestOf('out field y = 1');
+        expect(none.blocks).toEqual([]);
+    });
 });
 
 // ── the kind entry ──────────────────────────────────────────────────────────────
@@ -2063,9 +2078,9 @@ describe('delta: host', () => {
         expect(instance.draw([4])).toEqual({ clock: 2, walk: 0 }); // walk's block rises
         const both = instance.snapshots();
         expect(both).toHaveLength(2);
-        // File order: the walk's block (line 5) before the clock's (line 6).
-        expect(both[0].at.endsWith(':5')).toBe(true);
-        expect(both[1].at.endsWith(':6')).toBe(true);
+        // File order: the walk's block (index 0, line 5) before the clock's (index 1, line 6).
+        expect(both[0].index).toBe(0);
+        expect(both[1].index).toBe(1);
         expect(both[0].values).toEqual({ time: 4 });
         expect(both[1].values).toEqual({ time: 2 });
     });
@@ -2094,10 +2109,11 @@ describe('delta: host', () => {
         instance.draw([2]);
         const copy = instance.snapshots();
         copy[0].values.time = 999;
-        copy[0].at = 'mutated';
-        copy.push({ at: 'x', values: {} });
+        copy[0].index = 99;
+        copy.push({ index: 42, values: {} });
         expect(instance.snapshots()[0].values).toEqual({ time: 2 });
         expect(instance.snapshots()).toHaveLength(1);
+        expect(instance.snapshots()[0].index).toBe(0);
         // And the frame still reads the real snapshot.
         expect(instance.draw([3]).y).toBe(1);
     });
@@ -2112,7 +2128,9 @@ describe('delta: host', () => {
         instance.draw([3]); // both rise here
         const entries = instance.snapshots();
         expect(entries).toHaveLength(2);
-        expect(entries[0].at).toBe(entries[1].at);
+        // One line, two blocks: the file index tells them apart.
+        expect(entries[0].index).toBe(0);
+        expect(entries[1].index).toBe(1);
         expect(entries[0].values).toEqual({ time: 3 });
         expect(entries[1].values).toEqual({ time: 3 });
     });
@@ -2952,7 +2970,7 @@ describe('fold: bindings', () => {
         expect(instance.draw([3]).y).toBe(0);
         expect(instance.snapshots()).toEqual([]);
         expect(instance.draw([10]).y).toBe(10);
-        expect(instance.snapshots()).toEqual([{ at: expect.any(String), values: { s: 10 } }]);
+        expect(instance.snapshots()).toEqual([{ index: 0, values: { s: 10 } }]);
     });
 
     test('a WHEN condition that always holds is one Push, and the block still steps', async () => {

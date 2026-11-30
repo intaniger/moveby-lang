@@ -79,8 +79,10 @@ Add the expression `delta f`. The word `delta` becomes reserved.
   reads. "Reads" includes each `let` and output that the condition reaches. The program still
   compiles. Both results, success and failure, carry a `warnings` list.
 - **Host.** `instance.reset()` drops every snapshot. `instance.snapshots()` returns a copy: one
-  entry `{ at: "file:line", values: { time: 2 } }` for each block that is on, in file order. The
-  host cannot write, save or restore a snapshot.
+  entry `{ index: 1, values: { time: 2 } }` for each block that is on, in file order. The
+  `index` is the block's position in its source file (owner ruling, 2026-12-01, OQ18 of
+  `wasm-backend`: both paths report it, and no report holds a `file:line`; the manifest maps the
+  index to the line). The host cannot write, save or restore a snapshot.
 - **Rust.** `Program` gets the block table. `verify` checks its bounds and its dependency order.
   A new `step` function does the snapshot step on memory that the host holds.
 
@@ -91,8 +93,9 @@ The costs:
 - Each condition of a block that uses `delta` runs again in each target leaf.
 - The compiler gets a second kind of diagnostic.
 - `delta` can no longer be a name.
-- The shape of `snapshots()` becomes API. A block has no name, so its line is its key. Two blocks
-  on one line give two entries with the same `at`.
+- The shape of `snapshots()` becomes API. A block has no name, so its file index is its key
+  (owner ruling, 2026-12-01: no report holds a `file:line`; two blocks on one line give two
+  entries with two indices).
 - A warning can come from a read that does not decide the trigger.
 - The edge, reset and order rules exist in TypeScript and in Rust. The runtime that gets them is
   due to be retired.

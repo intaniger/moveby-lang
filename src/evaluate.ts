@@ -46,12 +46,13 @@ export class InitError extends Error {
 }
 
 /**
- * One on-block's snapshot, as `instance.snapshots()` reports it: the `file:line` of the
- * block's `WHEN`, and the stored value of each field the block names with `delta`.
+ * One on-block's snapshot, as `instance.snapshots()` reports it: the block's file index,
+ * and the stored value of each field the block names with `delta`. No entry holds a
+ * `file:line`: the manifest beside the bytecode maps the index to the line.
  */
 export interface SnapshotEntry {
-    /** `file:line` of the `WhenDecl`. Two blocks on one line share an `at`. */
-    at: string;
+    /** The block's position in its source file. Two blocks on one line report two indices. */
+    index: number;
     /** Field name to stored value. Own keys only, whatever the field is named. */
     values: Record<string, number>;
 }
@@ -73,6 +74,39 @@ export interface LeafStats {
 /** The totals of every leaf, each under its path: the output name, or `object.property`. */
 export type Stats = Record<string, LeafStats>;
 
+/**
+ * Build the snapshot report: one entry per block that is on, in file order, keyed by the
+ * block's file index. `isOn(i)` reads the `on[]` flag of the block at table position `i`;
+ * `snapValue(slot)` reads the stored value of one snapshot slot.
+ */
+export function buildSnapshots(
+    blocks: readonly { when: number; fields: readonly { name: string; snap: number }[] }[],
+    isOn: (index: number) => boolean,
+    snapValue: (slot: number) => number,
+): SnapshotEntry[] {
+    // File order, not table order: the table is sorted by dependency, the report follows
+    // the file. A block's file index is its key, so two blocks on one line give two
+    // entries with two indices.
+    const order = blocks.map((block, i) => ({ block, i }));
+    order.sort((a, b) => a.block.when - b.block.when);
+    const entries: SnapshotEntry[] = [];
+    for (const { block, i } of order) {
+        if (!isOn(i)) continue;
+        const values: Record<string, number> = {};
+        for (const f of block.fields) {
+            // An own key per field, so `__proto__` is a value like any other.
+            Object.defineProperty(values, f.name, {
+                value: snapValue(f.snap),
+                enumerable: true,
+                writable: true,
+                configurable: true,
+            });
+        }
+        entries.push({ index: block.when, values });
+    }
+    return entries;
+}
+
 /** One compiled program, bound to its static values. */
 export interface Instance {
     /**
@@ -85,8 +119,8 @@ export interface Instance {
     /** Drop every snapshot. The next frame whose condition holds is a rising edge. */
     reset(): void;
     /**
-     * One entry per block that is on, in file order: its `at` and the stored values. A
-     * copy — writing into it changes nothing the instance holds.
+     * One entry per block that is on, in file order: its file index and the stored
+     * values. A copy — writing into it changes nothing the instance holds.
      */
     snapshots(): SnapshotEntry[];
     /**
@@ -208,26 +242,7 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
             on.fill(false);
         },
         snapshots(): SnapshotEntry[] {
-            // File order, not table order: the table is sorted by dependency, the report
-            // follows the file. A block's line is its key, so two blocks on one line give
-            // two entries with one `at`.
-            const entries: SnapshotEntry[] = [];
-            for (const block of [...bytecode.blocks].sort((a, b) => a.when - b.when)) {
-                const i = bytecode.blocks.indexOf(block);
-                if (!on[i]) continue;
-                const values: Record<string, number> = {};
-                for (const f of block.fields) {
-                    // An own key per field, so `__proto__` is a value like any other.
-                    Object.defineProperty(values, f.name, {
-                        value: snaps[f.snap - snapBase],
-                        enumerable: true,
-                        writable: true,
-                        configurable: true,
-                    });
-                }
-                entries.push({ at: block.at, values });
-            }
-            return entries;
+            return buildSnapshots(bytecode.blocks, (i) => on[i], (slot) => snaps[slot - snapBase]);
         },
         stats(): Stats {
             const stats: Stats = {};

@@ -200,6 +200,12 @@ export interface Manifest {
     state: string[];
     static: string[];
     outputs: ManifestOutput[];
+    /**
+     * Each `delta` block as `{ index, at }`, in file order. `index` is the key a
+     * `snapshots()` entry reports; `at` is the block's `file:line`. A program with no
+     * block gives `[]`.
+     */
+    blocks: { index: number; at: string }[];
 }
 
 export type CompileResult =
@@ -1209,6 +1215,11 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                       at,
                   };
         }),
+        // In file order, whatever the table order: the manifest is the build's side of
+        // fork I, and it maps the index a `snapshots()` entry reports to the block's line.
+        blocks: [...deltaBlocks]
+            .sort((a, b) => a.index - b.index)
+            .map((b) => ({ index: b.index, at: b.at })),
     };
     const snapshotCount = deltaBlocks.reduce((n, b) => n + b.fields.length, 0);
     const warnings = collectWarnings();

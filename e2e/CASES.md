@@ -117,10 +117,10 @@ interpolate section was.
 | DELTA-18 | `delta` of another field; a program with no `delta` | no warning; `warnings` is present and empty on every result | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
 | DELTA-19 | a failed compile; a recursive program; a parse error | the failure carries `warnings` — the reach walk stops on a recursive graph; a compile that stops before names are resolved carries an empty list | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
 | DELTA-20 | after `reset()`, the next frame that holds is a rising edge | `0`, then the difference from that frame | n/a: no sentence resets an instance. `test/compile.test.ts`, `delta: host` |
-| DELTA-21 | `snapshots()` with blocks on and off, in a program whose table runs the file's second block first | one entry per on-block, in file order, each with its `at` and stored values | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-21 | `snapshots()` with blocks on and off, in a program whose table runs the file's second block first | one entry per on-block, in file order, each with its file `index` and stored values | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
 | DELTA-22 | `snapshots()` before the first draw and after `reset()` | empty | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
 | DELTA-23 | a write into the returned entries | changes nothing the instance holds | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
-| DELTA-24 | two blocks on one line, both on | two entries with one `at` | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-24 | two blocks on one line, both on | two entries with two indices | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
 | DELTA-25 | a field named `__proto__` under `delta` | an own key in `values`, with its value | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
 | DELTA-26 | a `NaN` field and an infinite field under `delta` | IEEE 754 through the difference: `NaN − NaN` is `NaN`, `∞ − ∞` is `NaN`, `5 − ∞` is `−∞`, no error | delta.feature |
 | DELTA-27 | the sign of zero through the difference, each combination of `0` and `-0` as the field and as the snapshot | IEEE 754-2019 §6.3; at the rising edge the sign always dies: `x − x` is `+0` for either sign of `x` | delta.feature |
@@ -1274,6 +1274,7 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | NA-15 | `reset()` with the leaf cache: the change test is built after the snapshot step | n/a: no sentence resets an instance. `test/compile.test.ts`, `draw skips unchanged leaves` and `delta: host` |
 | NA-16 | `draw` against the stateless `evaluate`: 200 seeded frames of every example, bit for bit | n/a: no sentence calls `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves` and `draw reads stored leaves`. The Rust side is NA-06 |
 | NA-17 | the shape of `reads` on the bytecode: ascending, each once, through every call | n/a: no sentence reads bytecode. `test/compile.test.ts`, `leaf reads`; the Rust twin is NA-06 |
+| NA-18 | `manifest.blocks`: each `delta` block's file index beside its `file:line`, in file order; `[]` with no block | n/a: no sentence reads the manifest. `test/compile.test.ts`, `the manifest maps each block's index to its file:line, in file order` |
 
 ## Open questions for the owner
 

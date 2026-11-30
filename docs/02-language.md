@@ -203,8 +203,9 @@ A frame of a program that uses `delta` depends on the frames drawn before it. Th
 holds one snapshot per pair of block and field; `init(bytecode, statics)` gives you one, and
 `instance.reset()` drops every snapshot, so the next frame that holds is a rising edge again.
 `instance.snapshots()` reports the blocks that are on, in file order, as
-`{ at: "file:line", values: { time: 2 } }` — a copy, which the host can read but not write,
-save or restore.
+`{ index: 1, values: { time: 2 } }` — a copy, which the host can read but not write, save or
+restore. `index` is the block's position in its source file, on every frame; the manifest
+beside the bytecode maps that index to the block's `file:line`.
 
 The rules, and where each one is checked:
 
@@ -261,8 +262,9 @@ holds the call kind's literal arguments, with numbers rounded to `f32`. A bare k
 either key: the `ID` terminal has no `$`.
 
 The manifest beside the bytecode lists the same declarations for a host that validates the
-program against its own rules: `state`, `static`, and one entry per output with its type, kind,
-property names and `file:line`. `src/compile.ts:623`
+program against its own rules: `state`, `static`, one entry per output with its type, kind,
+property names and `file:line`, and one entry per `delta` block as `{ index, at }` in file
+order — the map from a `snapshots()` entry's `index` to the block's line. `src/compile.ts:623`
 
 ---
 
