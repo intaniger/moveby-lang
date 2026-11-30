@@ -13,6 +13,16 @@ import {
     type Nullary,
     type Op,
 } from '../src/index.js';
+import {
+    cosf,
+    expf,
+    powf,
+    runMath,
+    sinf,
+    type MathFunction,
+    type MathOpName,
+    type MathType,
+} from '../src/math.js';
 import { FOLD_OPS, foldSpec } from '../src/fold.js';
 
 /** Compile and fail the test on any diagnostic. */
@@ -3444,5 +3454,311 @@ describe('links', () => {
             { ref: at(1, 14, 15), kind: 'func', path: 'g', target: at(0, 4, 5) },
             { ref: at(1, 18, 19), kind: 'func', path: 'g', target: at(0, 4, 5) },
         ]);
+    });
+});
+
+// ── phase 7 of wasm-backend: the language's math ────────────────────────────────
+
+describe('math: the definition', () => {
+    // The four functions are musl's f32 algorithms as one list of operations
+    // (`src/math.ts`). The reference for the
+    // values is IEEE 754 arithmetic itself: `Math.*` in f64 over the exact f32 input,
+    // rounded once, which the exactness of the algorithm keeps within one ulp.
+    const f32 = Math.fround;
+
+    /** The distance between one f32 and its neighbour, as a JS number. */
+    function ulp(v: number): number {
+        if (Number.isNaN(v)) return NaN;
+        if (v === 0) return 2 ** -149; // the smallest f32 subnormal
+        const view = new DataView(new ArrayBuffer(4));
+        view.setFloat32(0, v);
+        const bits = view.getUint32(0);
+        const step = bits < 0x800000 ? 1 : -1;
+        view.setUint32(0, bits + step);
+        return Math.abs(view.getFloat32(0) - v);
+    }
+
+    test('sin, cos and exp give a NaN for a NaN and the IEEE value at ±0 and ±Infinity', async () => {
+        expect(sinf(NaN)).toBeNaN();
+        expect(sinf(Infinity)).toBeNaN();
+        expect(sinf(-Infinity)).toBeNaN();
+        expect(sinf(0)).toBe(0);
+        expect(Object.is(sinf(-0), -0)).toBe(true);
+        expect(sinf(Infinity)).toBeNaN();
+        expect(cosf(NaN)).toBeNaN();
+        expect(cosf(Infinity)).toBeNaN();
+        expect(cosf(-Infinity)).toBeNaN();
+        expect(cosf(0)).toBe(1);
+        expect(Object.is(cosf(-0), 1)).toBe(true);
+        expect(expf(NaN)).toBeNaN();
+        expect(expf(Infinity)).toBe(Infinity);
+        expect(expf(-Infinity)).toBe(0);
+        expect(expf(0)).toBe(1);
+        expect(Object.is(expf(-0), 1)).toBe(true);
+    });
+
+    test('pow of ±1 to NaN or ±Infinity is 1, and every other IEEE special case holds', async () => {
+        // The owner's ruling on question 8 (D16).
+        for (const base of [1, -1]) {
+            for (const power of [NaN, Infinity, -Infinity]) {
+                expect(powf(base, power)).toBe(1);
+            }
+        }
+        // The IEEE cases around it.
+        expect(powf(NaN, 0)).toBe(1); // NaN^0 is 1
+        expect(powf(1, 1)).toBe(1);
+        expect(powf(2, Infinity)).toBe(Infinity);
+        expect(powf(0.5, Infinity)).toBe(0);
+        expect(powf(2, -Infinity)).toBe(0);
+        expect(powf(0.5, -Infinity)).toBe(Infinity);
+        expect(powf(Infinity, 1)).toBe(Infinity);
+        expect(powf(-Infinity, 1)).toBe(-Infinity);
+        expect(powf(-Infinity, 2)).toBe(Infinity);
+        expect(powf(0, 1)).toBe(0);
+        expect(powf(0, -1)).toBe(Infinity);
+        expect(powf(-0, -1)).toBe(-Infinity);
+        expect(powf(-0, 3)).toBe(-0);
+        expect(powf(2, 0)).toBe(1);
+        expect(powf(-2, 0)).toBe(1);
+        expect(powf(-8, 0.5)).toBeNaN(); // a negative base needs an integer power
+        expect(powf(-8, 3)).toBe(-512);
+        expect(powf(4, 0.5)).toBe(2);
+        // ±1 to a finite power stays exact.
+        expect(powf(1, 7.5)).toBe(1);
+        expect(powf(-1, 7)).toBe(-1);
+        expect(powf(-1, 8)).toBe(1);
+    });
+
+    test('each function stays under one unit in the last place, over seeded samples', async () => {
+        // Measured on the seed below, 2026-12-01, over 100,000 samples in every binade:
+        // sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps.
+        // The bound here is the one unit the plan states.
+        let seed = 0x1234_5678;
+        const next = (): number => {
+            seed = (seed + 0x6d2b79f5) | 0;
+            let t = seed;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        let worst = 0;
+        for (let i = 0; i < 100_000; i++) {
+            const exponent = Math.floor(next() * 200) - 100;
+            const x = f32(f32(Math.pow(2, exponent)) * (1 + 2 * next()));
+            for (const [got, want] of [
+                [sinf(x), Math.sin(x)],
+                [cosf(x), Math.cos(x)],
+                [expf(x), Math.exp(x)],
+            ] as const) {
+                // An exact match, an infinity included, has no error; `Inf - Inf` would be NaN.
+                if (got === f32(want) || (Number.isNaN(got) && Number.isNaN(want))) continue;
+                const error = Math.abs(got - want) / ulp(f32(want));
+                worst = Math.max(worst, error);
+            }
+            const base = f32(0.5 + next() * 8);
+            const power = f32(-8 + next() * 16);
+            const got = powf(base, power);
+            const want = Math.pow(base, power);
+            if (got === f32(want) || (Number.isNaN(got) && Number.isNaN(want))) continue;
+            worst = Math.max(worst, Math.abs(got - want) / ulp(f32(want)));
+        }
+        expect(worst).toBeLessThanOrEqual(1);
+        expect(worst).toBeGreaterThan(0.4); // the measurement is real, not vacuous
+    });
+
+    test('each operation of the list gives the bits that IEEE 754 defines, over a grid per operation', async () => {
+        // One tiny function per operation, run over a grid, against a reference that
+        // writes the same semantics directly: the f64 and f32 arithmetic of ECMA-262,
+        // the masked integers, and the bit reinterpretations through a DataView.
+        const F64 = new DataView(new ArrayBuffer(8));
+        const mask64 = (1n << 64n) - 1n;
+        const signed = (v: bigint): bigint => (v >= 1n << 63n ? v - (1n << 64n) : v);
+        const inputs: Record<string, (number | bigint)[]> = {
+            f64: [0, -0, 1, -1, 0.5, 3.75, -7.5, NaN, Infinity, -Infinity, 1e-300, 1e300],
+            f32: [0, -0, 1, -1, 0.5, NaN, Infinity, -Infinity, f32(0.1), 1e-40],
+            i32: [0, 1, -1, 0x7fffffff, -0x80000000, 0x12345678, -0x12345678, 31, -31],
+            i64: [0n, 1n, -1n & mask64, 0x7fffffffffffffffn, -0x8000000000000000n & mask64, 52n, -52n & mask64, 0xdeadbeefcafebaben],
+        };
+        const grid = (type: string): (number | bigint)[][] => {
+            const values = inputs[type];
+            return values.flatMap((a) => values.map((b) => [a, b]));
+        };
+        const reference = (name: string, a: number | bigint, b?: number | bigint): number | bigint => {
+            if (name === 'f64.add') return (a as number) + (b as number);
+            if (name === 'f64.sub') return (a as number) - (b as number);
+            if (name === 'f64.mul') return (a as number) * (b as number);
+            if (name === 'f64.div') return (a as number) / (b as number);
+            if (name === 'f64.neg') return -(a as number);
+            if (name === 'f64.floor') return Math.floor(a as number);
+            if (name === 'f64.trunc') return Math.trunc(a as number);
+            if (name === 'f32.add') return f32((a as number) + (b as number));
+            if (name === 'f32.sub') return f32((a as number) - (b as number));
+            if (name === 'f32.mul') return f32((a as number) * (b as number));
+            if (name === 'f32.div') return f32((a as number) / (b as number));
+            if (name === 'f32.neg') return -(a as number);
+            if (name === 'i32.add') return ((a as number) + (b as number)) | 0;
+            if (name === 'i32.sub') return ((a as number) - (b as number)) | 0;
+            if (name === 'i32.mul') return Number((BigInt(a as number) * BigInt(b as number)) & 0xffffffffn) | 0;
+            if (name === 'i32.and') return (a as number) & (b as number);
+            if (name === 'i32.or') return (a as number) | (b as number);
+            if (name === 'i32.xor') return (a as number) ^ (b as number);
+            if (name === 'i32.shl') return ((a as number) << ((b as number) & 31)) | 0;
+            if (name === 'i32.shr_s') return (a as number) >> ((b as number) & 31);
+            if (name === 'i32.shr_u') return ((a as number) >>> ((b as number) & 31)) | 0;
+            if (name === 'i64.add') return ((a as bigint) + (b as bigint)) & mask64;
+            if (name === 'i64.sub') return ((a as bigint) - (b as bigint)) & mask64;
+            if (name === 'i64.mul') return ((a as bigint) * (b as bigint)) & mask64;
+            if (name === 'i64.and') return (a as bigint) & (b as bigint);
+            if (name === 'i64.or') return (a as bigint) | (b as bigint);
+            if (name === 'i64.xor') return (a as bigint) ^ (b as bigint);
+            if (name === 'i64.shl') return ((a as bigint) << ((b as bigint) & 63n)) & mask64;
+            if (name === 'i64.shr_u') return (a as bigint) >> ((b as bigint) & 63n);
+            if (name === 'i64.shr_s') return (signed(a as bigint) >> ((b as bigint) & 63n)) & mask64;
+            throw new Error(`no reference for ${name}`);
+        };
+        const names = [
+            'f64.add', 'f64.sub', 'f64.mul', 'f64.div', 'f64.neg', 'f64.floor', 'f64.trunc',
+            'f32.add', 'f32.sub', 'f32.mul', 'f32.div', 'f32.neg',
+            'i32.add', 'i32.sub', 'i32.mul', 'i32.and', 'i32.or', 'i32.xor', 'i32.shl', 'i32.shr_s', 'i32.shr_u',
+            'i64.add', 'i64.sub', 'i64.mul', 'i64.and', 'i64.or', 'i64.xor', 'i64.shl', 'i64.shr_s', 'i64.shr_u',
+        ] as const;
+        for (const name of names) {
+            const [family, op] = name.split('.');
+            const unary = op === 'neg' || op === 'floor' || op === 'trunc';
+            const type = family as MathType;
+            const params: MathType[] = unary ? [type] : [type, type];
+            // The function is hand-built: the parameters, then the one operation.
+            const fn: MathFunction = {
+                params,
+                result: type,
+                locals: params,
+                ops: [
+                    ...params.map((_, index) => ({ op: 'local.get' as const, index })),
+                    { op: 'pure' as const, name: name as MathOpName },
+                ],
+            };
+            const cases = unary
+                ? inputs[family].map((a) => [a])
+                : grid(family);
+            for (const args of cases) {
+                const got = runMath(fn, args);
+                const want = reference(name, args[0], args[1]);
+                expect([name, String(args), String(got)]).toEqual([
+                    name,
+                    String(args),
+                    String(want),
+                ]);
+            }
+        }
+        // The conversions and reinterpretations, over the same grids.
+        const conversions: [MathOpName, string, string][] = [
+            ['f64.promote_f32', 'f32', 'f64'],
+            ['f32.demote_f64', 'f64', 'f32'],
+            ['i32.trunc_sat_f64_s', 'f64', 'i32'],
+            ['i64.trunc_sat_f64_u', 'f64', 'i64'],
+            ['f64.convert_i32_s', 'i32', 'f64'],
+            ['f64.convert_i32_u', 'i32', 'f64'],
+            ['f64.convert_i64_u', 'i64', 'f64'],
+            ['i64.extend_i32_u', 'i32', 'i64'],
+            ['i64.extend_i32_s', 'i32', 'i64'],
+            ['i32.wrap_i64', 'i64', 'i32'],
+            ['i32.reinterpret_f32', 'f32', 'i32'],
+            ['f32.reinterpret_i32', 'i32', 'f32'],
+            ['i64.reinterpret_f64', 'f64', 'i64'],
+            ['f64.reinterpret_i64', 'i64', 'f64'],
+        ];
+        for (const [name, from, to] of conversions) {
+            const fn: MathFunction = {
+                params: [from as MathType],
+                result: to as MathType,
+                locals: [from as MathType],
+                ops: [{ op: 'local.get', index: 0 }, { op: 'pure', name }],
+            };
+            for (const value of inputs[from]) {
+                const got = runMath(fn, [value]);
+                const want = convert(name, value as number | bigint);
+                expect([name, String(value), String(got)]).toEqual([
+                    name,
+                    String(value),
+                    String(want),
+                ]);
+            }
+        }
+        function convert(name: string, value: number | bigint): number | bigint {
+            switch (name) {
+                case 'f64.promote_f32': return value;
+                case 'f32.demote_f64': return f32(value as number);
+                case 'i32.trunc_sat_f64_s': {
+                    const v = value as number;
+                    if (Number.isNaN(v)) return 0;
+                    if (v >= 2147483647) return 2147483647;
+                    if (v <= -2147483648) return -2147483648;
+                    return Math.trunc(v) | 0;
+                }
+                case 'i64.trunc_sat_f64_u': {
+                    const v = value as number;
+                    if (Number.isNaN(v) || v <= 0) return 0n;
+                    if (v >= 18446744073709551616) return mask64;
+                    return BigInt(Math.trunc(v));
+                }
+                case 'f64.convert_i32_s': return value;
+                case 'f64.convert_i32_u': return (value as number) >>> 0;
+                case 'f64.convert_i64_u': return Number(value as bigint);
+                case 'i64.extend_i32_u': return BigInt((value as number) >>> 0);
+                case 'i64.extend_i32_s': return BigInt(value as number) & mask64;
+                case 'i32.wrap_i64': return Number((value as bigint) & 0xffffffffn) | 0;
+                case 'i32.reinterpret_f32':
+                    F64.setFloat32(0, value as number, true);
+                    return F64.getInt32(0, true);
+                case 'f32.reinterpret_i32':
+                    F64.setInt32(0, value as number, true);
+                    return F64.getFloat32(0, true);
+                case 'i64.reinterpret_f64':
+                    F64.setFloat64(0, value as number, true);
+                    return F64.getBigUint64(0, true);
+                case 'f64.reinterpret_i64':
+                    F64.setBigUint64(0, value as bigint, true);
+                    return F64.getFloat64(0, true);
+                default: throw new Error(`no reference for ${name}`);
+            }
+        }
+    });
+
+    test('the algorithm calls no Math function but fround, floor, trunc and sqrt', async () => {
+        const source = await readFile(new URL('../src/math.ts', import.meta.url), 'utf8');
+        const calls = [...source.matchAll(/Math\.(\w+)\(/g)].map((m) => m[1]);
+        expect(calls.every((name) => ['fround', 'floor', 'trunc', 'sqrt'].includes(name))).toBe(true);
+    });
+
+    test('sin of a huge argument is reduced exactly', async () => {
+        // A wrong reduction gives a completely different value; an exact one stays
+        // within an ulp of the true sine of the f32 input, computed here in f64.
+        const bits = new DataView(new ArrayBuffer(4));
+        const fromBits = (b: number): number => {
+            bits.setUint32(0, b);
+            return bits.getFloat32(0);
+        };
+        // `test/proofs/rem-pio2-recompute.mjs`: 0x4dc90fdb is the first input of the large
+        // path; 0x4fec32ac recomputes once with one more term; 0x57903500 is one of the 28
+        // inputs that recompute with two more terms, the largest count.
+        const huge = [
+            1e30,
+            3.4e38,
+            f32(Math.pow(2, 28) * Math.PI * 0.5 * 1.0000001), // just past the large path's door
+            fromBits(0x4dc90fdb),
+            fromBits(0x4fec32ac),
+            fromBits(0x57903500),
+            4e9,
+            1e15,
+            f32(Math.PI * 1e8),
+        ];
+        for (const x of huge) {
+            for (const [got, want] of [
+                [sinf(f32(x)), Math.sin(f32(x))],
+                [cosf(f32(x)), Math.cos(f32(x))],
+            ]) {
+                expect(Math.abs(got - want) / ulp(f32(want))).toBeLessThanOrEqual(1);
+            }
+        }
     });
 });

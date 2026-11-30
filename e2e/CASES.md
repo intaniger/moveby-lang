@@ -1213,6 +1213,15 @@ navigation suite; NC3, the agreement test run strict, with no `local` excuse —
 `interpolate.moveby`'s `let t` binding, which is how the compiler-only rule for locals was
 found and stated; NC4, the manifest's `main` pointed back at the unbundled entry.
 
+## The language's math
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| MATH-01 | `sin` and `cos` of a huge argument: `1e30`, the largest `f32`, the first input of the large path (`421657440`), an input that recomputes with one more term of 2/π, one of the 28 that recompute with two | the sine and cosine of the `f32` input. The definition is musl's (`CLAUDE.md` §10, Numbers), whose reduction is exact; oracle `Math.sin`, `Math.cos` in f64, rounded once; `is about` (a transcendental) | math.feature |
+| MATH-02 | `exp` at the edges of the `f32` range: a large finite result, the overflow, a small normal, the smallest subnormal, the underflow | `e^x` rounded once to `f32`; oracle `Math.exp` in f64. Infinity and `0` are settled by the range alone, so `is`. `exp(-103)` is the oracle's correctly rounded `2^-149`, 0.32 units from the true value, also `is`: `is about` cannot state a subnormal tolerance | math.feature |
+| MATH-03 | `^` off its exact cells, near the top of the `f32` range, at the overflow and the underflow | `a^b` rounded once to `f32`; oracle `Math.pow` in f64. The exact cells are OP-01 and OP-07 | math.feature |
+| MATH-06 | each function stays under one unit in the last place, over 100,000 seeded samples in every binade | at most one ulp against `Math.*` in f64 (plan, phase 7) | n/a: a measurement, not a value. `test/compile.test.ts`, `math: the definition`. Measured 2026-12-01: sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps |
+
 ## The harness itself
 
 Each row is a way a check could pass on nothing. All of these scenarios must fail.

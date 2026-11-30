@@ -275,8 +275,10 @@ come from compile or verify time.
 > `Div`, the comparisons, the branches and the calls all agree **bit for bit** with the Rust
 > runtime.
 >
-> `Sin`, `Cos`, `Sqrt`, `Exp` and `Pow` do not. `Math.cos` computes in `f64` and is then rounded
-> to `f32`. Rust's `f32::cos` computes in `f32` throughout. The two can differ in the last bit.
+> `Sin`, `Cos`, `Sqrt`, `Exp` and `Pow` do not. The language defines `sin`, `cos`, `exp` and `pow`
+> as musl's `f32` algorithms, written as a list of exact operations in `src/math.ts`.
+> `evaluate` runs that list. Rust's `f32::cos` and its siblings use a different algorithm. The
+> two can differ in the last bit.
 >
 > **This is why the differential harness uses a relative tolerance and not equality.** The reason
 > is written at the top of the generated test file. Do not tighten it: a real fault — a wrong

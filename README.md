@@ -77,6 +77,7 @@ src/                     the compiler — Langium front end, TypeScript
   compile.ts             collect, resolve, acyclic, check, emit, link
   fold.ts                stage 5b: the exact fold — constants, dead code, five identities
   evaluate.ts            a reference evaluator, plus init/draw for static inputs
+  math.ts                the definition of sin, cos, exp and pow: musl's f32 algorithms as one list
   index.ts               parse + compile; the only call a host needs
   generated/             Langium output — committed, never hand-edited
 runtime/                 the runtime — Rust, no dependencies, compiles to WASM
@@ -172,8 +173,10 @@ npm run build && node scripts/differential.mjs && npm run test:runtime
 
 It uses a relative tolerance rather than exact equality, for one stated reason: the arithmetic,
 comparison, branch and call instructions are bit-exact across both evaluators, but the
-transcendentals are not. `Math.cos` computes in `f64` and is rounded to `f32`, while Rust's
-`f32::cos` computes in `f32` throughout, so the two can differ in the last bit. The tolerance
+transcendentals are not. The language defines `sin`, `cos`, `exp` and `pow` as musl's `f32`
+algorithms, written once as a list of exact operations in `src/math.ts`; `evaluate` runs that
+list, while Rust's `f32::cos` and its siblings use their own, so the two can differ in the last
+bit. The tolerance
 absorbs that and nothing larger — a wrong branch or a wrong frame slot moves the result by
 orders of magnitude.
 

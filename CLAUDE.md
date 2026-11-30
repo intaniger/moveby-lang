@@ -771,7 +771,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 | `G` | grammar | `src/moveby-lang.langium` — **requires `npm run langium:generate` after any edit** |
 | `g` | generated parser | `src/generated/**` — machine-written; never hand-edit |
 | `C` | compiler | `src/compile.ts` — the seven stages: collect, resolve, acyclic, check, emit, fold (5b), link — and `src/fold.ts`, stage 5b |
-| `F` | front-end API | `src/index.ts`, `src/evaluate.ts` |
+| `F` | front-end API | `src/index.ts`, `src/evaluate.ts`, `src/math.ts` — the definition of `sin`, `cos`, `exp`, `pow` |
 | `W` | wasm backend | `src/wasm.ts` — bytecode to one WebAssembly module per program, and its loader |
 | `R` | runtime: ops | `runtime/src/op.rs` — the instruction set |
 | `V` | runtime: proofs | `runtime/src/verify.rs` — Proof A and Proof B |
@@ -824,10 +824,13 @@ npm run build && node scripts/differential.mjs && npm run test:runtime
 
 **Numbers.**
 
-* The transcendentals are **not** guaranteed bit-identical between the two evaluators.
-  `Math.cos` computes in `f64` and is rounded; Rust's `f32::cos` computes in `f32` throughout.
-  The differential harness uses a relative tolerance for this reason, and the reason is written
-  at the top of the generated file. Do not tighten it to exact equality.
+* `sin`, `cos`, `exp` and `pow` are **defined** by `src/math.ts`: musl's `f32` algorithms as one
+  list of exact operations. `evaluate` runs that list, so it is the oracle for every other
+  backend that runs the same list, and a comparison with such a backend is exact.
+* The transcendentals are **not** guaranteed bit-identical between `evaluate` and the Rust
+  runtime. Rust's `f32::cos` and its siblings use their own algorithm. The differential harness
+  uses a relative tolerance for this reason, and the reason is written at the top of the
+  generated file. Do not tighten it to exact equality.
 * The arithmetic, comparison, branch and call instructions **are** bit-exact. A difference there
   is a fault, not rounding.
 * When asserting a numeric result in a test, state the measured value and why the tolerance is

@@ -7,13 +7,13 @@
 // JavaScript numbers are `f64`. Without that rounding the two would drift and the comparison
 // would be worthless.
 //
-// ONE CAVEAT, stated rather than hidden: the transcendentals are not guaranteed bit-identical.
-// `Math.cos` computes in `f64` and is rounded to `f32` here, while Rust's `f32::cos` computes in
-// `f32` throughout. The two can differ in the last bit. Treat this evaluator as exact for the
-// arithmetic, comparison, branch and call instructions, and as approximate for
-// `sin cos sqrt exp pow`.
+// The transcendentals come from `src/math.ts`: musl's `f32` algorithms as one list of
+// operations, so every JavaScript engine gives the same bits. They are approximate against
+// the Rust runtime, which keeps its own `f32::sin` and the others until a later plan
+// retires it.
 
 import type { Bytecode, Op } from './compile.js';
+import { cosf, expf, powf, sinf } from './math.js';
 
 const f32 = Math.fround;
 
@@ -452,22 +452,19 @@ function runLeaf(
                 pc++;
                 break;
             case 'Pow':
-                // IEEE 754 `pow` — what `f32::powf` computes, per the handbook — gives 1 for
-                // ±1 to a NaN or infinite power, and the owner ruled the language follows it
-                // (question 8, D16, closed 2026-11-30). `Math.pow` gives NaN at exactly those
-                // five cells; on every other value the two agree.
-                bin(stack, (a, b) =>
-                    (a === 1 || a === -1) && !Number.isFinite(b) ? 1 : Math.pow(a, b),
-                );
+                // musl's `powf`, which carries the owner's ruling on question 8 (D16):
+                // ±1 to a NaN or infinite power gives 1. The algorithm in `src/math.ts`
+                // tests that first, so every host gets the ruled value.
+                bin(stack, powf);
                 pc++;
                 break;
             case 'Neg': un(stack, (a) => -a); pc++; break;
 
-            case 'Sin': un(stack, Math.sin); pc++; break;
-            case 'Cos': un(stack, Math.cos); pc++; break;
+            case 'Sin': un(stack, sinf); pc++; break;
+            case 'Cos': un(stack, cosf); pc++; break;
             case 'Sqrt': un(stack, Math.sqrt); pc++; break;
             case 'Abs': un(stack, Math.abs); pc++; break;
-            case 'Exp': un(stack, Math.exp); pc++; break;
+            case 'Exp': un(stack, expf); pc++; break;
             case 'Sign':
                 // Matches the runtime: the sign of zero is zero, not one.
                 un(stack, (a) => (a === 0 ? 0 : Math.sign(a)));
