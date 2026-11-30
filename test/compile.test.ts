@@ -2,12 +2,17 @@ import { describe, expect, test } from 'vitest';
 import { readdir, readFile } from 'node:fs/promises';
 import { inspect } from 'node:util';
 import {
+    compile,
     compileSource,
     evaluate,
     init,
     InitError,
+    parse,
     type Bytecode,
+    type Nullary,
+    type Op,
 } from '../src/index.js';
+import { FOLD_OPS, foldSpec } from '../src/fold.js';
 
 /** Compile and fail the test on any diagnostic. */
 async function build(source: string): Promise<Bytecode> {
@@ -130,12 +135,15 @@ describe('outputs: fields', () => {
 
     test('each output compiles to its own leaf function', async () => {
         // One leaf per output, laid out first, in output order; the `let` functions follow.
-        const b = await build('out field a = 1\nlet f x = x\nout field b = 2');
+        const source = 'out field a = 1\nlet f x = x\nout field b = 2';
+        const b = await build(source);
         expect(b.outputs).toEqual([
             { name: 'a', type: 'field', func: 0, reads: [] },
             { name: 'b', type: 'field', func: 1, reads: [] },
         ]);
-        expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b', 'f']);
+        // Nothing calls `f`, so stage 5b takes it out of the layout. Without the fold it follows.
+        expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b']);
+        expect((await unfolded(source)).funcs.map((f) => f.name)).toEqual(['a', 'b', 'f']);
         // A leaf takes no parameter: it produces its value from the input record alone.
         expect(b.funcs[0].arity).toBe(0);
         expect(b.funcs[1].arity).toBe(0);
@@ -249,12 +257,16 @@ describe('objects', () => {
 
     test('a let named tree_1_z does not collide with the leaf of tree_1.z', async () => {
         // The ID terminal cannot spell a dot, so no user name can ever collide with a leaf.
-        const b = await build(`
+        const source = `
             static input { tree }
             let tree_1_z = 5
             object tree_1 = tree { z = tree_1_z() }
-        `);
-        expect(b.funcs.map((f) => f.name)).toEqual(['tree_1.z', 'tree_1_z']);
+        `;
+        const b = await build(source);
+        // The call folds and the `let` has no caller left, so the two names share the layout
+        // only without the fold.
+        expect((await unfolded(source)).funcs.map((f) => f.name)).toEqual(['tree_1.z', 'tree_1_z']);
+        expect(b.funcs.map((f) => f.name)).toEqual(['tree_1.z']);
         expect(run(b, [1]).tree_1).toEqual({ $kind: 1, z: 5 });
     });
 });
@@ -263,30 +275,37 @@ describe('objects', () => {
 
 describe('reads', () => {
     test('one object reads another object\'s property', async () => {
-        const b = await build(`
+        const source = `
             static input { tree }
             object tree_1 = tree { z = 20 }
             object hello = text("HELLO") { z = tree_1.z + 30 }
-        `);
+        `;
+        const b = await build(source);
         expect(run(b, [1]).tree_1).toEqual({ $kind: 1, z: 20 });
         expect(run(b, [1]).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
-        // The read is a plain call to the other leaf.
-        const call = b.code.find((o) => o.op === 'Call');
+        // The read is a plain call to the other leaf. `tree_1.z` is a constant, so stage 5b
+        // runs it at compile time and the reader holds one Push instead of the call.
+        const plain = await unfolded(source);
+        const call = plain.code.find((o) => o.op === 'Call');
         expect(call).toEqual({
             op: 'Call',
-            target: b.funcs.find((f) => f.name === 'tree_1.z')!.entry,
+            target: plain.funcs.find((f) => f.name === 'tree_1.z')!.entry,
             arity: 0,
             fpDelta: 0,
         });
+        expect(b.code.some((o) => o.op === 'Call')).toBe(false);
     });
 
     test('a field is read by its name', async () => {
-        const b = await build('out field base = 2\nout field doubled = base * 2');
+        const source = 'out field base = 2\nout field doubled = base * 2';
+        const b = await build(source);
         expect(run(b)).toEqual({ base: 2, doubled: 4 });
-        // The bare read costs a call to the leaf, and the leaf re-runs per read.
-        const call = b.code.find((o) => o.op === 'Call');
+        // The bare read costs a call to the leaf, and the leaf re-runs per read. A constant leaf
+        // is folded into its reader, so the call is on the unfolded build.
+        const plain = await unfolded(source);
+        const call = plain.code.find((o) => o.op === 'Call');
         expect(call && 'target' in call && call.target).toBe(
-            b.funcs.find((f) => f.name === 'base')!.entry,
+            plain.funcs.find((f) => f.name === 'base')!.entry,
         );
     });
 
@@ -740,10 +759,10 @@ describe('operators', () => {
         expect(run(await build('out field value = 16 / 4 / 2')).value).toBe(2);
     });
 
-    test('the parser groups, and the compiler emits that shape unsimplified', async () => {
-        // 2 + 3 * 4 reaches the compiler as 2 + (3 * 4). It is not folded to 14.
-        const b = await build('out field value = 2 + 3 * 4');
-        expect(b.code).toEqual([
+    test('the parser groups as 2 + (3 * 4), and the fold makes it one Push', async () => {
+        // 2 + 3 * 4 reaches the compiler as 2 + (3 * 4): emit pushes 2, then 3 × 4. Stage 5b
+        // then computes the whole expression, in that order.
+        expect((await unfolded('out field value = 2 + 3 * 4')).code).toEqual([
             { op: 'Push', value: 2 },
             { op: 'Push', value: 3 },
             { op: 'Push', value: 4 },
@@ -751,6 +770,9 @@ describe('operators', () => {
             { op: 'Add' },
             { op: 'Ret' },
         ]);
+        const b = await build('out field value = 2 + 3 * 4');
+        expect(b.code).toEqual([{ op: 'Push', value: 14 }, { op: 'Ret' }]);
+        expect(run(b).value).toBe(14);
     });
 
     test('power binds tighter than multiplication', async () => {
@@ -764,11 +786,16 @@ describe('operators', () => {
     });
 
     test('unary minus is one Neg, not a subtraction from zero', async () => {
-        expect((await build('out field value = -(3 - 5)')).code).toEqual([
+        expect((await unfolded('out field value = -(3 - 5)')).code).toEqual([
             { op: 'Push', value: 3 },
             { op: 'Push', value: 5 },
             { op: 'Sub' },
             { op: 'Neg' },
+            { op: 'Ret' },
+        ]);
+        // The fold computes the Neg too: `-0` is a value the result can carry (see `fold:`).
+        expect((await build('out field value = -(3 - 5)')).code).toEqual([
+            { op: 'Push', value: 2 },
             { op: 'Ret' },
         ]);
     });
@@ -893,11 +920,16 @@ describe('constants', () => {
     });
 
     test('pi and tau emit one Push each, with no call', async () => {
-        const b = await build('out field value = pi + tau');
-        expect(b.code).toEqual([
+        expect((await unfolded('out field value = pi + tau')).code).toEqual([
             { op: 'Push', value: Math.fround(Math.PI) },
             { op: 'Push', value: Math.fround(2 * Math.PI) },
             { op: 'Add' },
+            { op: 'Ret' },
+        ]);
+        const b = await build('out field value = pi + tau');
+        // The fold adds the two constants, in `f32`.
+        expect(b.code).toEqual([
+            { op: 'Push', value: Math.fround(Math.fround(Math.PI) + Math.fround(2 * Math.PI)) },
             { op: 'Ret' },
         ]);
         // No leaf and no call: a constant is not a function.
@@ -950,8 +982,7 @@ describe('implicit multiplication', () => {
     });
 
     test('compiles to an ordinary multiply', async () => {
-        const b = await build('out field value = 3(4)');
-        expect(b.code).toEqual([
+        expect((await unfolded('out field value = 3(4)')).code).toEqual([
             { op: 'Push', value: 3 },
             { op: 'Push', value: 4 },
             { op: 'Mul' },
@@ -1007,11 +1038,17 @@ describe('builtins', () => {
 
     test('each builtin is one instruction, and the last argument is on top', async () => {
         // Arguments are walked left to right, so mix(a, b, t) pushes a, b, t and then mixes.
-        expect((await build('out field value = mix(1, 2, 3)')).code).toEqual([
+        expect((await unfolded('out field value = mix(1, 2, 3)')).code).toEqual([
             { op: 'Push', value: 1 },
             { op: 'Push', value: 2 },
             { op: 'Push', value: 3 },
             { op: 'Mix' },
+            { op: 'Ret' },
+        ]);
+        // The fold computes the builtin on constants, with a round at each step:
+        // (1 - 3) * 1 = -2, 3 * 2 = 6, and -2 + 6.
+        expect((await build('out field value = mix(1, 2, 3)')).code).toEqual([
+            { op: 'Push', value: 4 },
             { op: 'Ret' },
         ]);
     });
@@ -1131,11 +1168,15 @@ describe('let … in', () => {
     });
 
     test('each let gets its own slot, in source order', async () => {
-        const b = await build('out field value = let a = 1 in let b = 10 in a - b');
+        const source = 'out field value = let a = 1 in let b = 10 in a - b';
+        // The slots are resolve's: two bindings, two slots, and the fold leaves the frame as is.
+        const b = await build(source);
         expect(run(b).value).toBe(-9);
         expect(b.funcs[0].frame).toBe(2);
-        const stores = b.code.filter((o) => o.op === 'StoreLocal');
-        expect(stores).toEqual([
+        // Both bindings are constant, so their stores leave the code (stage 5b). Without the
+        // fold they are there, one per binding, in source order.
+        expect(b.code.filter((o) => o.op === 'StoreLocal')).toEqual([]);
+        expect((await unfolded(source)).code.filter((o) => o.op === 'StoreLocal')).toEqual([
             { op: 'StoreLocal', index: 0 },
             { op: 'StoreLocal', index: 1 },
         ]);
@@ -1146,15 +1187,19 @@ describe('let … in', () => {
 
 describe('functions', () => {
     test('a direct call passes arguments through the frame', async () => {
-        const b = await build(`
+        const source = `
             let double a = a * 2
             out field value = double(21)
-        `);
+        `;
+        const b = await build(source);
         expect(run(b).value).toBe(42);
-        const call = b.code.find((o) => o.op === 'Call');
+        // The call, as emit and link make it. With constant arguments stage 5b runs the callee
+        // at compile time, so the call is on the unfolded build.
+        const plain = await unfolded(source);
+        const call = plain.code.find((o) => o.op === 'Call');
         expect(call).toEqual({
             op: 'Call',
-            target: b.funcs.find((f) => f.name === 'double')!.entry,
+            target: plain.funcs.find((f) => f.name === 'double')!.entry,
             arity: 1,
             fpDelta: 0, // the leaf has no frame of its own
         });
@@ -1170,12 +1215,14 @@ describe('functions', () => {
     });
 
     test('fpDelta is the caller frame size, so a caller with locals offsets the callee', async () => {
-        const b = await build(`
+        const source = `
             let twice a = a + a
             out field value = let k = 5 in twice(k)
-        `);
+        `;
+        const b = await build(source);
         expect(run(b).value).toBe(10);
-        const call = b.code.find((o) => o.op === 'Call');
+        const plain = await unfolded(source);
+        const call = plain.code.find((o) => o.op === 'Call');
         expect(call && 'fpDelta' in call && call.fpDelta).toBe(1);
     });
 
@@ -1190,12 +1237,14 @@ describe('functions', () => {
 
     test('fpDelta is patched after the whole body, so a later let still counts', async () => {
         // The call comes before the `let`, and the `let` sits deep in a branch arm.
-        const b = await build(`
+        const source = `
             let id a = a
             out field value = id(1) + (if 1 then let k = 2 in k else 0)
-        `);
+        `;
+        const b = await build(source);
         expect(run(b).value).toBe(3);
-        const call = b.code.find((o) => o.op === 'Call');
+        const plain = await unfolded(source);
+        const call = plain.code.find((o) => o.op === 'Call');
         expect(call && 'fpDelta' in call && call.fpDelta).toBe(1);
     });
 
@@ -1210,15 +1259,19 @@ describe('functions', () => {
     });
 
     test('jump targets are rebased into the function that holds them', async () => {
-        const b = await build(`
+        const source = `
             let f x = if x < 0 then 0 else x
             out field value = f(5) + f(-5)
-        `);
+        `;
+        const b = await build(source);
         expect(run(b).value).toBe(5);
-        const f = b.funcs.find((g) => g.name === 'f')!;
+        // Both calls have constant arguments, so `f` runs at compile time and leaves the
+        // layout. Its jumps, as link rebases them, are on the unfolded build.
+        const plain = await unfolded(source);
+        const f = plain.funcs.find((g) => g.name === 'f')!;
         expect(f.entry).toBeGreaterThan(0);
         for (let i = f.entry; i < f.entry + f.len; i++) {
-            const instr = b.code[i];
+            const instr = plain.code[i];
             if (instr.op === 'Jump' || instr.op === 'JumpIfFalse') {
                 expect(instr.target).toBeGreaterThan(i);
                 expect(instr.target).toBeLessThan(f.entry + f.len);
@@ -2544,5 +2597,673 @@ describe('a four-arm piecewise function', () => {
         expect(cosAt).toBeGreaterThan(0);
         const firstJump = b.code.find((o) => o.op === 'JumpIfFalse');
         expect(firstJump && 'target' in firstJump && firstJump.target).toBeLessThan(cosAt);
+    });
+});
+
+// ── the fold, stage 5b ──────────────────────────────────────────────────────────
+//
+// The fold changes code only into code that gives the same bits for every input
+// (`.claude/tasks/fold.md`, Decision). So each test here pins a code shape, and the two sweeps
+// compare the folded program with the unfolded one value by value.
+
+/** Compile with the fold off: the path a test compares the folded program with. */
+async function unfolded(source: string): Promise<Bytecode> {
+    const parsed = await parse(source);
+    if (!parsed.ok) throw new Error('expected a parse, got:\n  ' + parsed.errors.map((e) => e.message).join('\n  '));
+    const result = compile(parsed.ast, { fold: false });
+    if (!result.ok) {
+        throw new Error('expected a clean compile, got:\n  ' + result.errors.map((e) => e.message).join('\n  '));
+    }
+    return result.bytecode;
+}
+
+const push = (value: number): Op => ({ op: 'Push', value });
+const load = (index: number): Op => ({ op: 'LoadState', index });
+const RET: Op = { op: 'Ret' };
+
+/** Every example in `examples/`, by name, sorted. */
+async function exampleFiles(): Promise<string[]> {
+    return (await readdir(new URL('../examples/', import.meta.url)))
+        .filter((f) => f.endsWith('.moveby'))
+        .sort();
+}
+
+describe('fold: constants', () => {
+    test('4 + 3 is one Push', async () => {
+        const b = await build('out field value = 4 + 3');
+        expect(b.code).toEqual([push(7), RET]);
+        expect(run(b).value).toBe(7);
+    });
+
+    test('a constant on the left of an input is pushed first: (2 + 3) + x', async () => {
+        // Rule 1. A stack machine has no swap, so the 5 must go onto the stack before `x`.
+        const b = await build('state { x } out field value = (2 + 3) + x');
+        expect(b.code).toEqual([push(5), load(0), { op: 'Add' }, RET]);
+        expect(run(b, [1]).value).toBe(6);
+    });
+
+    test('a constant above an input folds: x + 2 * 3', async () => {
+        // Rule 3. The operation runs, with its one pending operand pushed.
+        const b = await build('state { x } out field value = x + 2 * 3');
+        expect(b.code).toEqual([load(0), push(6), { op: 'Add' }, RET]);
+        expect(run(b, [1]).value).toBe(7);
+    });
+
+    test('-(3 - 5) is Push 2', async () => {
+        const b = await build('out field value = -(3 - 5)');
+        expect(b.code).toEqual([push(2), RET]);
+    });
+
+    test('the fold keeps the instruction order: 16777216 + 1 + 1 is 16777216', async () => {
+        // `f32` rounds 2^24 + 1 to 2^24 at the first Add. A fold that added from the right
+        // would give 16777218.
+        const b = await build('out field value = 16777216 + 1 + 1');
+        expect(b.code).toEqual([push(16777216), RET]);
+    });
+
+    test('-0, NaN and the infinities travel as Push values: 1 / -0, 0 / 0, 1 / 0', async () => {
+        // `NUMBER` has no sign, so these values cannot be written as a literal. The fold is
+        // the first way they enter a `Push`.
+        const negZero = await build('out field value = -0');
+        // `toEqual` compares primitives with `Object.is`, so `-0` is not `0` here.
+        expect(negZero.code).toEqual([push(-0), RET]);
+        expect(Object.is(run(negZero).value, -0)).toBe(true);
+        const inv = await build('out field value = 1 / -0');
+        expect(inv.code).toEqual([push(-Infinity), RET]);
+        const nan = await build('out field value = 0 / 0');
+        expect(nan.code).toEqual([push(NaN), RET]);
+        expect(Number.isNaN(run(nan).value)).toBe(true);
+        const inf = await build('out field value = 1 / 0');
+        expect(inf.code).toEqual([push(Infinity), RET]);
+        // And the value survives the evaluator: the sign of the zero is the sign of the infinity.
+        expect(run(await build('out field value = 1 / -0 + 5')).value).toBe(-Infinity);
+    });
+
+    test('a transcendental stays an instruction: sin(0) is Push 0, Sin', async () => {
+        // OQ2 (b), owner 2026-11-30: `sin cos sqrt exp ^` are not in the fold's table.
+        const sin = await build('out field value = sin(0)');
+        expect(sin.code).toEqual([push(0), { op: 'Sin' }, RET]);
+        const pow = await build('out field value = 2 ^ 10');
+        expect(pow.code).toEqual([push(2), push(10), { op: 'Pow' }, RET]);
+        expect(run(pow).value).toBe(1024);
+        // A transcendental keeps its operands, and the arithmetic around it still folds. The
+        // three constants are flushed in stack order: a stack machine cannot reorder them.
+        const both = await build('out field value = 1 + 2 * sin(0)');
+        expect(both.code).toEqual([push(1), push(2), push(0), { op: 'Sin' }, { op: 'Mul' }, { op: 'Add' }, RET]);
+        expect(run(both).value).toBe(1);
+    });
+
+    test('the table of the fold equals the evaluator, bit for bit', () => {
+        const buf = new ArrayBuffer(4);
+        const bits = new Uint32Array(buf);
+        const view = new Float32Array(buf);
+        let seed = 20261130;
+        const next = (): number => {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            bits[0] = seed;
+            return view[0];
+        };
+        const specials = [
+            0, -0, NaN, Infinity, -Infinity, 1, -1, 2, -2, 0.5, 1e-45, -1e-45,
+            1.1754943508222875e-38, 3.4028234663852886e38, -3.4028234663852886e38, 16777216,
+        ].map(Math.fround);
+        const random = Array.from({ length: 2000 }, next);
+        const finite = specials.filter((v) => Number.isFinite(v));
+        const grid = [...specials, ...random];
+        // A uniform pick from the grid, for the random tuples.
+        let useed = 20261201;
+        const pick = (): number => {
+            useed = (useed * 1664525 + 1013904223) >>> 0;
+            return grid[Math.floor((useed / 4294967296) * grid.length)];
+        };
+
+        /** The value `evaluate` gives for one operation on `args`, in stack order. */
+        const throughEvaluator = (op: Nullary, args: number[]): number => {
+            const code: Op[] = [...args.map((value) => push(value)), { op }, RET];
+            const b: Bytecode = {
+                code,
+                funcs: [{ name: 'v', entry: 0, len: code.length, arity: 0, frame: 0 }],
+                stateArity: 0,
+                stateFields: [],
+                staticInputs: [],
+                blocks: [],
+                outputs: [{ name: 'v', type: 'field', func: 0, reads: [] }],
+            };
+            return run(b).v;
+        };
+
+        expect(FOLD_OPS).toHaveLength(19);
+        for (const op of FOLD_OPS) {
+            const spec = foldSpec(op)!;
+            // Every combination of the finite specials up to three wide, then random tuples
+            // from the whole grid: 20,000 per width. A unary operation also gets the grid itself.
+            const tuples: number[][] = [];
+            if (spec.pops === 1) for (const a of grid) tuples.push([a]);
+            const combos = (width: number, prefix: number[] = []): void => {
+                if (width === 0) {
+                    tuples.push(prefix);
+                    return;
+                }
+                for (const v of finite) combos(width - 1, [...prefix, v]);
+            };
+            if (spec.pops === 2) combos(2);
+            if (spec.pops === 3) combos(3);
+            for (let i = 0; i < 20000; i++) tuples.push(Array.from({ length: spec.pops }, pick));
+            for (const args of tuples) {
+                const got = spec.f(args);
+                const want = throughEvaluator(op, args);
+                if (!(Number.isNaN(got) && Number.isNaN(want)) && !Object.is(got, want)) {
+                    throw new Error(`${op}(${args.join(', ')}) gives ${got} in the fold, ${want} in the evaluator`);
+                }
+            }
+        }
+    });
+
+    test('a jump keeps a forward target: if x > 0 then 1 else 2', async () => {
+        const b = await build('state { x } out field value = if x > 0 then 1 else 2');
+        expect(b.code).toEqual([
+            load(0),
+            push(0),
+            { op: 'Gt' },
+            { op: 'JumpIfFalse', target: 6 },
+            push(1),
+            { op: 'Jump', target: 7 },
+            push(2),
+            RET,
+        ]);
+        b.code.forEach((instr, i) => {
+            if (instr.op === 'Jump' || instr.op === 'JumpIfFalse') {
+                expect(instr.target).toBeGreaterThan(i);
+                expect(instr.target).toBeLessThan(b.code.length);
+            }
+        });
+    });
+
+    test('two arms reach one join at the same height: (2 + 3) * (if x > 0 then 1 else 2)', async () => {
+        // Rule 7. Each arm pushes its own constant, so Proof A sees one height on each path.
+        const b = await build('state { x } out field y = (2 + 3) * (if x > 0 then 1 else 2)');
+        expect(b.code).toEqual([
+            push(5),
+            load(0),
+            push(0),
+            { op: 'Gt' },
+            { op: 'JumpIfFalse', target: 7 },
+            push(1),
+            { op: 'Jump', target: 8 },
+            push(2),
+            { op: 'Mul' },
+            RET,
+        ]);
+        expect(run(b, [1]).y).toBe(5);
+        expect(run(b, [-1]).y).toBe(10);
+    });
+
+    test('every example gives the same values without the fold, bit for bit', async () => {
+        // The gate of commitment 7: both paths over every example. Each frame changes a
+        // random subset of the slots, from a pool with both zeros, NaN and the infinities.
+        for (const file of await exampleFiles()) {
+            const source = await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8');
+            const folded = await build(source);
+            const plain = await unfolded(source);
+            const rand = seeded(20261130);
+            const statics = Object.fromEntries(folded.staticInputs.map((name) => [name, pooled(rand)]));
+            const a = init(folded, statics);
+            const b = init(plain, statics);
+            let state = Array.from({ length: folded.stateFields.length }, () => pooled(rand));
+            for (let frame = 0; frame < 200; frame++) {
+                state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
+                expect(same(a.draw(state), b.draw(state))).toBe(true);
+            }
+        }
+    });
+
+    test('no example is longer with the fold, and some are shorter', async () => {
+        // `delta.moveby` has no constant subexpression: `clock > 1`, `delta time`, `0`. No
+        // exact fold can shorten it. The others shrink where they hold a constant.
+        const shrunk: string[] = [];
+        for (const file of await exampleFiles()) {
+            const source = await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8');
+            const folded = (await build(source)).code.length;
+            const plain = (await unfolded(source)).code.length;
+            expect([file, folded]).toEqual([file, Math.min(folded, plain)]);
+            if (folded < plain) shrunk.push(file);
+        }
+        expect(shrunk.length).toBeGreaterThan(0);
+    });
+});
+
+/** Every jump of every function is forward, and lands inside its own function. Proof A's rule. */
+function expectForwardJumps(b: Bytecode): void {
+    for (const f of b.funcs) {
+        // The last instruction of a function is its Ret.
+        expect(b.code[f.entry + f.len - 1]).toEqual(RET);
+        b.code.slice(f.entry, f.entry + f.len).forEach((instr, i) => {
+            if (instr.op !== 'Jump' && instr.op !== 'JumpIfFalse') return;
+            const target = instr.target - f.entry;
+            if (target <= i || target >= f.len) {
+                throw new Error(`${f.name}: instruction ${i} jumps to ${target}, outside ${i + 1}..${f.len - 1}`);
+            }
+        });
+    }
+}
+
+describe('fold: bindings', () => {
+    test('a let of a constant folds into its body: let k = 4 + 3 in k * 2', async () => {
+        // Rules 4 and 5. The store and the load leave the code. The slot keeps its place in the
+        // frame: `frame` is what Proof B bounds, and it does not change.
+        const b = await build('out field y = let k = 4 + 3 in k * 2');
+        expect(b.code).toEqual([push(14), RET]);
+        expect(b.funcs[0].frame).toBe(1);
+        expect(run(b).y).toBe(14);
+    });
+
+    test('a let of an input stays: let k = position * 2 in k + 1', async () => {
+        const b = await build('state { position } out field y = let k = position * 2 in k + 1');
+        expect(b.code).toEqual([
+            load(0),
+            push(2),
+            { op: 'Mul' },
+            { op: 'StoreLocal', index: 0 },
+            { op: 'LoadLocal', index: 0 },
+            push(1),
+            { op: 'Add' },
+            RET,
+        ]);
+        expect(run(b, [3]).y).toBe(7);
+    });
+
+    test('a constant condition keeps one arm: if 1 > 0 then position else 0', async () => {
+        // Rule 6. The comparison folds, the JumpIfFalse and the arm with 0 leave the code.
+        const b = await build('state { position } out field y = if 1 > 0 then position else 0');
+        expect(b.code).toEqual([load(0), RET]);
+        expect(run(b, [7]).y).toBe(7);
+    });
+
+    test('a dead arm is not in the code: if 0 > 1 then 1 / 0 else position', async () => {
+        // Proof A rejects an instruction that nothing reaches, so the arm leaves. It held a
+        // division by zero, which is a value here and not an error, so nothing else changes.
+        const b = await build('state { position } out field y = if 0 > 1 then 1 / 0 else position');
+        expect(b.code).toEqual([load(0), RET]);
+        expect(run(b, [7]).y).toBe(7);
+    });
+
+    test('a constant condition folds through nesting and arithmetic', async () => {
+        // The join of the inner if has one path, so its constant stays pending across it.
+        const b = await build('state { x } out field y = (2 + 3) * (if 1 > 0 then 1 else x)');
+        expect(b.code).toEqual([push(5), RET]);
+        const nested = await build('state { x } out field y = if 1 > 0 then (if 0 > 1 then 1 else x) else 9');
+        expect(nested.code).toEqual([load(0), RET]);
+        expect(run(nested, [4]).y).toBe(4);
+    });
+
+    test('a WHEN that always holds: WHEN 1 > 0 { y = 5 }', async () => {
+        const on = await build('state { x } WHEN 1 > 0 { y = 5 } out field y = x');
+        expect(on.code).toEqual([push(5), RET]);
+        expect(run(on, [7]).y).toBe(5);
+        // A WHEN that never holds leaves the value of its target as it was.
+        const off = await build('state { x } WHEN 0 > 1 { y = 5 } out field y = x');
+        expect(off.code).toEqual([load(0), RET]);
+        expect(run(off, [7]).y).toBe(7);
+    });
+
+    test('a constant interpolate is one Push: interpolate 5: 0..10 -> 0..100', async () => {
+        // 56 instructions without the fold. Each of the three end-rule tests and the two
+        // progress tests folds, each dead arm leaves, and the arithmetic between them folds.
+        const b = await build('out field y = interpolate 5: 0..10 -> 0..100');
+        expect(b.code).toEqual([push(50), RET]);
+        expect((await unfolded('out field y = interpolate 5: 0..10 -> 0..100')).code).toHaveLength(56);
+    });
+
+    test('an interpolate with one input keeps its branches', async () => {
+        // The bounds are constant, so the `a == b` test of the end rule folds and its arms
+        // leave. The `x == a` test stays: it compares the input with a constant. The two progress
+        // tests read `u`, which reads `x`: they stay too. 56 instructions without the fold. The
+        // `x - a` of the progress is `x - 0`, an identity, so it is one load.
+        const b = await build('state { x } out field y = interpolate x: 0..10 -> 0..100');
+        expect(b.code).toHaveLength(30);
+        expect(b.code.filter((o) => o.op === 'Eq')).toHaveLength(1);
+        expect(b.code.filter((o) => o.op === 'JumpIfFalse')).toHaveLength(3);
+        expect(b.code.filter((o) => o.op === 'Jump')).toHaveLength(3);
+        expect(run(b, [-1]).y).toBe(0);
+        expect(run(b, [0]).y).toBe(0);
+        expect(run(b, [5]).y).toBe(50);
+        expect(run(b, [15]).y).toBe(100);
+        expectForwardJumps(b);
+    });
+
+    test('a dead arm that uses delta changes no snapshot', async () => {
+        // The arm with `delta s` never ran, before the fold or after. The block still turns on
+        // at its rising edge, and still reports its snapshot.
+        const b = await build('state { s } out field y = 0 WHEN s > 5 { y = if 0 > 1 then delta s else s }');
+        const leaf = b.funcs.find((f) => f.name === 'y')!;
+        expect(b.code.slice(leaf.entry, leaf.entry + leaf.len)).toEqual([
+            load(0),
+            push(5),
+            { op: 'Gt' },
+            { op: 'JumpIfFalse', target: 6 },
+            load(0),
+            { op: 'Jump', target: 7 },
+            push(0),
+            RET,
+        ]);
+        expect(b.blocks).toHaveLength(1);
+        const instance = init(b, {});
+        expect(instance.draw([3]).y).toBe(0);
+        expect(instance.snapshots()).toEqual([]);
+        expect(instance.draw([10]).y).toBe(10);
+        expect(instance.snapshots()).toEqual([{ at: expect.any(String), values: { s: 10 } }]);
+    });
+
+    test('a WHEN condition that always holds is one Push, and the block still steps', async () => {
+        const b = await build('state { s } out field y = 0 WHEN 1 > 0 { y = delta s }');
+        const cond = b.funcs[b.blocks[0].cond];
+        expect(b.code.slice(cond.entry, cond.entry + cond.len)).toEqual([push(1), RET]);
+        const instance = init(b, {});
+        expect(instance.draw([3]).y).toBe(0);
+        expect(instance.draw([8]).y).toBe(5);
+        expectForwardJumps(b);
+    });
+
+    test('every jump stays forward and inside its function', async () => {
+        for (const file of await exampleFiles()) {
+            expectForwardJumps(await build(await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8')));
+        }
+    });
+});
+
+/** The code of one function of a program. */
+function codeOf(b: Bytecode, name: string): Op[] {
+    const f = b.funcs.find((x) => x.name === name)!;
+    return b.code.slice(f.entry, f.entry + f.len);
+}
+
+/** The one call in a function's code. Its callee and its arity are checked, and the callee exists. */
+function theCall(b: Bytecode, caller: string, callee: string, arity: number): Op {
+    const calls = codeOf(b, caller).filter((o) => o.op === 'Call');
+    expect(calls).toHaveLength(1);
+    const call = calls[0];
+    expect(call.op === 'Call' && call.target).toBe(b.funcs.find((f) => f.name === callee)!.entry);
+    expect(call.op === 'Call' && call.arity).toBe(arity);
+    return call;
+}
+
+describe('fold: calls', () => {
+    test('a call with constant arguments folds: let f x = x * 2, then f(3)', async () => {
+        // Rule 9. The callee runs through the analysis with 3 in its frame.
+        const b = await build('let f x = x * 2\nout field value = f(3)');
+        expect(codeOf(b, 'value')).toEqual([push(6), RET]);
+        expect(run(b).value).toBe(6);
+        // Nothing else calls `f`, so it has no caller left and leaves the layout.
+        expect(b.funcs.map((f) => f.name)).toEqual(['value']);
+    });
+
+    test('a call of a call: let g x = x + 1, let f x = g(x) * 2, then f(3)', async () => {
+        const b = await build('let g x = x + 1\nlet f x = g(x) * 2\nout field value = f(3)');
+        expect(codeOf(b, 'value')).toEqual([push(8), RET]);
+        expect(run(b).value).toBe(8);
+    });
+
+    test('a call with an input argument stays: f(position)', async () => {
+        const b = await build('state { position }\nlet f x = x * 2\nout field value = f(position)');
+        expect(codeOf(b, 'value')).toEqual([load(0), theCall(b, 'value', 'f', 1), RET]);
+        expect(run(b, [5]).value).toBe(10);
+    });
+
+    test('a function that reads an input never folds: let f x = x + position, then f(3)', async () => {
+        // The callee's run meets a LoadState, so its result is unknown and the call stays.
+        const b = await build('state { position }\nlet f x = x + position\nout field value = f(3)');
+        expect(codeOf(b, 'value')).toEqual([push(3), theCall(b, 'value', 'f', 1), RET]);
+        expect(run(b, [10]).value).toBe(13);
+    });
+
+    test('a call with one unknown argument stays: f(3, x)', async () => {
+        const b = await build('state { x }\nlet f a b = a * b\nout field value = f(3, x)');
+        expect(codeOf(b, 'value')).toEqual([push(3), load(0), theCall(b, 'value', 'f', 2), RET]);
+        expect(run(b, [2]).value).toBe(6);
+    });
+
+    test('the same function folds at one site and stays at another: f(3) + f(x)', async () => {
+        const b = await build('state { x }\nlet f x = x * 2\nout field value = f(3) + f(x)');
+        expect(codeOf(b, 'value')).toEqual([push(6), load(0), theCall(b, 'value', 'f', 1), { op: 'Add' }, RET]);
+        expect(run(b, [1]).value).toBe(8);
+    });
+
+    test('a constant spring keeps its call: interpolate 5: 0..10 -> 0..100 [gentle]', async () => {
+        // The bounds fold and `u` is one Push. The helper runs `exp`, `cos` and `sin`, which
+        // are not in the fold's table (OQ2 b), so the call stays and gives the same value.
+        const source = 'out field y = interpolate 5: 0..10 -> 0..100 [gentle]';
+        const b = await build(source);
+        expect(codeOf(b, 'y')).toEqual([
+            push(100),
+            push(-100),
+            push(0.5),
+            theCall(b, 'y', '$spring_gentle', 1),
+            { op: 'Mul' },
+            { op: 'Add' },
+            RET,
+        ]);
+        expect(same(run(b).y, run(await unfolded(source)).y)).toBe(true);
+        // Past `b` the arm with the spring is dead, and the value is exactly `d` (handbook).
+        // The helper then has no caller left, and leaves the layout (phase 5: `fold: dead functions`).
+        const past = await build('out field y = interpolate 15: 0..10 -> 0..100 [gentle]');
+        expect(codeOf(past, 'y')).toEqual([push(100), RET]);
+        expect(past.funcs.map((f) => f.name)).toEqual(['y']);
+    });
+
+    test('a constant output folds into its reader', async () => {
+        // A leaf with no parameter is a call with no argument. Its run ends in a constant.
+        const b = await build('out field k = 4 + 3\nout field y = k * 2');
+        expect(codeOf(b, 'k')).toEqual([push(7), RET]);
+        expect(codeOf(b, 'y')).toEqual([push(14), RET]);
+        expect(run(b)).toEqual({ k: 7, y: 14 });
+    });
+
+    test('an output that reads an input is not folded into a reader', async () => {
+        const b = await build('state { x }\nout field k = x + 1\nout field y = k * 2');
+        expect(codeOf(b, 'y')).toEqual([theCall(b, 'y', 'k', 0), push(2), { op: 'Mul' }, RET]);
+        expect(run(b, [3])).toEqual({ k: 4, y: 8 });
+    });
+
+    test('a WHEN on an output stops the fold into a reader', async () => {
+        // The two arms of the WHEN give different constants, so the join is unknown.
+        const b = await build('state { x }\nout field k = 4\nWHEN x > 0 { k = 5 }\nout field y = k + 1');
+        expect(codeOf(b, 'y')).toEqual([theCall(b, 'y', 'k', 0), push(1), { op: 'Add' }, RET]);
+        expect(run(b, [1])).toEqual({ k: 5, y: 6 });
+        expect(run(b, [-1])).toEqual({ k: 4, y: 5 });
+    });
+
+    test('a sibling that is constant folds into its reader', async () => {
+        const b = await build('object o = thing(1) { a = 4 + 3, b = a * 2 }');
+        expect(codeOf(b, 'o.a')).toEqual([push(7), RET]);
+        expect(codeOf(b, 'o.b')).toEqual([push(14), RET]);
+        expect(run(b).o).toEqual({ $kind: 'thing', $args: [1], a: 7, b: 14 });
+    });
+
+    test('a diamond of constant calls runs each function once', async () => {
+        // Each level calls the one below twice. Without a result per callee and arguments, the
+        // runs would double per level: 2^24 at the top. The compile stays short.
+        const lines = ['let f0 x = x + 1'];
+        for (let i = 1; i < 24; i++) lines.push(`let f${i} x = f${i - 1}(x) + f${i - 1}(x)`);
+        lines.push('out field value = f23(0)');
+        const b = await build(lines.join('\n'));
+        expect(codeOf(b, 'value')).toEqual([push(2 ** 23), RET]);
+        expect(run(b).value).toBe(8388608);
+    });
+
+    test('a long chain of constant calls folds, and only the leaf stays', async () => {
+        // §3.5 depth. Each callee run recurses one level into the next, so the depth of the
+        // compile is the depth of the call graph. 300 is far past what a program writes.
+        const lines = ['let f0 x = x + 1'];
+        for (let i = 1; i < 300; i++) lines.push(`let f${i} x = f${i - 1}(x) + 1`);
+        lines.push('out field value = f299(0)');
+        const b = await build(lines.join('\n'));
+        expect(codeOf(b, 'value')).toEqual([push(300), RET]);
+        expect(b.funcs.map((f) => f.name)).toEqual(['value']);
+        expect(run(b).value).toBe(300);
+    });
+});
+
+describe('fold: identities', () => {
+    // Each identity is exact by IEEE 754, on both evaluators. Measured 2026-11-30 on
+    // 1,000,020 TypeScript values and 1,000,016 Rust values: 0 mismatches for the five, and
+    // `x + 0` differs at one value, `-0`.
+    const state = 'state { x } out field v = ';
+    const at = (b: Bytecode, x: number): number => run(b, [x]).v;
+    // Exact `f32` values: the evaluator rounds a state value through `f32`, so a value that is
+    // not one already would differ from itself before any identity applies.
+    const exact = [-0, 0, NaN, Infinity, -Infinity, 3.5, 1e-45, 16777216, 1.1754943508222875e-38].map(Math.fround);
+
+    test('x * 1, 1 * x, x / 1 and x - 0 are x, bit for bit', async () => {
+        for (const expression of ['x * 1', '1 * x', '1x', 'x / 1', 'x - 0', 'x - -0']) {
+            const b = await build(state + expression);
+            expect([expression, ...codeOf(b, 'v')]).toEqual([expression, load(0), RET]);
+            for (const x of exact) {
+                expect([expression, x, Object.is(at(b, x), x)]).toEqual([expression, x, true]);
+            }
+        }
+    });
+
+    test('-(-x) is x, and a third Neg stays', async () => {
+        const twice = await build(state + '-(-x)');
+        expect(codeOf(twice, 'v')).toEqual([load(0), RET]);
+        for (const x of exact) expect([x, Object.is(at(twice, x), x)]).toEqual([x, true]);
+        expect(at(twice, -3)).toBe(-3); // the identity: two negations give x back
+        const thrice = await build(state + '- - -x');
+        expect(codeOf(thrice, 'v')).toEqual([load(0), { op: 'Neg' }, RET]);
+        expect(at(thrice, 3)).toBe(-3);
+    });
+
+    test('an identity applies to a constant that propagation brought, and folds with constants', async () => {
+        const b = await build(state + 'let k = 1 in x * k');
+        expect(codeOf(b, 'v')).toEqual([load(0), RET]);
+        expect(at(b, 3)).toBe(3);
+        // `1 * k` with k unknown: the 1 is dropped before the load, the Mul after it.
+        const c = await build(state + 'let k = x * 2 in 1 * k');
+        expect(codeOf(c, 'v')).toEqual([load(0), push(2), { op: 'Mul' }, { op: 'StoreLocal', index: 0 }, { op: 'LoadLocal', index: 0 }, RET]);
+        expect(at(c, 3)).toBe(6);
+        // Constants fold as arithmetic: no identity is needed.
+        expect(codeOf(await build(state + '5 * 1'), 'v')).toEqual([push(5), RET]);
+        expect(codeOf(await build(state + '0 - 0'), 'v')).toEqual([push(0), RET]);
+    });
+
+    test('identities chain: (1 * x) * 1, and x / 1 / 1', async () => {
+        expect(codeOf(await build(state + '(1 * x) * 1'), 'v')).toEqual([load(0), RET]);
+        expect(codeOf(await build(state + 'x / 1 / 1'), 'v')).toEqual([load(0), RET]);
+        expect(codeOf(await build(state + 'x * 1 * 2'), 'v')).toEqual([load(0), push(2), { op: 'Mul' }, RET]);
+    });
+
+    test('x + 0, 0 + x, 0 - x, x * 0, x ^ 1 and 1 / x stay as written', async () => {
+        // `-0 + 0` is `+0`. `0 - 0` is `+0`, where `Neg 0` is `-0`. `Infinity * 0` is `NaN`.
+        // `^` is not in the fold's table at all. `1 / x` stays: the look-ahead of `1 * x` is
+        // for the product alone (negative control NC10, 2026-11-30).
+        const stays: [string, Op[], number, number][] = [
+            ['x + 0', [load(0), push(0), { op: 'Add' }, RET], -0, 0],
+            ['0 + x', [push(0), load(0), { op: 'Add' }, RET], -0, 0],
+            ['0 - x', [push(0), load(0), { op: 'Sub' }, RET], 0, 0],
+            ['x * 0', [load(0), push(0), { op: 'Mul' }, RET], Infinity, NaN],
+            ['x ^ 1', [load(0), push(1), { op: 'Pow' }, RET], 3, 3],
+            ['1 / x', [push(1), load(0), { op: 'Div' }, RET], 4, 0.25],
+        ];
+        for (const [expression, code, x, value] of stays) {
+            const b = await build(state + expression);
+            expect([expression, ...codeOf(b, 'v')]).toEqual([expression, ...code]);
+            const got = at(b, x);
+            const equal = Number.isNaN(value) ? Number.isNaN(got) : Object.is(got, value);
+            expect([expression, equal]).toEqual([expression, true]);
+        }
+    });
+
+    test('1 * x with a compound x stays: the 1 cannot be dropped under several instructions', async () => {
+        // The look-ahead of `1 * x` reaches one push. A sum is more, so the Mul runs.
+        const b = await build('state { x, y } out field v = 1 * (x + y)');
+        expect(codeOf(b, 'v')).toEqual([push(1), load(0), load(1), { op: 'Add' }, { op: 'Mul' }, RET]);
+        expect(run(b, [1, 2]).v).toBe(3);
+        const neg = await build(state + '1 * -x');
+        expect(codeOf(neg, 'v')).toEqual([push(1), load(0), { op: 'Neg' }, { op: 'Mul' }, RET]);
+        expect(at(neg, 3)).toBe(-3);
+    });
+});
+
+describe('fold: dead functions', () => {
+    /** Each Call lands on the entry of a function, and each output and each block names one. */
+    function expectClosed(b: Bytecode): void {
+        const entries = new Set(b.funcs.map((f) => f.entry));
+        for (const instr of b.code) {
+            if (instr.op === 'Call') expect(entries.has(instr.target)).toBe(true);
+        }
+        const named = [
+            ...b.outputs.flatMap((o) => (o.type === 'field' ? [o.func] : o.properties.map((p) => p.func))),
+            ...b.blocks.map((x) => x.cond),
+        ];
+        for (const i of named) expect(i >= 0 && i < b.funcs.length).toBe(true);
+    }
+
+    test('a let with no caller left leaves the program: let f x = x * 2, then f(3)', async () => {
+        const b = await build('let f x = x * 2\nout field value = f(3)');
+        expect(b.funcs.map((f) => f.name)).toEqual(['value']);
+        expect(run(b).value).toBe(6);
+        expectClosed(b);
+    });
+
+    test('the spring helper of a constant spring interpolate stays: its call survives', async () => {
+        const b = await build('out field y = interpolate 5: 0..10 -> 0..100 [gentle]');
+        expect(b.funcs.map((f) => f.name)).toEqual(['y', '$spring_gentle']);
+        expectClosed(b);
+    });
+
+    test('the spring helper of a dead arm leaves the program', async () => {
+        const b = await build('out field y = interpolate 15: 0..10 -> 0..100 [gentle]');
+        expect(b.funcs.map((f) => f.name)).toEqual(['y']);
+        expect(run(b).y).toBe(100);
+    });
+
+    test('a let that one reader still calls stays, and so does the let it calls', async () => {
+        // `f` is called with an input by `b`, and `f` calls `g`. The call to `f` from `a` folded.
+        const b = await build(
+            'state { x }\nlet g x = x + 1\nlet f x = g(x) * 2\nout field a = f(3)\nout field b = f(x)',
+        );
+        expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b', 'g', 'f']);
+        expect(codeOf(b, 'a')).toEqual([push(8), RET]);
+        expect(codeOf(b, 'f')).toEqual([
+            { op: 'LoadLocal', index: 0 },
+            theCall(b, 'f', 'g', 1),
+            push(2),
+            { op: 'Mul' },
+            RET,
+        ]);
+        expect(run(b, [1])).toEqual({ a: 8, b: 4 });
+        expectClosed(b);
+    });
+
+    test('a block condition stays, even when it folds to a constant', async () => {
+        // The instance runs each block condition once per frame, by its index in the table.
+        const b = await build('state { s } out field y = 0 WHEN 1 > 0 { y = delta s }');
+        expect(b.funcs.map((f) => f.name)).toEqual(['y', '$when_0']);
+        expect(b.blocks.map((x) => x.cond)).toEqual([1]);
+        expect(codeOf(b, '$when_0')).toEqual([push(1), RET]);
+        expect(init(b, {}).draw([3]).y).toBe(0);
+        expectClosed(b);
+    });
+
+    test('two spring helpers, one in a dead arm: one stays, and the other call still resolves', async () => {
+        const b = await build(
+            'state { x }\nout field a = interpolate 15: 0..10 -> 0..100 [gentle]\nout field b = interpolate x: 0..10 -> 0..100 [stiff]',
+        );
+        expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b', '$spring_stiff']);
+        expect(codeOf(b, 'b').filter((o) => o.op === 'Call')).toEqual([theCall(b, 'b', '$spring_stiff', 1)]);
+        expectForwardJumps(b);
+        expectClosed(b);
+    });
+
+    test('every example is closed: each Call resolves, and nothing is longer than without the fold', async () => {
+        for (const file of await exampleFiles()) {
+            const source = await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8');
+            const b = await build(source);
+            const plain = await unfolded(source);
+            expectClosed(b);
+            expectForwardJumps(b);
+            expect(b.funcs.length).toBeLessThanOrEqual(plain.funcs.length);
+            expect(b.code.length).toBeLessThanOrEqual(plain.code.length);
+        }
     });
 });

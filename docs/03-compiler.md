@@ -14,31 +14,33 @@ bytecode. It allocates freely, and it produces diagnostics rather than throwing.
 
 ## Contents
 
-- [01 · The five stages](#01--the-five-stages)
+- [01 · The stages](#01--the-stages)
 - [02 · Stage 1 · collect](#02--stage-1--collect)
 - [03 · Stage 3 · acyclic, and why it runs third](#03--stage-3--acyclic-and-why-it-runs-third)
 - [04 · Stages 2 and 4 · check and emit](#04--stages-2-and-4--check-and-emit)
 - [05 · How each form is emitted](#05--how-each-form-is-emitted)
 - [06 · Frame layout](#06--frame-layout)
-- [07 · Stage 5 · link](#07--stage-5--link)
-- [08 · A worked compile](#08--a-worked-compile)
-- [09 · The diagnostic contract](#09--the-diagnostic-contract)
+- [07 · Stage 5b · fold, exactly](#07--stage-5b--fold-exactly)
+- [08 · Stage 5 · link](#08--stage-5--link)
+- [09 · A worked compile](#09--a-worked-compile)
+- [10 · The diagnostic contract](#10--the-diagnostic-contract)
 
 ---
 
-## 01 · The five stages
+## 01 · The stages
 
 `compile` takes a parsed AST and returns bytecode or a list of diagnostics.
-`src/compile.ts:120`
+`src/compile.ts`
 
 ```mermaid
 flowchart TD
   A["AST<br/><i>from Langium</i>"] --> S1
 
-  S1["<b>1 collect</b><br/>state fields · functions · params<br/><code>compile.ts:123</code>"]
-  S3["<b>3 acyclic</b><br/>reject recursion by name<br/><code>compile.ts:151</code>"]
-  S24["<b>2+4 check &amp; emit</b><br/>one walk per function<br/><code>compile.ts:170</code>"]
-  S5["<b>5 link</b><br/>lay out · rebase jumps · patch calls<br/><code>compile.ts:178</code>"]
+  S1["<b>1 collect</b><br/>state fields · functions · params"]
+  S3["<b>3 acyclic</b><br/>reject recursion by name"]
+  S24["<b>2+4 check &amp; emit</b><br/>one walk per function"]
+  S5b["<b>5b fold</b><br/>constants · dead code<br/><code>src/fold.ts</code>"]
+  S5["<b>5 link</b><br/>lay out · rebase jumps · patch calls"]
   OUT(["Bytecode<br/>code · funcs · stateArity · stateFields"])
   ERR(["Diagnostic[]"])
 
@@ -50,35 +52,39 @@ flowchart TD
   G2 -->|no| S24
   S24 --> G3{"errors?"}
   G3 -->|yes| ERR
-  G3 -->|no| S5
+  G3 -->|no| S5b
+  S5b --> S5
   S5 --> OUT
 ```
 
 **Fig 1** The stage numbers are not the execution order. `acyclic` runs before `check` because it
 needs only names, and a cycle makes every later diagnostic noise.
-`src/compile.ts:151`
 
 | Stage | Reads | Writes | Rejects |
 |-------|-------|--------|---------|
-| 1 collect | AST declarations | field names, a name→declaration map | duplicate names, a missing or parameterised `main`, two `state` declarations |
+| 1 collect | AST declarations | field names, a name→declaration map | duplicate names, a missing output, two `state` declarations |
 | 3 acyclic | the name map | nothing | a cycle in the call graph, named |
 | 2+4 check and emit | one function body | that function's instructions | unknown names, wrong arity, a function used as a value, a number called as a function |
+| 5b fold | every function's instructions | shorter instructions, and a layout without the functions that have no caller | nothing |
 | 5 link | every function's instructions | one `code` array and a `funcs` table | nothing. Stage 5 cannot fail. |
 
-> ### Stage 4 does not simplify the arithmetic
+> ### Stage 5b folds, exactly
 >
-> The compiler lowers and emits. It does not distribute, collect terms, or fold constants. The
-> shape the author wrote is the shape that runs.
+> The compiler changes code only into code that gives the **same bits for every input**. Stage 5b
+> computes a constant in `f32`, one instruction at a time, with the arithmetic of
+> `src/evaluate.ts`, in the order of the instructions. So `4 + 3` is `Push 7`, and a constant is
+> the value the evaluator gave for the same bits. §07 states the rules.
 >
-> That looks like a missed optimisation. It is a deliberate choice with a stated cost.
+> The stage **never reassociates, distributes or cancels**. `f32` addition is **not** associative,
+> so `(a + b) + c` stays in that order. `x + 0` stays, because `-0 + 0` is `+0`. `x * 0` stays,
+> because `Infinity * 0` is `NaN`.
 >
-> An algebraic simplifier reassociates. `f32` addition is **not** associative, so
-> `(a + b) + c` and `a + (b + c)` can differ in the last bit. A reader who compares the source to
-> the behaviour would then have to account for the difference, and that cost is paid on every
-> future read.
+> `sin`, `cos`, `sqrt`, `exp` and `^` are not folded on constants. `evaluate` rounds them from
+> `f64` and the Rust runtime computes them in `f32`, so a constant of one host can differ from the
+> other in the last bit (owner, 2026-11-30).
 >
-> `CLAUDE.md` §10 commitment 7 records the rule and the gate it would need: a simplifier must come
-> with a bit-for-bit comparison of both paths over every example.
+> The gate of each new optimization is a bit-for-bit comparison of both paths over every example.
+> `CLAUDE.md` §10 commitment 7 records the rule. `.claude/tasks/fold.md` states the rules in full.
 
 ---
 
@@ -264,7 +270,62 @@ slots, which none does yet.
 
 ---
 
-## 07 · Stage 5 · link
+## 07 · Stage 5b · fold, exactly
+
+One pass over the code of each function, between emit and link. `src/fold.ts`. The stage cannot
+fail: its output is bytecode of the same instruction set, and the Rust runtime proves it again
+before anything runs.
+
+```
+  analysis: nothing is emitted          synthesis: the new code
+  ──────────────────────────────        ─────────────────────────────────────
+  walk the instructions in order        walk the reachable instructions in order
+  a stack slot: known or unknown        pending = the known values that are not
+  a frame slot: known or unknown                on the stack yet, on top
+  every jump goes forward, so           rule 1  an unknown push flushes pending
+  one walk fills each join              rule 2  an operation on pending only: compute
+  a known condition runs one path       rule 3  an operation on an unknown: flush, emit
+                                        rule 6  a known condition: one arm
+  out, for each instruction:            rule 7  a join of two paths: flush
+    reachable, and what is known        rule 8  Ret: flush
+                                        out: shorter code, jump targets renumbered
+```
+
+**What it does.**
+
+| the source | the code | why it is exact |
+|------------|----------|-----------------|
+| `4 + 3`, `-(3 - 5)`, `clamp(5, 0, 1)` | computed, one `Push` | the arithmetic of the evaluator, in `f32`, in the order of the instructions |
+| `let k = 4 + 3 in k * 2` | `Push 14`. No store, no load | each slot has one store, and the analysis knows the slot from there |
+| `let f x = x * 2` … `f(3)` | `Push 6`. The callee ran at compile time, with 3 in its frame | the callee's code runs through the analysis, with no input read |
+| `out field k = 4 + 3` … `k * 2` | `Push 14` in the reader | a leaf is a call with no argument |
+| `if 1 > 0 then a else b` | `a` alone | Proof A rejects an instruction that nothing reaches, so the other arm leaves |
+| a `let` that no output and no block condition reaches | not in `funcs` | nothing can call it |
+| `x * 1`, `1 * x`, `x / 1`, `x - 0`, `-(-x)` | `x` | IEEE 754 makes each identity exact. Measured on 1,000,020 values in each evaluator |
+
+**What it leaves**, because the result would differ in the last bit or in a value:
+
+| the source | the code | the value that forbids the shortcut |
+|------------|----------|--------------------------------------|
+| `x + 0`, `0 + x` | kept | `-0 + 0` is `+0` |
+| `0 - x` | kept | `0 - 0` is `+0`, and `-0` is `-0` |
+| `x * 0` | kept | `Infinity * 0` is `NaN` |
+| `(a + b) + c` | kept, in that order | `16777216 + 1 + 1` is `16777216`, and not `16777218` |
+| `sin(0)`, `2 ^ 10` | kept | `^` and the four functions are not in the fold's table |
+| `1 * (x + y)` | kept | the `1` cannot be dropped under several instructions |
+
+**Reading folded code.** Predict the code in three steps. Fold each expression whose operands are
+all constants, from left to right, with a round at each step. Carry a constant into the body of
+its `let`, into a call whose arguments are all constant, and out of a constant output into its
+readers. Drop the arm a constant condition does not pick. What remains is what runs.
+
+**The switch.** `compile(ast, { fold: false })` turns the stage off. Only the tests pass it, to
+compare both paths over every example, bit for bit. `compileSource` does not pass it, and a host
+gets no option.
+
+---
+
+## 08 · Stage 5 · link
 
 Three jobs. `src/compile.ts:178`
 
@@ -289,7 +350,7 @@ stage 4.
 
 ---
 
-## 08 · A worked compile
+## 09 · A worked compile
 
 Source:
 
@@ -321,7 +382,7 @@ program.
 
 ---
 
-## 09 · The diagnostic contract
+## 10 · The diagnostic contract
 
 The compiler returns diagnostics. It does not throw on bad input. A throw means a compiler bug.
 `src/compile.ts:77`

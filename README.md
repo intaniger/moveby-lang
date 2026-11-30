@@ -48,7 +48,7 @@ the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 |------|-----|
 | [1 Overview](docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
 | [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `delta`, `interpolate`, grammar, precedence, the twelve builtins |
-| [3 Compiler](docs/03-compiler.md) | the six stages, frame layout, the diagnostic contract |
+| [3 Compiler](docs/03-compiler.md) | the stages, the exact fold, frame layout, the diagnostic contract |
 | [4 Bytecode](docs/04-bytecode.md) | all 32 instructions, the block table, and their stack effects |
 | [5 Verification](docs/05-verification.md) | Proof A, Proof B, the block-table check, the twenty-five error codes |
 | [6 Runtime](docs/06-runtime.md) | the dispatch loop, the snapshot step, a traced frame, the four guarantees |
@@ -74,7 +74,8 @@ Breaking any of them invalidates a proof in `runtime/src/verify.rs`.
 ```
 src/                     the compiler — Langium front end, TypeScript
   moveby-lang.langium           the grammar; the header states the invariants
-  compile.ts             six stages: collect, resolve, acyclic, emit, link
+  compile.ts             collect, resolve, acyclic, check, emit, link
+  fold.ts                stage 5b: the exact fold — constants, dead code, five identities
   evaluate.ts            a reference evaluator, plus init/draw for static inputs
   index.ts               parse + compile; the only call a host needs
   generated/             Langium output — committed, never hand-edited
@@ -186,7 +187,7 @@ answers. Until one is chosen, the language stays single-type.
 ## Status
 
 A scaffold, and green: 142 front-end tests, 39 runtime tests, 4 differential tests, 1 doctest.
-The grammar, the six compiler stages, both proofs, the evaluator and the differential harness
+The grammar, the compiler stages and the fold, both proofs, the evaluator and the differential harness
 are in place. A program states its results as outputs — fields and objects — with `static
 input` values bound at init, dotted reads across outputs, `WHEN` overrides, and `delta f` in a
 block value: the change of a state field since the block turned on, with the snapshot table

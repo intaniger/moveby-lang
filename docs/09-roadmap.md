@@ -308,7 +308,7 @@ Each row is a thing a reader might expect, with the reason it is absent.
 | Lazy evaluation | A thunk is a heap object, and the runtime has no allocator. | Nothing in sight. A strict language with no effects loses little. |
 | Short-circuit `&&` and `||` | Every expression in the language is total, so skipping an arm saves time and changes no result. | Integer division. A trapping arm would make short-circuiting a correctness feature, not a cost feature. |
 | Strings, arrays, records as values | The language computes one number. Part 1 §01. | A different project. |
-| An algebraic simplifier | It reassociates, and `f32` addition is not associative. Part 3 §01. | A measured need. The gate is a bit-for-bit comparison over every example. |
+| Reassociation, and the identities that are not exact | They change the last bit: `f32` addition is not associative, and `-0 + 0` is `+0`. Part 3 §01. | An owner ruling. The exact fold is built (Part 3 §07, 2026-11-30). Its gate is a bit-for-bit comparison of both paths over every example. |
 | A garbage collector | Nothing allocates. | Any of the three rows above it. |
 
 > ### The invariants are not preferences, and that is why this table is short

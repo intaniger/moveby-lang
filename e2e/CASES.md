@@ -386,6 +386,172 @@ carried since `state-to-outputs`. The README's Status counts were stale before t
 the earlier walks recorded. `cargo test` stops at the first failing target, so a red
 differential hides the unit tests of that run; the control above ran the unit test on its own.
 
+## Constant folding
+
+Stage 5b (`src/fold.ts`, `fold.md`, 2026-11-30) computes a constant in `f32`, one instruction at
+a time, with the arithmetic of `src/evaluate.ts`, and never regroups an expression. The suite
+cannot read an instruction, so each row pins a value at an edge where a fold that took a shortcut
+would give another number. The code shapes are in vitest, `test/compile.test.ts`, in the blocks
+named `fold:`. The rows are written phase by phase with the build, as the delta rows were.
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| FOLD-01 | `4 + 3`, a constant expression | `7` | fold.feature |
+| FOLD-02 | `16777216 + 1 + 1`: `f32` rounds `2^24 + 1` to `2^24` at the first `Add` | `16777216`. A fold that added from the right would give `16777218` (`NUM-03`) | fold.feature |
+| FOLD-03 | `1 / -0`: a folded `-0` in a `Push`, which no literal can spell | `-Infinity`, the sign of the zero (`NUM-09`) | fold.feature |
+| FOLD-04 | `0 / 0`: a folded `NaN` | `NaN` | fold.feature |
+| FOLD-05 | `2 ^ 10` and `4 + 3` in two properties of an object with a call kind | `x` is `1024` (not folded: `^` stays an instruction), `y` is `7`, `$kind` and `$args` as declared | fold.feature |
+| FOLD-06 | `clamp(2 + 3, 0, 4)`: a builtin on a folded argument | `4` | fold.feature |
+| FOLD-07 | a `WHEN` whose condition folds to true (`1 > 0`) | the override's value, `7`, at every state | fold.feature |
+| FOLD-08 | `let k = 4 in k + 3`: a binding of a constant | `7` | fold.feature |
+| FOLD-09 | `interpolate 5: 0..10 -> 0..100`: a constant `interpolate` is one `Push` | `50`, the handbook rule (`u = 0.5`, `c + (d - c) * u`) | fold.feature |
+| FOLD-10 | a dead arm that uses `delta` (`if 0 > 1 then delta s else s` in a `WHEN` value) | `y` is `0` while the block is off and `s` when it is on. The arm never ran. The snapshot after the rising edge is pinned in vitest (`fold: bindings`): no sentence reaches `snapshots()` | fold.feature |
+| FOLD-11 | `interpolate 5: 0..10 -> 0..100 [gentle]`: a constant spring. The call to the helper stays (`exp cos sin` are not folded) | the same frame as `interpolate x: … [gentle]` at `x = 5`. No handbook number settles a spring mid-move, so the oracle is the other spelling of one meaning (§3.11) | fold.feature |
+| FOLD-12 | `interpolate 15: 0..10 -> 0..100 [gentle]`: a constant spring past `b`. The arm with the spring is dead | exactly `100`, `d` (handbook, Curves) | fold.feature |
+| FOLD-13 | a constant output with two readers (`k = 4 + 3`, `y = k * 2`, `z = k + 1`) | `7`, `14`, `8` | fold.feature |
+| FOLD-14 | a `let` with constant arguments that reads a constant output (`let f x = x + k`, `f(1)`) | `8` | fold.feature |
+| FOLD-15 | `x * 1` at `x = -0`: an exact identity keeps the sign of the zero | `-0` (IEEE 754-2019 §6.3, `NUM-09`) | fold.feature |
+| FOLD-16 | `x - 0` at `x = -0`: `-0 - 0` is `-0` | `-0` | fold.feature |
+| FOLD-17 | `x + 0` at `x = -0`: not an identity. `-0 + 0` is `+0`, so the operation stays | `0` | fold.feature |
+| FOLD-18 | §3.1 overflow of a constant product: a decimal above the range of `f32`, times 2 | `Infinity` (IEEE 754, default overflow result; `NUM-05`) | fold.feature |
+| FOLD-19 | §3.1 underflow of a constant quotient: below the smallest subnormal | `0`, the sign of a positive numerator | fold.feature |
+| FOLD-20 | §3.1 underflow of a negative constant quotient | `-0`: the sign survives the underflow (`NUM-09`) | fold.feature |
+| FOLD-21 | §3.1 and §3.4, the truth edge of a folded condition: `0 / 0` | `NaN` is true: the arm for true (`DELTA-03`) | fold.feature |
+| FOLD-22 | the truth edge: `1 - 1`, a folded `+0` | false: the arm for false | fold.feature |
+| FOLD-23 | the truth edge: `-0` | false: the arm for false | fold.feature |
+| FOLD-24 | §3.4, a `WHEN` whose condition folds to false, with a `delta` block | the override never applies: `y` keeps its base value. The block keeps its table entry and stays off (`fold.md`, Non-goals). That it never reports a snapshot is in vitest | fold.feature |
+| FOLD-25 | §3.6, a static input in a constant context (`k * 2`), then a second init | a static input is a slot, not a constant: `6`, then `8` after the new init | fold.feature |
+| FOLD-26 | §3.7, the same state twice on a folded program | the same frame; and `42` | fold.feature |
+| FOLD-27 | §3.8 stage order: an unknown name inside an arm the fold would drop, with its good twin beside it | the good twin gives `1`; the bad one fails with `unknown name` | fold.feature |
+| FOLD-28 | §3.8 stage order: a cycle whose calls all have constant arguments, with an acyclic twin beside it | the twin gives `8`; the cycle fails with `is recursive` | fold.feature |
+| FOLD-29 | §3.10 a reader declared before its constant source | `y` is `14`, `k` is `7` | fold.feature |
+| FOLD-30 | §3.10 a chain of three constant outputs | `5`, `10`, `11` | fold.feature |
+| FOLD-31 | §3.10 a reader of an overridden output with a constant base | the reader keeps its call: `y` is `6` when the block is on and `5` when it is off | fold.feature |
+| FOLD-32 | §3.5 width: five hundred constant terms | `500` | fold.feature |
+| FOLD-33 | §3.4 `interpolate 0: 0..10 -> 0..100`: a constant input at `a` | exactly `c`, `0` (handbook, Interpolate) | fold.feature |
+| FOLD-34 | `interpolate 10: 0..10 -> 0..100`: at `b` | exactly `d`, `100` (handbook) | fold.feature |
+| FOLD-35 | `interpolate -5: 0..10 -> 0..100`: below `a` | `c`, `0` (handbook) | fold.feature |
+| FOLD-36 | the code shapes: each rule of `fold.md`, a `Push` per constant, a dead arm, a dead store, a dead function, each jump forward | the listings in `fold.md` | n/a: no sentence reads an instruction. `test/compile.test.ts`, `fold: constants`, `fold: bindings`, `fold: calls`, `fold: identities`, `fold: dead functions` |
+| FOLD-37 | the fold's arithmetic against the evaluator, operation by operation, on a grid with `±0`, `NaN`, the infinities and the edges of `f32` | bit for bit | n/a: a value through the API covers one program, not the table. `test/compile.test.ts`, `fold: constants` |
+| FOLD-38 | both paths over every example, and the differential's own sample grid from the folded and the unfolded compiler | `Object.is` per value | n/a: the suite cannot compile with the fold off. `test/compile.test.ts`, `fold: constants`; the grid script is in the session log |
+| FOLD-39 | `snapshots()` after a dead `delta` arm, and for a block that never turns on | the snapshot of the rising edge, and none | n/a: no sentence reaches `snapshots()`. `test/compile.test.ts`, `fold: bindings` |
+| FOLD-40 | §3.5 depth: a chain of 300 calls with constant arguments; a diamond of 24 levels | compiles, and gives the value | n/a: a timing case. `test/compile.test.ts`, `fold: calls` |
+| FOLD-41 | §3.11 the limit of `1 * x`: a compound right operand (`1 * (x + y)`, `1 * -x`) | the `Mul` stays | n/a: a code shape. `test/compile.test.ts`, `fold: identities` |
+| FOLD-42 | the five identities on the Rust side, by bits | 0 mismatches on 1,000,016 values (rustc 1.94.1, 2026-11-30) | n/a: a one-off measurement, recorded on the board. IEEE 754 fixes the result of `*`, `/`, `-` and negation |
+| FOLD-43 | §3.2 names: no row | — | n/a: the fold adds no name and reads no table keyed by a name. Its results are kept in an array, by callee and argument values |
+
+### How the Constant-folding rows were derived
+
+By `METHODOLOGY.md` §1→§7, across the five phases of `.claude/tasks/fold.md`, built on the
+owner's executive order (R8, standing deferral), 2026-11-30, after `leaf-memo` reached
+`implemented`. Rows `FOLD-01`–`17` were written with the phases; the matrix walk of §3 closed the
+set (`FOLD-18`–`35`) and named what the suite cannot reach (`FOLD-36`–`43`). The fold adds no
+language form: the grammar and `src/generated` are untouched, so the form card (§2.1), the syntax
+rows (§3.3) and §3.12 have no row. The stage order (§2.2) and the name resolution (§2.4) do not
+change: the fold runs after every check and reads no name table. Values come from the handbook's
+arithmetic and its rules for `WHEN`, `interpolate` and the truth edge, from `CLAUDE.md` §10 (one
+number type, per-step `f32`) and from IEEE 754 through the operators. No expected value was
+copied from a run of the code under test. Where no source settles a number — a spring in the
+middle of its move — the row compares two spellings of one meaning (`FOLD-11`), as `INT-25` does.
+
+**Coverage.** The §3 matrix, over the one surface the plan touched, a constant in each construct
+the compiler lowers:
+
+- §3.1 numbers: `FOLD-01`, `02` (the rounding edge, at the first `Add`), `03`, `04`, `19`, `20`
+  (`-0`, `NaN`, and a zero from underflow with each sign), `18` (overflow), `21`–`23` (the truth
+  edge of a folded condition: `NaN` is true, both zeros are false).
+- §3.2 names: `FOLD-43`. The fold keeps its results in an array, so an inherited name reaches no
+  new table.
+- §3.3 syntax: no row. No form was added.
+- §3.4 edges of a choice: `FOLD-07` (a `WHEN` that always holds), `10` (a dead arm that uses
+  `delta`), `24` (a `WHEN` that never holds), `12`, `33`–`35` (`interpolate` with a constant
+  input at `a`, below `a`, at `b`, past `b`), `21`–`23`.
+- §3.5 size: `FOLD-32` (width: five hundred terms). Depth is `FOLD-42`.
+- §3.6 host input: `FOLD-25` (a static input is a slot, not a constant; a second init).
+- §3.7 lifecycle and purity: `FOLD-26`. The fold adds no state; the `PURE` rows and `MEMO` rows
+  stay green with no edit.
+- §3.8 stage order: `FOLD-27` (an unknown name inside an arm the fold would drop), `28` (a cycle,
+  though each call has a constant argument). Each has its good twin in the same scenario.
+- §3.9 the result contract: `FOLD-05` (`$kind`, `$args`, two properties). The fold changes no
+  key.
+- §3.10 values from other values: `FOLD-13`, `14`, `29` (the reader before its source), `30` (a
+  chain), `31` (an overridden source is not constant).
+- §3.11 two ways to one result: `FOLD-11`.
+- §3.12 a form added: no row.
+
+**Traceability.** Each requirement of `fold.md` and the rows that prove it: `4 + 3` is one
+`Push` (`FOLD-01`, `36`); the instruction order (`FOLD-02`, `36`); `-0`, `NaN` and the infinities
+as `Push` values (`FOLD-03`, `04`, `19`, `20`); a constant through a `let`, an `interpolate`
+slot, a call and a constant output (`FOLD-08`, `09`, `11`, `13`, `14`, `29`, `30`, `33`–`35`);
+one arm for a known condition and no unreachable instruction (`FOLD-07`, `21`–`24`, `36`, and
+the Rust differential, which rejects an unreachable instruction); no `LoadLocal` for a binding of
+a constant (`FOLD-36`); a function with no caller leaves (`FOLD-36`); the five identities and the
+four forms that stay (`FOLD-15`–`17`, `39`, `41`); both paths over every example and over the
+differential's grid (`FOLD-38`); the table against the evaluator (`FOLD-37`); each value pinned
+before the fold is the same (`NUM-03` and `NUM-09`, green with no edit); the Rust runtime
+verifies and runs the folded examples (the differential, 12 tests, and `FOLD-38`); no sentence
+added (the vocabulary is unchanged, 14 registrations). Each scenario carries one row id, and
+`npm run cases:check` reads both directions.
+
+**Gaps.** `GAP-06` is new: a catalogue row whose id is not of the form `XX-99` is skipped by
+`cases:check` with no report (`e2e/scripts/cases.mjs:14`, `:22`). Eight `n/a` rows of this walk
+were invisible to the count until they were numbered. P3: a row that names a feature file is still
+caught through its scenario. Not repaired here: the checker is outside the RFC.
+
+**Defects.** None in the compiler or the runtime from this walk. One in the agent's own analysis
+was found before any gate, by a smoke run: `result` began as `UNKNOWN`, the value that also means
+"no `Ret` reached yet", so `meet` answered unknown for every function and no call folded. The
+phase-3 tests pin it now. No board id: the defect never reached a commit.
+
+**Disagreements** between the RFC and the tree, each with the source that won:
+
+1. The RFC asked that each example be shorter. `examples/delta.moveby` holds no constant
+   subexpression and keeps its 28 instructions. The tree won; the RFC now asks that no example is
+   longer, and that some are shorter.
+2. The RFC asked that the regenerated differential keep its committed sample values. The file is
+   git-ignored (`.gitignore:12`) and was never committed. The check now reads the grid from both
+   compilers (`FOLD-38`).
+3. The RFC's worked example said `Push 6` where `(2 + 3) * (if 1 > 0 then 1 else x)` is `5`.
+   Arithmetic won; corrected.
+4. The RFC numbered the identity rows `FOLD-14`–`16`. The constant spring took two rows, so they
+   are `FOLD-15`–`17`.
+
+**Negative controls**, each run once, each red where it had to be, each reverted (the stage file
+compared equal to its saved copy afterwards):
+
+- NC1, `Add` without its round: `the fold keeps the instruction order` and the table test, red.
+- NC2, the pending constant pushed after the unknown: the rule-1 shape and the two-arm join, red.
+- NC3, the analysis not condition-sensitive: seven `fold: bindings` tests, red.
+- NC4, `x + 0` taken for an identity: the stay-as-written test, red.
+- NC5, no flush at a join of two paths: the forward-jump test, the two-arm join, and the sweep
+  over every example, red.
+- NC6 and NC7, the helpers: `expectForwardJumps` throws on a backward jump; `theCall` fails on a
+  wrong callee and on a wrong arity (a temporary test, since removed).
+- NC8, `FOLD-02` with `16777218` in place of `16777216`: the scenario fails with "value is
+  16777216, expected 16777218".
+- NC9, NC5's fault through the Rust differential: six tests red, three examples rejected with
+  `height_mismatch`.
+- NC10, the look-ahead of `1 * x` widened to the quotient: red on `1 / x` — only once that case
+  was in the test (finding 1).
+- NC11, only the roots kept: four `fold: dead functions` tests, red.
+- NC12, a callee run that ignores its frame: five `fold: calls` tests, red.
+
+**Test-design findings.**
+
+1. A presence beside an absence. The first run of NC10 passed: no test pinned `1 / x` staying,
+   so a wrong look-ahead was invisible. `1 / x` joined the stay-as-written cases.
+2. Values that are not `f32`. A test used `1e-45` and `16777217` as edge values. The evaluator
+   rounds a state value through `f32`, so each differed from itself before any identity applied.
+   The test now rounds its values first.
+3. An expected array that a stack machine cannot produce. A hand-written listing put a constant
+   below an operand emitted later. The stage was right and the listing wrong.
+4. `toEqual` and `-0`. `toEqual` compares primitives with `Object.is`, so it tells `-0` from `0`;
+   `toBeCloseTo` would not. The fold tests use `toEqual` on whole arrays for this reason.
+5. The checker's silence (GAP-06).
+
+**Faults in the tree that this change did not cause.** D10, D12, `INT-26`, `INT-45` and
+`GAP-01`–`05` stand as before.
+
 ## Inputs and init
 
 | id | case | expected | covered by |
@@ -1027,6 +1193,7 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |
 | GAP-04 | a static value of the wrong type, such as `null` or a string | gap P3: the TypeScript types forbid it, and `init` does not check it |
 | GAP-05 | the `at` of a diagnostic | gap P3: no sentence reads it |
+| GAP-06 | a catalogue row whose id is not of the form `XX-99`: `cases:check` skips it and reports nothing (`e2e/scripts/cases.mjs:14`, `:22`) | gap P3: found 2026-11-30, when eight `FOLD-N` rows were invisible to the count. A row that names a feature file is still caught, through its scenario; an `n/a` or `gap` row of another shape is not. No test for the checker |
 | NA-12 | `stats()` is a fresh copy, and a later `draw` does not change it | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-13 | a host that writes into its state array between two draws, or into a frame it was given | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-14 | a state value that changes only below `f32` precision; an extra state value that changes | n/a: the state table rounds to `f32`, and sends exactly the declared fields. `test/compile.test.ts`, `draw skips unchanged leaves` |

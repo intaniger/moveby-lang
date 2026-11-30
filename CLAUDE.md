@@ -733,11 +733,13 @@ them for simpler code, name the trade-off and let the owner decide.
    backward jump. `verify` rejects one. This is a fail-loud requirement, not a simplification:
    a backward jump in untrusted bytecode is an infinite loop in the evaluator.
 
-7. **The compiler does not simplify the arithmetic.** It lowers and emits; the shape the author
-   wrote is the shape that runs. An algebraic simplifier reassociates, `f32` addition is not
-   associative, and a reader comparing source to behaviour would then have to account for the
-   difference. If a simplifier is ever added, the gate is a bit-for-bit comparison of both paths
-   over every example.
+7. **The compiler changes code only into code that gives the same bits for every input.** Stage
+   5b, `src/fold.ts`, computes in `f32`, one instruction at a time, with the arithmetic of
+   `src/evaluate.ts`, in the order of the instructions. It never reassociates, distributes or
+   cancels: `f32` arithmetic is not associative, and `-0 + 0` is `+0`. `sin`, `cos`, `sqrt`,
+   `exp` and `^` are not folded, because the two evaluators can differ in the last bit there
+   (owner, 2026-11-30). The gate of each new optimization is a bit-for-bit comparison of both
+   paths over every example. `.claude/tasks/fold.md` states the rules.
 
 8. **Every error is a compile-time or verify-time error.** The exceptions are
    `EvalError::StateTooShort`, a property of the call, and `InitError` with the stable code
@@ -768,7 +770,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 |----|---------|-------|
 | `G` | grammar | `src/moveby-lang.langium` — **requires `npm run langium:generate` after any edit** |
 | `g` | generated parser | `src/generated/**` — machine-written; never hand-edit |
-| `C` | compiler | `src/compile.ts` — the six stages: collect, resolve, acyclic, emit, link |
+| `C` | compiler | `src/compile.ts` — the seven stages: collect, resolve, acyclic, check, emit, fold (5b), link — and `src/fold.ts`, stage 5b |
 | `F` | front-end API | `src/index.ts`, `src/evaluate.ts` |
 | `W` | wasm backend | `src/wasm.ts` — bytecode to one WebAssembly module per program, and its loader |
 | `R` | runtime: ops | `runtime/src/op.rs` — the instruction set |

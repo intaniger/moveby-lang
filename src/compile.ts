@@ -1,6 +1,6 @@
 // The compiler: a `moveby-lang` source file becomes bytecode the Rust runtime can verify and run.
 //
-// Six stages. Each one names what it rejects, because every error in this language is a
+// Seven stages. Each one names what it rejects, because every error in this language is a
 // compile-time error — the runtime's only run-time faults are an input record that is too short
 // and a static value missing at init.
 //
@@ -9,13 +9,14 @@
 //   3. acyclic    reject recursion over the resolved edges, so the frame bound is provable
 //   4. check      arity, and the first-order rule
 //   5. emit       walk each function body to postfix, with jump placeholders
+//   5b fold       compute the constants, and drop the code that cannot run
 //   6. link       lay the functions out, then patch call targets and jump offsets
 //
 // Stages 2 and 4 run inside one pass over every unit; the order of the reports is stage 3
-// first, then the rest. Stage 5 does NOT simplify the arithmetic. The shape the author wrote
-// is the shape that runs. That is deliberate: an algebraic simplifier reassociates, `f32`
-// addition is not associative, and a reader comparing source to behaviour would have to
-// account for the difference.
+// first, then the rest. Stage 5b changes code only into code that gives the same bits for every
+// input (commitment 7): it computes in `f32`, one instruction at a time, with the arithmetic of
+// `src/evaluate.ts`, and it never reassociates. The shape the author wrote is no longer the
+// shape that runs; `.claude/tasks/fold.md` states the rules, and `src/fold.ts` applies them.
 
 import type {
     Expression,
@@ -47,6 +48,7 @@ import {
     isStaticDecl,
     isWhenDecl,
 } from './generated/ast.js';
+import { foldStage } from './fold.js';
 
 // ── the instruction set, mirroring runtime/src/op.rs ────────────────────────────
 
@@ -61,7 +63,7 @@ export type Op =
     | { op: Nullary };
 
 /** Every operation that carries no immediate. */
-type Nullary =
+export type Nullary =
     | 'Add' | 'Sub' | 'Mul' | 'Div' | 'Mod' | 'Pow' | 'Neg'
     | 'Sin' | 'Cos' | 'Sqrt' | 'Abs' | 'Sign' | 'Exp'
     | 'Max' | 'Min' | 'Step' | 'Mix' | 'Clamp' | 'Select'
@@ -544,8 +546,16 @@ function ifElse(condition: Expression, whenTrue: Expression, whenFalse: Expressi
 
 // ── the compiler ────────────────────────────────────────────────────────────────
 
-export function compile(ast: AstProgram): CompileResult {
+/**
+ * Compile a parsed program.
+ *
+ * `fold` turns stage 5b off. Only the tests pass it: they compare both paths over every
+ * example, bit for bit, which is the gate commitment 7 names. A host gets no option, and
+ * `compileSource` does not pass it.
+ */
+export function compile(ast: AstProgram, options: { fold?: boolean } = {}): CompileResult {
     const errors: Diagnostic[] = [];
+    const fold = options.fold ?? true;
 
     // ── 1. collect ──────────────────────────────────────────────────────────
     const stateDecls = ast.declarations.filter(isStateDecl) as StateDecl[];
@@ -737,8 +747,8 @@ export function compile(ast: AstProgram): CompileResult {
     }
 
     // One function for the condition of each block that uses `delta`. The instance runs it
-    // once per frame, before the leaves run; the leaf still carries the condition inline
-    // (commitment 7). `$` is outside `ID`, so no program can name one.
+    // once per frame, before the leaves run; the leaf still carries the condition inline.
+    // `$` is outside `ID`, so no program can name one.
     const condUnits: EmitUnit[] = deltaBlocks.map((b) => ({
         name: `$when_${b.index}`,
         params: [],
@@ -951,13 +961,30 @@ export function compile(ast: AstProgram): CompileResult {
     const springs = Object.keys(SPRINGS).filter((curve) =>
         [...resolved.values()].some((r) => r.callees.has(springHelper(curve))),
     );
-    const linkOrder = [...allUnits.map((u) => u.name), ...springs.map(springHelper)];
+    let linkOrder = [...allUnits.map((u) => u.name), ...springs.map(springHelper)];
     const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
     for (const unit of allUnits) {
         const r = resolved.get(unit.name)!;
         emitted.set(unit.name, emitFunction(unit, r, linkOrder, errors));
     }
     for (const curve of springs) emitted.set(springHelper(curve), springFunction(curve));
+
+    // ── 5b. fold ────────────────────────────────────────────────────────────
+    // Each function's code with its constants computed and its dead code gone (`src/fold.ts`).
+    // Nothing here can fail: the result is bytecode of the same instruction set. The roots are
+    // the functions a host runs by name, each output leaf and each block condition; a function
+    // that no root reaches has no caller left, and leaves the layout.
+    if (fold) {
+        const roots = [
+            ...outputDecls.flatMap((d) =>
+                isFieldDecl(d) ? [d.name] : d.properties.map((p) => `${d.name}.${p.name}`),
+            ),
+            ...deltaBlocks.map((b) => `$when_${b.index}`),
+        ];
+        const stage = foldStage(emitted, linkOrder, roots);
+        for (const [name, e] of stage.folded) emitted.set(name, e);
+        linkOrder = stage.linkOrder;
+    }
 
     // ── 6. link ─────────────────────────────────────────────────────────────
     const layout: Func[] = [];

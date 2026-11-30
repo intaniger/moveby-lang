@@ -403,8 +403,10 @@ None.
 - **Commitments 4 and 5, first-order and acyclic.** They are the premise of `readSets` and of
   `Verified::reads`: every
   `Call` target is known, and the walk ends. A plan that adds indirect calls must revisit it.
-- **Commitment 7, no simplification.** A skip returns the value that the same code computed
-  from the same bits. Nothing is reassociated. The equivalence test checks this bit for bit.
+- **Commitment 7, exact optimization only** (its text of 2026-11-30, `fold.md`). A skip returns
+  the value that the same code computed from the same bits. Nothing is reassociated. The
+  equivalence test checks this bit for bit. Stage 5b (`src/fold.ts`) removes a `LoadState` only
+  from an arm that does not run, so a read-set can only get smaller.
 - **Commitment 8, no draw-time error.** The cache adds no throw. The only throw stays the short
   state, checked before the cache.
 - **§10, "no state carried between calls".** The language stays a pure function. The state

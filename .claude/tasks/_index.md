@@ -14,6 +14,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [leaf-memo](leaf-memo.md) | `implemented` | 5 | 3 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md` + `CLAUDE.md` §10; ph3 `E` `D` + `runtime/src/lib.rs` | ph1: for `MEMO-24`'s `y = if a > 0 then 0 else b`, which slots are in `y`'s read-set, and which frame would show a stale `y` if `readSets` stopped at the first `JumpIfFalse`? · ph2: if the seed put every leaf's stored value into the memo, changed leaves too, what would `o.v` be in `PURE-01`'s frame "c", and which of its checks goes red? · ph3: `Verified::reads` walks the code and reads no set from `Program`. If its walk skipped `Call`, what would `reads(walk)` give for `examples/delta.moveby`, and what would a host that trusts it keep stale? |
 | [mod-pi-tau](mod-pi-tau.md) | `implemented` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? · ph3: why is `-1 % 3` equal to 2, and which oscillator breaks if it were −1? |
 | [delta](delta.md) | `implemented` | 7 | 6 of 6 | — | `G` `g` `C` `F` `T` `A` `R` `V` `E` `D` `X`; ph6 also `CLAUDE.md` §10 + `docs/02`, `04`, `05`, `06` + `README.md` | ph1: what `delta time` gives on the second frame after a falling edge · ph2: which block runs first when the second block in the file feeds the first · ph3: which slots `step` writes for a block that is off · ph4: why `position - 50` and `delta position` differ under `position > 50` · ph5: what `snapshots()` gives after a falling edge · ph6: which two frames of one program can differ for the same `state` |
+| [fold](fold.md) | `implemented` | 6 | 5 of 5 | — | `C` (`src/compile.ts` + the new `src/fold.ts`) `T` `A` `D` (regen every phase); ph1 also `CLAUDE.md` §10 (commitment 7 + surface `C`); ph5 also `docs/03-compiler.md` + `docs/04-bytecode.md` + `docs/09-roadmap.md` + `README.md` + the `src/index.ts` header comment + the commitment-7 lines of `leaf-memo.md` and `wasm-backend.md` | ph1: for `(2 + 3) + position`, is `Push 5` emitted before or after `LoadState 0`, and which rule of `fold.md` forces the order? · ph2: in `let k = 4 + 3 in k * 2`, the `StoreLocal` leaves the code. What makes that safe, and what breaks when one binding can store twice? · ph3: `let f x = x * 2`, then `f(position)`. Why does the call stay? · ph4: `x + 0` stays. Name one value of `x` for which `x + 0` is not `x`. · ph5: a program has one `let`, called once with a constant argument, and nothing else calls it. Which function leaves `funcs`, and why does no index in `outputs` move? |
 | [vscode-extension](vscode-extension.md) | `implemented` | 8 | 1 of 1 | — | `S` `T` (`test/editor.test.ts` only); ph1 also `CLAUDE.md` §10 + `.gitignore` | ph1: in `moveby.tmLanguage.json`, the `builtins` rule sits before `function-call` — what color does `sin(30)` get, and which rule would win if the two swapped? |
 | [vscode-lsp](vscode-lsp.md) | `verified:1` | 7 | 1 of 3 | ph2/ph3 on `fold` at a boundary (worktree only on the owner's order) | `S` `T` (`test/editor.test.ts`); ph2 `C` `F` `T` (`test/compile.test.ts`); ph3 also `package.json`+`package-lock.json` | ph1: the outline and completion both read `scanDeclarations` — clicking the outline entry for `bird` selects which characters, and which provider consumes `objects[].properties`? |
 
@@ -118,6 +119,116 @@ build: 198,393 finite `f32` pairs, `rem_euclid` against the TS arm mirrored in `
 mismatches. Final gate: 153 TS + 1403 scenarios + 271 catalogue rows + 42 runtime + 5
 differential + 1 doctest, with `cases:check` and `test:expected-failures` green. Four negative
 controls run and reverted. **T8, then T9, wait on the owner.**
+
+`fold`: written 2026-11-30 from the owner's order ("Disregards **architectural commitment 7**. I
+want constant folding optimization and similar optimization approaches that a good compiler would
+normally do as well"). **OQ1–3 answered 2026-11-30 (T1), folded (T2). OQ = ∅. Awaiting T3:** (a)
+the exact set, five phases · (b) arithmetic only — `sin cos sqrt exp ^` stay instructions, so
+`2 ^ 10` stays `Push 2, Push 10, Pow` and a constant spring `interpolate` keeps its `Call` · (a)
+the rule is "exact optimization only" (the new commitment-7 text is in `fold.md`, Decision).
+Shape: one new stage 5b, `src/fold.ts`, between emit and link; a
+constant is computed with the arithmetic of `src/evaluate.ts`, in `f32`, instruction by
+instruction; nothing is reassociated; no instruction changes; `runtime/src` untouched; the
+differential is regenerated in every phase and its sample values must not move. Measured before
+the plan: `4 + 3` is 4 instructions; the six examples are 382 instructions; the five identities
+are exact on 1,000,020 `f32` values, `x + 0` fails at `-0` (`fold.md`, Context). Priority 6 is
+the agent's proposal. **Collides live with `leaf-memo`** on `C` `T` `A` `D` + `CLAUDE.md` §10 +
+`docs/04-bytecode.md`: `leaf-memo` is `in-progress:3` in this tree with uncommitted edits in
+`src/compile.ts`, `test/compile.test.ts`, `e2e/` and the docs. `fold` waits on `leaf-memo`
+reaching a boundary, or on a worktree — **cleared the same evening**: `leaf-memo` reached
+`implemented` and was committed (`b594a19`). `leaf-memo` landed first on purpose: `fold` ph3
+regenerates the differential that `leaf-memo` ph3 extends, and the fold makes read-sets smaller.
+Decision page published in the thread on 2026-11-30; the plan file is the source of truth.
+
+**Executive order 2026-11-30 (R8), `fold`:** T3+T4 compressed, standing deferral over every phase,
+then the verification stage. Pre-flight at 22:28: OQ = ∅ passes. No live collision: `leaf-memo` is
+`implemented` and committed (`b594a19`), `vscode-extension` is `implemented`, and nobody writes
+(newest source mtime 22:27:42, `CLAUDE.md`, a one-line `S` row). Baseline `npm run check` green on
+Node 22.18.0 before any edit (213 TS + 1468 scenarios + 333 rows + 33 expected failures + 55
+runtime + 12 differential + 1 doctest). `proposed → in-progress:1` (T3+T4 compressed). Standing
+deferral over every phase; `npm run check` at every boundary; each comprehension question is
+booked into `D`. No commit ordered.
+Phase 1 built 2026-11-30: `src/fold.ts` (the analysis, the synthesis, rules 1, 2, 3, 7 and 8, a
+table of 19 operations; a `Call` is copied), stage 5b in `compile`, `compile(ast, { fold })`,
+`export type Nullary`; the header and the `commitment 7` comment in `src/compile.ts`; commitment 7
+and surface `C` in `CLAUDE.md`; five emit-shape tests re-pinned on the unfolded build;
+`fold: constants` (12 tests); `fold.feature` rows `FOLD-01`–`06`. Gate: vitest `fold: constants`
+12/12, then the differential regenerated and green (12 + 55 + 1), then `npm run check` green
+(225 TS + 1474 scenarios + 339 rows + 33 expected failures). The differential's own grid, from
+both compilers: 5,213 cells, 0 mismatches. `verified:1` on the test gate alone (deferral), then
+`in-progress:2`. Three findings of the build, each written into the RFC: the differential file is
+git-ignored (`.gitignore:12`), so no committed value exists to compare against, and the grid is
+read from both compilers instead; `examples/delta.moveby` has no constant subexpression, so "each
+example is shorter" became "no example is longer"; in phase 1 only `interpolate` (205 → 203) and
+`oscillate` (50 → 48) shrink.
+Phase 2 built 2026-11-30: rules 4, 5 and 6. The analysis is condition-sensitive — a
+`JumpIfFalse` on a known value propagates only the path that runs, so a dead arm is unreachable
+and the synthesis does not emit it (Proof A rejects unreachable code); a join with one path keeps
+its pending constant; `compact` also drops a jump that lands on itself. One emit-shape test
+(`each let gets its own slot`) re-pinned on the unfolded build; `fold: bindings` (11 tests);
+rows `FOLD-07`–`10`. Gate: vitest `fold:` 23/23, the differential regenerated and green, the
+grid from both compilers 5,213 cells 0 mismatches (`interpolate` 205 → 131), `npm run check`
+green (242 TS + 1478 scenarios + 343 rows + 33 expected failures). `verified:2` on the test gate
+alone (deferral), then `in-progress:3`. One slip in the RFC corrected: `(2 + 3) * (if 1 > 0
+then 1 else x)` is `Push 5`, not `Push 6`.
+Phase 3 built 2026-11-30: rule 9. A `Call` with only known arguments runs its callee through the
+analysis, on the code as emit wrote it; one result per callee and per argument values (a diamond
+of 24 levels compiles in 5 ms). A constant leaf folds into each reader. The build found one defect
+in the agent's own analysis and repaired it before any gate: `result` started as `UNKNOWN`, the
+same value as "no `Ret` reached yet", so `meet` returned unknown for every function and no call
+folded (a smoke run, not a test, found it; the phase tests pin it now). Five emit-shape tests
+re-pinned on the unfolded build (`a field is read by its name`, `one object reads another
+object's property`, `a direct call passes arguments through the frame`, the two `fpDelta` tests);
+`fold: calls` (12 tests); rows `FOLD-11`–`14`. Gate: vitest `fold:` 35/35, the differential
+regenerated and green, the grid 5,213 cells 0 mismatches, `npm run check` green (254 TS + 1482
+scenarios + 347 rows + 33 expected failures). `verified:3` on the test gate alone (deferral),
+then `in-progress:4`. Row numbers moved by one against the RFC: the constant spring is two rows
+(`FOLD-11` by the INT-25 oracle, `FOLD-12` exactly `d` past `b`), so the identities are
+`FOLD-15`–`17`.
+Phase 4 built 2026-11-30: the five identities. `x * 1`, `x / 1` and `x - 0` apply where the
+constant is the pending right operand; `1 * x` by a one-instruction look-ahead at the pending 1
+(a compound right operand such as `1 * (x + y)` or `1 * -x` keeps its Mul, stated in the tests);
+`-(-x)` by a peephole on the last emitted instruction. `x + 0`, `0 + x`, `0 - x`, `x * 0` and
+`x ^ 1` stay, each pinned at `-0`, `0`, `Infinity`. The Rust measurement of the board: rustc
+1.94.1, 1,000,016 `f32` values, 0 mismatches for the five, 1 for `x + 0` at `-0`. `fold:
+identities` (6 tests); rows `FOLD-15`–`17`. Gate: vitest `fold:` 41/41, the differential
+regenerated and green, the grid 5,213 cells 0 mismatches, `npm run check` green (260 TS + 1485
+scenarios + 350 rows + 33 expected failures). `verified:4` on the test gate alone (deferral),
+then `in-progress:5`.
+Phase 5, the build, 2026-11-30: a function that no output and no block condition reaches leaves
+the layout (`foldStage` takes the roots; the `Call` placeholders are numbered again on copies).
+Four layout tests re-pinned, three on the unfolded build (`each output compiles to its own leaf
+function`, `a let named tree_1_z does not collide`, `jump targets are rebased`), and the phase-3
+assertion that kept `f` in the table. `fold: dead functions` (7 tests). Gate: vitest 254/254 for
+the file, the differential regenerated and green, the grid 5,213 cells 0 mismatches, `npm run
+check` green (267 TS + 1485 scenarios + 350 rows + 33 expected failures). `verified:5` on the
+test gate alone (deferral). The verification stage follows before `implemented`.
+Phase 5, the handbook, 2026-11-30: `docs/03-compiler.md` (stage 5b in Fig 1 and the table, the
+callout "Stage 5b folds, exactly", a new §07 with the two tables and how to read folded code, the
+sections after it renumbered), `docs/09-roadmap.md` (the row on reassociation), `README.md` (three
+stage lists), the `src/index.ts` header, and the commitment-7 lines of `leaf-memo.md` and
+`wasm-backend.md`.
+**Verification stage, 2026-11-30 (T7):** the `e2e/METHODOLOGY.md` §1→§7 walk. The fold adds no
+language form, so §2.1, §3.3 and §3.12 have no row. The §3 matrix closed the catalogue:
+`FOLD-18`–`35` (overflow, underflow with each sign, the truth edge of a folded condition, a
+`WHEN` that never holds with a `delta` block, a static input, purity, stage order twice, reads
+before and after a source, a chain, an overridden source, width, `interpolate` at its three
+edges), and `FOLD-36`–`43` are `n/a` rows that name the vitest block or the measurement that
+owns each. One new gap, **`GAP-06`** (P3): `cases:check` skips a row whose id is not `XX-99`
+and reports nothing — eight `FOLD-N` rows were invisible to the count until numbered. Not
+repaired: outside the RFC. Twelve negative controls, each red where it had to be and reverted,
+the stage file compared equal afterwards: NC1 `Add` without its round (2 red), NC2 the pending
+constant after the unknown (2), NC3 the analysis not condition-sensitive (7), NC4 `x + 0` as an
+identity (1), NC5 no flush at a join (3), NC6 and NC7 the helpers throw and fail on bad input,
+NC8 `FOLD-02` with `16777218` ("value is 16777216, expected 16777218"), NC9 NC5 through the Rust
+differential (6 red, `height_mismatch` on three examples), NC10 the look-ahead of `1 * x`
+widened to the quotient (1 — and it passed at first, because no test pinned `1 / x` staying:
+the case was added), NC11 only the roots kept (4), NC12 a callee run that ignores its frame
+(5). Four test-design findings are in the catalogue. No defect in the compiler or the runtime.
+Final gate: 268 TS + 1503 scenarios + 377 rows (329 covered by 1536 scenarios, 48 n/a or gap) +
+33 expected failures + 55 runtime + 12 differential + 1 doctest. **`implemented` (T7). T8, then
+T9, wait on the owner: five questions in `D`.** No commit ordered; the work is uncommitted on
+top of `b594a19`.
 
 `leaf-memo`: written 2026-11-30 from the owner's request (per-field dependency analysis, skip a
 field whose deps did not change, "same concept to `useMemo`"). OQ1–5 answered 2026-11-30 (T1),
