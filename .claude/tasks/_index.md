@@ -12,7 +12,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
 | [leaf-memo](leaf-memo.md) | `proposed` | 5 | 0 of 2 (3 under OQ3 b) | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md`; ph3 (OQ3 b only) `E` `D` | — |
-| [mod-pi-tau](mod-pi-tau.md) | `in-progress:3` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? |
+| [mod-pi-tau](mod-pi-tau.md) | `implemented` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? · ph3: why is `-1 % 3` equal to 2, and which oscillator breaks if it were −1? |
 
 `mod-pi-tau`: written 2026-11-30 from the owner's request ("`mod` and `pi` … to OSCILLATE like
 beat lang"). Picks: `a % b` infix · Euclidean (`rem_euclid`) · `pi` + `tau` as constants ·
@@ -20,6 +20,19 @@ no `oscillate` form · `time` is a plain `state` field (a `delta` keyword under 
 separately). OQ1 answered 2026-11-30 (T1), folded (T2): option (a), no declaration site may take `pi`/`tau` — the compiler rejects the name at all eight. OQ = ∅. The build then began in another session: the row above is current, this note's pick list is not a status. One new instruction `Mod`, bit-exact (198,393 pairs measured).
 Priority 6 is the agent's proposal. Collides with: `wasm-backend` on `F` `T` `D` (and it owes a
 `Mod` lowering: wasm has no float remainder) · `leaf-memo` on `C` `F` `T` `A`.
+
+**Executive order 2026-11-30 (R8), `mod-pi-tau`:** T3+T4 compressed, standing deferral over
+every phase. Built in one continuous run: `proposed → in-progress:1 → verified:1 → in-progress:2
+→ verified:2 → in-progress:3 → verified:3`, then the `e2e/METHODOLOGY.md` walk, then
+`implemented` (T7). Each phase ran its gate — `cargo test mod_`, vitest `operators: remainder`,
+vitest `constants`, vitest `docs`, and `npm run check` green at every boundary; each
+comprehension question was posed at the boundary and booked into `D` above — three questions,
+none answered, so **T9 waits on the owner**. One commit per phase on local `main`, not pushed:
+remainder, constants, docs, verification closure. The bit-identity claim re-derived for the
+build: 198,393 finite `f32` pairs, `rem_euclid` against the TS arm mirrored in `f64`, 0
+mismatches. Final gate: 153 TS + 1403 scenarios + 271 catalogue rows + 42 runtime + 5
+differential + 1 doctest, with `cases:check` and `test:expected-failures` green. Four negative
+controls run and reverted. **T8, then T9, wait on the owner.**
 
 `leaf-memo`: written 2026-11-30 from the owner's request (per-field dependency analysis, skip a
 field whose deps did not change, "same concept to `useMemo`"). OQ1–5 open: split logical vs

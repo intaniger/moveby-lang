@@ -744,6 +744,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
   # OQ1 (a), owner ruling 2026-11-30 (`mod-pi-tau`): no declaration slot may take `pi` or
   # `tau`, so nothing can shadow a constant. Each row is its own program, and the message
   # names the slot and states the rule. The good twin that reads the constants is CONST-01.
+  # The last row is DIAG-24's rule with the new check: the duplicate reports beside it, so
+  # the constant check does not stop collect.
   @CONST-04
   Scenario Outline: no declaration slot takes pi or tau
     Given the program:
@@ -766,6 +768,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | let pi = 1 out field y = 1         |
       | let f tau = tau out field y = f(1) |
       | out field y = let pi = 1 in pi     |
+      | state { pi, pi } out field y = 1   |
 
   # A call names a function, and a constant is not one: the same first-order rule that
   # refuses `s(1)` (FN-05). The good twin is CONST-01.

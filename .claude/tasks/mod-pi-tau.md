@@ -1,5 +1,43 @@
 # `%`, `pi` and `tau`
 
+## Status — 2026-11-30 (build complete, `implemented`)
+
+Built on the owner's executive order (R8, `CLAUDE.md` §4.3): T3+T4 compressed, a standing
+deferral over every phase. All three phases are `verified`; the plan reached `implemented` (T7)
+after the `e2e/METHODOLOGY.md` §1→§7 walk. **T8 and T9 wait on the owner**: the three deferred
+comprehension questions stand in the board's debt `D`, and `D = ∅` gates T9.
+
+What shipped, per phase, each behind a green gate:
+
+- **Phase 1, the operator** — `'%'` in `Multiplicative` (`src/moveby-lang.langium:155`);
+  `Mod` through `runtime/src/op.rs:37`, Proof A's binary group (`runtime/src/verify.rs:274`)
+  and `runtime/src/eval.rs:157`; the TS mirror in `src/compile.ts` (`Nullary`, `ARITHMETIC`)
+  and the reference arm in `src/evaluate.ts` (`Mod`, the fix `r < 0 → r + |b|`).
+  `examples/oscillate.moveby` (triangle, `state { time }`, `phase = -3`), swept `[-10, 10]`.
+  Gates: `cargo test mod_` (3 tests), vitest `operators: remainder` (5), `npm run check`.
+- **Phase 2, the constants** — `CONSTANTS` in `src/compile.ts:272`; a bare `pi`/`tau` resolves
+  before every other name (`Push`, no call); the name rejected at all eight declaration sites
+  and at the call. The sine joined the example. Gates: vitest `constants` (6), `npm run check`.
+- **Phase 3, the documentation** — handbook §04 (`a % b` with the fold diagram and the edge
+  table; `pi` and `tau`), §05 level 6, `docs/04-bytecode.md` (32 instructions, `Mod` row,
+  citations corrected for the shifted lines), `docs/08-recipes.md` §06 (the oscillator recipe),
+  README. Gates: vitest `docs` (3), `npm run check`.
+- **Verification stage** — rows OP-01/06/10/11, CONST-01..08, EX-07/08/09, DOC-01; catalogue
+  closed (coverage, traceability, gaps: none new; defects: none found; four negative controls
+  run and reverted). Final gate: 153 TS + 1403 scenarios + 271 rows + 42 runtime + 5
+  differential + 1 doctest, `cases:check` and `test:expected-failures` green; `npm run build &&
+  node scripts/differential.mjs && npm run test:runtime` green.
+
+Where the build diverged from the plan: nowhere in design. One citation inside the plan went
+stale as the build shifted lines and was corrected in place (`src/compile.ts:398` → `:444`;
+`Multiplicative` still sits at `:155`, and the Rust anchors the plan cites — `verify.rs:273`,
+`compile.ts:255`, `differential.mjs:22` — all still land). The differential sweep is 401
+samples per leaf, and the example holds two objects (`bobber`, `floater`), so the harness
+sweeps two leaves, not one.
+
+Commits on local `main`, not pushed: remainder (phase 1), constants (phase 2), docs (phase 3),
+verification closure.
+
 ## Summary
 
 moveby-lang cannot write a beat-lang `OSCILLATE` correctly. It has no remainder operator, so an

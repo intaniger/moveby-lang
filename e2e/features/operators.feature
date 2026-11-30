@@ -168,6 +168,8 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | expression |
       | 1 +        |
       | * 2        |
+      | 5 %        |
+      | % 5        |
       | (1         |
       | 1)         |
       | ()         |
@@ -332,9 +334,14 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | 5        | 0        | NaN      |
       | -0       | 3        | -0       |
       | Infinity | 3        | NaN      |
+      | NaN      | 3        | NaN      |
+      | -Infinity | 3       | NaN      |
+      | 3        | NaN      | NaN      |
       | 5        | Infinity | 5        |
       | -5       | Infinity | Infinity |
       | -1e-10   | 1        | 1        |
+      | 16777216 | 3        | 1        |
+      | 10000000000 | 3     | 1        |
 
   # `%` joins the Multiplicative rule, so it takes level 6 of the precedence table
   # (handbook §05): tighter than +, looser than ^, left to right, and juxtaposition binds

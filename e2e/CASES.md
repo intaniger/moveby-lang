@@ -137,7 +137,7 @@ The last column holds one of:
 | OP-07 | `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity` | `1` — IEEE `pow`; owner ruling 2026-11-30 (question 8 closed) | operators.feature |
 | OP-08 | five comparisons of `-0` with `0`, of the infinities, and with `NaN` | IEEE 754: `-0 == 0`, `NaN` unordered | operators.feature |
 | OP-09 | `^` in `runtime/` at the cells of OP-07 | n/a: the suite does not reach `runtime/`. Measured 2026-11-30 in a scratch copy: `1.0` for each — the value the owner ruled (question 8). No example has `^` with these operands, so the differential harness does not see it |
-| OP-10 | `%` at the edges of its definition: each sign of `a` and of `b`, `x % 0`, `-0 % 3`, `Infinity % 3`, `5 % Infinity`, `-5 % Infinity`, `-1e-10 % 1` | the Euclidean remainder, always in `[0, |b|)`; the edge table of `.claude/tasks/mod-pi-tau.md`, measured against `f32::rem_euclid` 2026-11-30. No trap on a zero divisor (commitment 8) | operators.feature |
+| OP-10 | `%` at the edges of its definition: each sign of `a` and of `b`, `NaN` and both infinities through either operand, `x % 0`, `-0 % 3`, `5 % Infinity`, `-5 % Infinity`, `-1e-10 % 1`, the `f32` rounding edge `16777216 % 3` | the Euclidean remainder, always in `[0, |b|)`; the edge table of `.claude/tasks/mod-pi-tau.md`, measured against `f32::rem_euclid` 2026-11-30. No trap on a zero divisor (commitment 8) | operators.feature |
 | OP-11 | `%` beside every other operator | handbook §05 level 6: `7 % 4 * 2` is 6, `1 + 7 % 4` is 4, `17 % 10 % 4` is 3, `2x % 3` groups the product, `2^3 % 5` the power, `7 % 4 == 3` compares | operators.feature |
 | JUX-01 | a term next to a term | their product | operators.feature |
 | JUX-02 | juxtaposition against unary minus, power and division | juxtaposition binds tightest | operators.feature |
@@ -174,7 +174,89 @@ may take either name (OQ1 (a), owner, 2026-11-30, `.claude/tasks/mod-pi-tau.md`)
 | CONST-04 | `pi` or `tau` in each of the eight declaration slots, one site per program | one diagnostic that names the slot and states the rule | diagnostics.feature |
 | CONST-05 | `pi(…)` and `tau()` | a diagnostic that states the first-order rule | diagnostics.feature |
 | CONST-06 | names beside the constants: `pin`, `pi_2`, `PI`, `TAU`, `tau_x` | ordinary names: the constant wins only for the exact lower-case spelling | numbers.feature |
+| CONST-07 | a name a JavaScript object inherits in a declaring slot, read bare | ordinary: the constant table is own-key, as BIF-10 is for builtins | numbers.feature |
+| CONST-08 | a constant in a `let` body, a branch arm, a function body, an object property, a `WHEN` value, a call argument | the constant's value in each position | numbers.feature |
 | DOC-01 | every `%` and constant example in `docs/02-language.md` and `docs/08-recipes.md` compiles | compiles; four blocks, three in the handbook and the recipe's program | n/a: no sentence reads a doc file. `test/compile.test.ts`, `docs` |
+
+### How the remainder and constant rows were derived
+
+By `METHODOLOGY.md` §1→§7, on 2026-11-30, for `.claude/tasks/mod-pi-tau.md`, built on the
+owner's executive order (R8, standing deferral). Values came from the plan's edge table — each
+cell measured against `f32::rem_euclid`, and a sample re-derived for the pinned pairs — from
+handbook §04–§05, from `CLAUDE.md` §10, and, for `examples/oscillate.moveby`, from an oracle
+outside the compiler: the source formula step by step, `Math.fround` at every operation. No
+expected value was copied from a run of the code under test.
+
+**Coverage.** The §3 matrix, over every surface the plan touched — the grammar, the compiler,
+both proofs, both evaluators, the example:
+
+- §3.1 numbers: OP-01, OP-10 — `0` and `-0` apart, `NaN` and both infinities through either
+  operand, the `f32` rounding edge `16777216 % 3`, overflow `10000000000 % 3`, underflow
+  `-1e-10 % 1`.
+- §3.2 names: CONST-04 (each reserved name at each slot), CONST-05 (the call), CONST-06
+  (near-names), CONST-07 (the inherited names — the new `CONSTANTS` table is own-key).
+- §3.3 syntax: OP-06 gained `%` rows. `%` takes no new word, so no DIAG-08 row changes.
+- §3.4 edges: OP-10. The fold's edges are the wave's: EX-07 stands at a zero crossing, the peak
+  and the trough, with the phase carrying half the crossings below zero.
+- §3.5 size: no new nesting form. `%` is binary like `/`; a constant takes no operand.
+- §3.6 host input: none of its own; `time` is IN-01 and IN-04's class.
+- §3.7 lifecycle: no cache and no state added; PURE-01..04 cover the class.
+- §3.8 stage order: the constant check joins collect (CONST-04's last row, DIAG-24's rule) and
+  resolve (CONST-05, ahead of the first-order reports). No new stage pair.
+- §3.9 result contract: no new frame key; OUT-05 covers what stays absent.
+- §3.10 and §3.11: CONST-08 reads the constants in every expression position; `2 * pi`, `tau`
+  and `2pi` agree (CONST-02); the two evaluators meet in the regenerated differential
+  (`examples/oscillate.moveby`, 401 samples over `[-10, 10]`, both leaves).
+- §3.12: rows and scenarios were written together, phase by phase — the plan orders the
+  behaviour cases inside each phase's build, not ahead of it. The whole suite ran green at every
+  gate. The one scenario the requirement turned red (`5 % 2` in OP-05) was fixed by removing the
+  row, not tagged `@bug`. `%` reserves no word; `pi` and `tau` reserve theirs, and no program in
+  the tree used them as names — phase 2's gate was green with no other change.
+
+**Traceability to the plan's Requirements** (`.claude/tasks/mod-pi-tau.md`).
+
+| requirement | rows |
+|-------------|------|
+| `a % b` parses at the level of `*` and `/`, left to right | OP-01, OP-11 |
+| `a % b` gives the Euclidean remainder, with the edge values | OP-10, EX-07 |
+| Rust and TS give the same bits on every pinned pair | n/a: the suite does not reach `runtime/`. The pairs are pinned in `test/compile.test.ts` (`operators: remainder`), and the regenerated differential sweeps the example (NA-06) |
+| `pi` and `tau` read as `0x40490FDB` and `0x40C90FDB` | CONST-01, CONST-02 |
+| each of the eight declaration sites rejects the names, with the rule | CONST-04 |
+| `examples/oscillate.moveby` holds both oscillators, and the differential sweeps them | EX-07, EX-08, EX-09 |
+| Proof B unchanged | n/a: `git diff runtime/src/verify.rs` shows one line, in Proof A's binary group |
+| no dependency, no allocation | n/a: `runtime/Cargo.toml` and the evaluator arrays untouched |
+| `npm run check` green at every phase | each phase's gate; the final gate in the change notes |
+
+**Gaps.** None new. INT-26, INT-45 and GAP-01..05 stand as they were.
+
+**Defects.** None found by this walk. The probes were oracle computations and negative controls,
+not faults in the tree.
+
+**Disagreements.** None. The handbook, the plan and the code agree on every edge cell, including
+`-1e-10 % 1` giving `1`, where the Rust documentation and the fix branch agree by construction.
+
+**Negative controls**, each put into `src/` or the tests and then reverted. `git status src/ test/`
+was clean after the last.
+
+| fault | red |
+|-------|-----|
+| the fix branch dropped from the TS `Mod` arm — a truncated remainder | OP-10, four rows: `-1 % 3` gave −1, `-1 % -3` gave −1, `-5 % Infinity` gave −5, `-1e-10 % 1` gave −1e-10; and EX-07 at time 0: `bobber.y is -6, expected 2` — the escaped amplitude the plan describes |
+| `tau` poisoned to `pi`'s value | EX-09 (four rows), CONST-01 (the `tau` row), CONST-02 (`turn`) |
+| the parameter-site check removed | CONST-04's `let f tau = tau` row, alone |
+| one pinned bit off in `test/compile.test.ts` | `% matches the pinned Rust rem_euclid bits` |
+
+**Test-design findings.**
+
+1. The first EX-08 draft put the step keyword in a value column. An outline substitutes one
+   step, so it split into EX-08 (`is`, the exact zeros) and EX-09 (`is about`) — the file's own
+   EX-01/EX-02 pattern.
+2. The vitest docs gate first guessed a floor of five example blocks; the true count is four.
+   It now asserts the count, as `every interpolate example` does.
+
+**Faults seen in the tree, not caused by this change.** The README's Status counts (142
+front-end tests, 39 runtime) were already stale before this change; this walk leaves them. The
+§08 note in `docs/04-bytecode.md` cited `verify.rs:206-330` and `evaluate.ts:47-157`, already
+looser than the code before this change; the citations this change made wrong are corrected.
 
 ## Branches
 

@@ -294,3 +294,52 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
       | let TAU = 7       | TAU   | 7     |
       | let tau_x = 7     | tau_x | 7     |
       | out field pin = 7 | pin   | 7     |
+
+  # The constant table is own-key (the builtin rule at BIF-10), so the names a JavaScript
+  # object inherits stay ordinary names in every slot: no table lookup may find them through
+  # the prototype chain.
+  @CONST-07
+  Scenario Outline: names a JavaScript object inherits are not constants
+    Given the program:
+      """
+      let <name> = 7
+      out field y = <name>
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is 7
+
+    Examples:
+      | name        |
+      | constructor |
+      | toString    |
+      | valueOf     |
+
+  # A constant reads in every expression position the language has: a let body, a WHEN value,
+  # a function body, a branch arm, an object property, a call argument (handbook §04, §07).
+  @CONST-08
+  Scenario Outline: pi and tau read in every expression position
+    Given the program:
+      """
+      state { s }
+      let twice x = x + pi
+      object o = text("o") { p = tau }
+      out field viaLet = let u = pi in u + u
+      out field viaArm = if s < 0 then pi else tau
+      out field viaCall = twice(pi)
+      WHEN s > 0 { o.p = pi }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn with state:
+      | s | <s> |
+    Then in frame "f", viaLet is 6.2831854820251465
+    And in frame "f", viaArm is <arm>
+    And in frame "f", viaCall is 6.2831854820251465
+    And in frame "f", o.p is <p>
+
+    Examples:
+      | s  | arm               | p                  |
+      | -1 | 3.1415927410125732 | 6.2831854820251465 |
+      | 1  | 6.2831854820251465 | 3.1415927410125732 |
