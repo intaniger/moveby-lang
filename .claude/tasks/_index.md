@@ -11,8 +11,59 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [wasm-backend](wasm-backend.md) | `proposed` | 2 | 0 of 7 (6 under OQ1 b/c) | state-to-outputs; ph7 on `leaf-memo` ph1 | `W` `F` (`src/index.ts` + the record helper in `src/evaluate.ts`) `T`; ph6 also `CLAUDE.md` §10 + `README.md` | — |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
-| [leaf-memo](leaf-memo.md) | `proposed` | 5 | 0 of 2 (3 under OQ3 b) | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md`; ph3 (OQ3 b only) `E` `D` | — |
+| [leaf-memo](leaf-memo.md) | `proposed` | 5 | 0 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md`; ph3 `E` `D` + `runtime/src/lib.rs` | — |
 | [mod-pi-tau](mod-pi-tau.md) | `implemented` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? · ph3: why is `-1 % 3` equal to 2, and which oscillator breaks if it were −1? |
+| [delta](delta.md) | `implemented` | 7 | 6 of 6 | — | `G` `g` `C` `F` `T` `A` `R` `V` `E` `D` `X`; ph6 also `CLAUDE.md` §10 + `docs/02`, `04`, `05`, `06` + `README.md` | ph1: what `delta time` gives on the second frame after a falling edge · ph2: which block runs first when the second block in the file feeds the first · ph3: which slots `step` writes for a block that is off · ph4: why `position - 50` and `delta position` differ under `position > 50` · ph5: what `snapshots()` gives after a falling edge · ph6: which two frames of one program can differ for the same `state` |
+
+`delta`: written 2026-11-30 from the owner's request (`delta <state field>` under `WHEN`). Queue
+picks: snapshots as extra inputs · from the rising edge · reset · dependency order · block values
+only · state fields only · warning · no save/restore, "snapshot can be read-only". OQ1–4 answered
+2026-11-30 (T1), folded (T2): `snapshots()` copy · warning reaches through `let`s and outputs ·
+Rust gets `step` · both results carry `warnings`. OQ5 answered (T1), folded (T2): `verify` checks the order. OQ = ∅.
+
+**Executive order 2026-11-30 (R8), `delta`:** T3+T4 compressed, standing deferral over every
+phase ("Do EVERY phase in one continuous run. Then do the VERIFICATION STAGE"). `proposed →
+in-progress:1` on it. Each phase runs its test gate — never deferrable; each comprehension
+question is posed at the boundary and booked into `D` above. No commit was ordered.
+Phase 1 built 2026-11-30: `delta` in the grammar (`Primary`, `operand=Primary`), the block
+table in file order, the snapshot step in `draw`, the D8/D17 repair, the temporary guard on a
+condition that reads a `delta` output. Gate: vitest `delta: one block` 14/14, then
+`npm run check` green (167 TS + 1428 scenarios + 282 rows + 29 expected failures + 42
+runtime). `verified:1` on the test gate alone (deferral), then `in-progress:2`.
+Phase 2 built 2026-11-30: the topological sort over the block dependencies (file order breaks
+ties), the temporary guard removed. Gate: vitest `delta: order` 3/3, then `npm run check`
+green (169 TS + 1431 scenarios + 285 rows + 29 expected failures + 42 runtime). `verified:2`
+on the test gate alone, then `in-progress:3`.
+Phase 3 built 2026-11-30: `Program.blocks`, the five `verify` codes (the order check walks
+Proof B's call edges), `Snapshots` with fixed arrays and private fields, `Verified::step`,
+the frame-sequence mode in `scripts/differential.mjs`, `examples/delta.moveby` (a later block
+feeds an earlier one; exact conditions), EX-10. Differential regenerated: 6 tests. Gate:
+`cargo test step_` 10/10, then `npm run check` green (169 TS + 1432 scenarios + 286 rows +
+29 expected failures + 52 runtime + 6 differential + 1 doctest). `verified:3` on the test
+gate alone, then `in-progress:4`.
+Phase 4 built 2026-11-30: `warnings` on both compile results (also in `src/index.ts` and the
+deep-stack worker), the reach walk with a per-unit memo and an in-progress guard. Gate:
+vitest `delta: warning` 6/6, then `npm run check` green (175 TS + 1432 scenarios + 290 rows +
+29 expected failures + 52 runtime + 6 differential). `verified:4` on the test gate alone,
+then `in-progress:5`.
+Phase 5 built 2026-11-30: `instance.reset()` and `instance.snapshots()` (file order, copies,
+own keys); `BlockEntry.when` carries the file position. Gate: vitest `delta: host` 6/6, then
+`npm run check` green (181 TS + 1432 scenarios + 296 rows + 29 expected failures + 52
+runtime + 6 differential). `verified:5` on the test gate alone, then `in-progress:6`.
+Phase 6 built 2026-11-30: `delta` in the handbook (§02, the reserved-words list, §05 level
+10), the block table in `docs/04`, the five codes and the table check in `docs/05`, the
+snapshot step in `docs/06` §09, `CLAUDE.md` §10's one sentence of state, the purity wording
+and the memo comment narrowed to programs with no `delta`, README. Gate: vitest `docs` 4/4,
+then `npm run check` green (182 TS). `verified:6` on the test gate alone.
+**Verification stage, 2026-11-30 (T7):** the §1→§7 walk closed the catalogue — matrix rows
+DELTA-26..31, the Requirements traceability table, four negative controls (rising copy
+dropped; table left in file order; on-test as `c > 0`; `snapshots()` not a copy — each red,
+then reverted), and two test-design findings recorded. Final gate: 182 TS + 1444 scenarios
++ 302 rows + 29 expected failures + 52 runtime + 6 differential + 1 doctest. **`implemented`
+(T7). T8, then T9, wait on the owner: six questions in `D`.**
+Priority 7 is the agent's proposal. Collides with: `wasm-backend` on `F` `T` (its wrapper owes
+the snapshot step) · `leaf-memo` on `C` `F` `T` `A` `E` `D` · `mod-pi-tau` on
+`G` `g` `C` `R` `V` `E` `T` `D` `X` `A` (until its T9) — none live: no other plan is mid-phase.
 
 `mod-pi-tau`: written 2026-11-30 from the owner's request ("`mod` and `pi` … to OSCILLATE like
 beat lang"). Picks: `a % b` infix · Euclidean (`rem_euclid`) · `pi` + `tau` as constants ·
@@ -35,12 +86,23 @@ differential + 1 doctest, with `cases:check` and `test:expected-failures` green.
 controls run and reverted. **T8, then T9, wait on the owner.**
 
 `leaf-memo`: written 2026-11-30 from the owner's request (per-field dependency analysis, skip a
-field whose deps did not change, "same concept to `useMemo`"). OQ1–5 open: split logical vs
-physical · always-on vs opt-in · Rust none / `reads` / cache · how a skip is observed · static vs
-run-time read-set. Priority 5 is the agent's proposal. Bytecode unchanged, so no differential
-regen in ph1–2. Collides with: `wasm-backend` on `F` (`src/evaluate.ts`) `T` (ph3: `D`) ·
-`state-to-outputs` + `interpolate` on `C` `T` (until their T9). `wasm-backend` ph7 waits on this
-plan's ph1 (`reads`); OQ5 (b) would cancel that phase.
+field whose deps did not change, "same concept to `useMemo`"). OQ1–5 answered 2026-11-30 (T1),
+folded (T2): logical split · static read-set · always on · Rust `Verified::reads` (ph3 now
+unconditional) · public `Instance.stats()`. OQ6–7 answered 2026-11-30 (T1), folded (T2): three
+totals since `init` (`runs`/`skips`/`calls`) · the behaviour suite pins them (one new sentence,
+`MEMO-09`..`11`). **OQ = ∅; T3 came with the executive order below.** Priority 5 is the agent's proposal.
+Instructions unchanged; differential regen in ph3 only. Collides with: `wasm-backend` on `F`
+(`src/evaluate.ts`) `T` `D` · `delta` on `C` `F` `T` `A` `E` `D` — **live**: `delta` is mid-phase
+in this tree and holds all five uncommitted, so `leaf-memo` cannot start here until `delta`
+reaches a boundary or `leaf-memo` gets its own worktree (second to land owes `changed` after the
+snapshot step) · `state-to-outputs` + `interpolate` on `C` `T` (until their T9).
+`wasm-backend` ph7 waits on this plan's ph1 (`reads`).
+
+**Executive order 2026-11-30 (R8), `leaf-memo`:** T3+T4 compressed, standing deferral over every
+phase, then the verification stage. **Stopped at the pre-flight, 21:14.** OQ = ∅ passes. The
+`delta` collision fails it: `delta` is `in-progress:3` in this tree and wrote `runtime/src/lib.rs`
+at 21:13, uncommitted on every shared surface. The row stays `proposed`; `in-progress:1` waits on
+`delta` reaching a boundary, or on a worktree for `leaf-memo`. No code touched.
 
 `state-to-outputs`: written 2026-11-29 from `.claude/docs/moveby-lang-redesign-20261129.md` §7.
 OQ1–6 answered 2026-11-29 (T1), folded (T2): `out field` · `$kind` key, every frame, call name as
@@ -51,7 +113,7 @@ folded (T2): `$args` in the result · bare name in `WHEN` = top-level. OQ = ∅.
 **Read before T9 (found by `cucumber-e2e`, 2026-11-30):** `npm run check` was green at `df70fb7`,
 but three defects sit in lines this plan added: **D5** (`3e894b6`), **D6** and **D8** (`ac4f7d0`).
 See Known defects. D9, D10, D12 were measured identical at `76ebfe1`, so they predate it.
-D5 and D6 were repaired 2026-11-30; D8 is still open.
+D5 and D6 were repaired 2026-11-30; D8 was repaired 2026-11-30 in `delta` ph1.
 
 **Executive order 2026-11-29 (R8):** the owner compressed T3+T4 into one event and granted a
 standing deferral over every phase. The board went `proposed → in-progress:1` on it. Each phase
@@ -78,8 +140,9 @@ memory (`in[]`, `out[]`), `$init(statics)`, `$fill(state)`, one export per leaf 
 path; module exports start with `$` so an output named `fill` cannot collide; the `pow` ruling
 (D16) lives in the module, not the import. Agent's reading of "init checks the asset set": the
 wrapper's `init` throws `InitError`, `$init` only writes — owner may correct. New ph7: the
-`leaf-memo` skip inside `$fill`. **OQ1–2 open** (skip in module / wrapper / not here · `out[]` as
-the cache or a private `cache[]`), so no T3 yet. Priority inversion: ph7 (priority 2) waits on
+`leaf-memo` skip inside `$fill`. **OQ1–3 open** (skip in module / wrapper / not here · `out[]` as
+the cache or a private `cache[]` · OQ3, added 2026-11-30: does the wasm instance have
+`leaf-memo`'s public `stats()`), so no T3 yet. Priority inversion: ph7 (priority 2) waits on
 `leaf-memo` ph1 (priority 5) — reported, not reordered. Collides with `mod-pi-tau` (second to
 land owes the `Mod` lowering) and `leaf-memo` on `src/evaluate.ts`.
 
@@ -142,6 +205,10 @@ Measured 2026-10-25, Node 22.18. Details + repro: `wasm-backend.md` §Context.
   `F` vs `E`. Rule = NaN propagates (owner, 2026-10-25); `F` already conforms. `E` keeps D1
   until the `runtime/` retirement plan.
 
+**Repaired 2026-11-30 in `delta` ph1** — D17/D8, the same fault: `draw` now takes exactly
+the declared state fields before it appends the static values (`src/evaluate.ts`), so an
+extra element moves nothing. Test: `test/compile.test.ts`, `delta: one block` (DELTA-12).
+
 **Fixed 2026-11-30** — owner order, no RFC; `npm run check` + regenerated differential green.
 D2 `mix` rounds `1 - t` (`src/evaluate.ts`, `Mix`). D3 a fresh slot per `let`, the name
 restored after its body (`src/compile.ts`, resolve). D4 a function may not take a builtin's
@@ -155,9 +222,6 @@ lines and CASES.md defect notes are gone.
 
 Found by `cucumber-e2e`, measured 2026-11-30, Node 22.18, `df70fb7` sources. Still open:
 
-- **D8** `draw` with too many state values shifts the static inputs, silently
-  (`src/evaluate.ts`, the `[...state, ...tail]` append). `state {a} static input {t}`,
-  `init({t:5}).draw([1,99])` → 99. `F`. **No test anywhere.**
 - **D10** after a deep-parse throw, the next compile of a valid program is rejected ("declares
   no output"): shared parser (`src/index.ts`). `F`. **No test anywhere.** D9's fix resets the
   services on the deep path, which covers the one throw it catches; the fault itself is

@@ -1,4 +1,8 @@
-Feature: Purity — a frame depends on its inputs and on nothing else
+Feature: Purity — a frame of a program with no `delta` depends on its inputs and on nothing else
+
+  # A program that uses `delta` is excluded: its frames depend by design on the frames drawn
+  # before them. Everything here pins the rest of the language, where a frame depends on its
+  # inputs alone.
 
   Background:
     Given the program:

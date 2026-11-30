@@ -106,15 +106,31 @@ impl Func {
     }
 }
 
-/// A compiled program: the code, the function table, the output table, and the width of the
-/// input record.
+/// One `WHEN` block that uses `delta`: what `Verified::step` runs once per frame, in table
+/// order. The compiler emits one entry per block whose value names a state field with
+/// `delta`, ordered so every condition reads only snapshot slots of earlier entries.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    /// Index into `funcs` of the block's condition function, named `$when_<n>`.
+    pub cond: u32,
+    /// One `(field slot, snapshot slot)` pair per distinct state field the block names with
+    /// `delta`. Two blocks never share a snapshot slot, and no snapshot slot is a field slot.
+    pub pairs: Vec<(u8, u8)>,
+}
+
+/// A compiled program: the code, the function table, the block table, the output table, and
+/// the width of the input record.
 ///
 /// There is no single entry point. `outputs` names one leaf function per output value, in
-/// output order; the host evaluates one output per call, and a leaf can call another.
+/// output order; the host evaluates one output per call, and a leaf can call another. For a
+/// program that uses `delta`, `state_arity` is the width of the whole record: state fields,
+/// static inputs, then the snapshot slots the host keeps between frames.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub code: Vec<Op>,
     pub funcs: Vec<Func>,
+    /// The blocks that use `delta`, in the order `step` runs them. Empty for the rest.
+    pub blocks: Vec<Block>,
     /// Indices into `funcs`, one per output value.
     pub outputs: Vec<u32>,
     /// Field count of the input record. `LoadState(i)` is in range when `i < state_arity`.

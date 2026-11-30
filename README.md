@@ -7,8 +7,10 @@ supplies every frame, and `static input` values, which the host supplies once, a
 results are **named outputs**: numeric `out field` values, and `object` records of numeric
 properties. Evaluating a program yields **one record per frame** — each output under its name,
 each object carrying `$kind`. Strings appear only as a call kind's literal arguments, carried
-into the result untouched; there are no other strings, no collections, no effects, and no state
-carried between calls.
+into the result untouched; there are no other strings, no collections, and no effects. A
+`WHEN` block value can measure a state field with `delta`, which is the one thing that makes a
+frame depend on the frames drawn before it — the instance holds that one snapshot table, and
+everything else stays a pure function of its inputs.
 
 ```moveby-lang
 state { position }
@@ -31,6 +33,7 @@ object hello = text("HELLO") {
 
 WHEN position > 20 { hello.alpha = 1 }
 WHEN position > 30 { hello.alpha = 0.5, camera_y = 3 }
+WHEN position > 40 { hello.height = 3 ramp(20, 35) + delta position }
 ```
 
 This is **not** an animation system and not a renderer. It computes numbers. A host that wants
@@ -44,11 +47,11 @@ the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 | Part | For |
 |------|-----|
 | [1 Overview](docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
-| [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `interpolate`, grammar, precedence, the twelve builtins |
+| [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `delta`, `interpolate`, grammar, precedence, the twelve builtins |
 | [3 Compiler](docs/03-compiler.md) | the six stages, frame layout, the diagnostic contract |
-| [4 Bytecode](docs/04-bytecode.md) | all 32 instructions and their stack effects |
-| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the twenty-two error codes |
-| [6 Runtime](docs/06-runtime.md) | the dispatch loop, a traced frame, the four guarantees |
+| [4 Bytecode](docs/04-bytecode.md) | all 32 instructions, the block table, and their stack effects |
+| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the block-table check, the twenty-five error codes |
+| [6 Runtime](docs/06-runtime.md) | the dispatch loop, the snapshot step, a traced frame, the four guarantees |
 | [7 Testing](docs/07-testing.md) | the gate, the hostile suite, the differential harness |
 | [8 Recipes](docs/08-recipes.md) | add an instruction, end to end |
 | [9 Roadmap](docs/09-roadmap.md) | done, missing, and the order to build it in |
@@ -185,8 +188,10 @@ answers. Until one is chosen, the language stays single-type.
 A scaffold, and green: 142 front-end tests, 39 runtime tests, 4 differential tests, 1 doctest.
 The grammar, the six compiler stages, both proofs, the evaluator and the differential harness
 are in place. A program states its results as outputs — fields and objects — with `static
-input` values bound at init, dotted reads across outputs, and `WHEN` overrides; `compileSource`
-returns a manifest beside the bytecode.
+input` values bound at init, dotted reads across outputs, `WHEN` overrides, and `delta f` in a
+block value: the change of a state field since the block turned on, with the snapshot table
+held by the instance; `compileSource` returns a manifest beside the bytecode and a `warnings`
+list on every result.
 
 **The one real gap is the seam between the two halves.** The compiler emits a TypeScript
 object; the runtime consumes a Rust struct; nothing serialises between them. Today the only

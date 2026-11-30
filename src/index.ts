@@ -25,6 +25,7 @@ export {
     InitError,
     type DrawResult,
     type Instance,
+    type SnapshotEntry,
     type StaticValues,
 } from './evaluate.js';
 
@@ -79,7 +80,7 @@ export async function parse(
 export async function compileSource(text: string, uri?: string): Promise<CompileResult> {
     try {
         const parsed = await parse(text, uri);
-        if (!parsed.ok) return { ok: false, errors: parsed.errors };
+        if (!parsed.ok) return { ok: false, errors: parsed.errors, warnings: [] };
         return compile(parsed.ast);
     } catch (error) {
         // A legal program can nest deeper than one thread's stack: the parser descends per
@@ -120,6 +121,7 @@ function compileOnDeepStack(text: string, uri?: string): Promise<CompileResult> 
                             `(${error.message})`,
                     },
                 ],
+                warnings: [],
             }),
         );
         worker.postMessage({ text, uri });

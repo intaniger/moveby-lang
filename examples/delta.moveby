@@ -1,0 +1,18 @@
+// A walker's clock: how long since the trigger fired, and how far the walker has gone.
+//
+// `delta` sits in each block value. The block that owns `clock` is second in the file, and
+// the first block's condition reads `clock` — so the first block depends on the second, and
+// the table runs them in the reverse of the file order. The conditions use exact
+// operations only: the two runtimes must make the same edge decisions, or their snapshot
+// histories would part.
+//
+// time 0..6: `clock` rises when time passes 1, and grows one unit per unit of time. `walk`
+// rises in the frame where `clock` passes 1, and grows from there.
+
+state { time }
+
+out field clock = 0
+out field walk = 0
+
+WHEN clock > 1 { walk = delta time }
+WHEN time > 1 { clock = delta time }

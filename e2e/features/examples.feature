@@ -168,3 +168,36 @@ Feature: Examples — each program in `examples/` gives the values its source st
       | -3   | 0.00000  |
       | 2    | -2.00000 |
       | 4    | 2.00000  |
+
+  # `delta` under WHEN: `clock` measures the time since its block rose, and `walk` the time
+  # since `clock` passed 1. The first block in the file reads the later block's output, so
+  # the table runs the later block first — the file's order is not the step order. Exact
+  # operations only, in both conditions, so the two runtimes make the same edge decisions
+  # and their snapshot histories agree. Values from the source formula, outside the
+  # compiler: clock rises at time 2 and is `time - 2`; walk rises at clock 2 and is
+  # `time - 4`.
+  @EX-10
+  Scenario: delta, two blocks in dependency order, a walker's clock
+    Given the example "delta"
+    When the program is compiled
+    And the program is initialised
+    And frame "f0" is drawn with state:
+      | time | 0 |
+    And frame "f2" is drawn with state:
+      | time | 2 |
+    And frame "f3" is drawn with state:
+      | time | 3 |
+    And frame "f4" is drawn with state:
+      | time | 4 |
+    And frame "f5" is drawn with state:
+      | time | 5 |
+    Then in frame "f0", clock is 0
+    And in frame "f0", walk is 0
+    And in frame "f2", clock is 0
+    And in frame "f2", walk is 0
+    And in frame "f3", clock is 1
+    And in frame "f3", walk is 0
+    And in frame "f4", clock is 2
+    And in frame "f4", walk is 0
+    And in frame "f5", clock is 3
+    And in frame "f5", walk is 1

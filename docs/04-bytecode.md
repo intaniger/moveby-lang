@@ -34,7 +34,8 @@ Three fields. `runtime/src/op.rs:111`
 pub struct Program {
     pub code: Vec<Op>,        // one flat array, every function concatenated
     pub funcs: Vec<Func>,     // funcs[0] is the entry point
-    pub state_arity: u8,      // field count of the STATE record
+    pub blocks: Vec<Block>,   // the WHEN blocks that use `delta`, in step order
+    pub state_arity: u8,      // width of the whole input record
 }
 
 pub struct Func {             // runtime/src/op.rs:91
@@ -43,7 +44,17 @@ pub struct Func {             // runtime/src/op.rs:91
     pub arity: u8,            // parameter count
     pub frame: u8,            // frame slots: parameters first, then locals
 }
+
+pub struct Block {            // runtime/src/op.rs
+    pub cond: u32,            // index into `funcs` of the block's condition function
+    pub pairs: Vec<(u8, u8)>, // (field slot, snapshot slot), one per field the block names
+}
 ```
+
+`state_arity` is the width of the whole record: the state fields, then the static inputs,
+then the snapshot slots of `blocks`. A program with no `delta` has `blocks: vec![]` and a
+record exactly as wide as before. The host that runs one holds the snapshot values between
+frames and hands them to `Verified::step` (Part 6 §03).
 
 ```
    code: one flat array. `funcs` carves it into windows.
@@ -326,8 +337,9 @@ Five ceilings. `verify` rejects a program that exceeds any one.
 | `MAX_FRAME` | 64 slots | `runtime/src/verify.rs:131` | 4 bytes per slot. Part 9 lists slot reuse as the alternative to raising it. |
 | `MAX_CALLS` | 16 frames | `runtime/src/verify.rs:134` | 8 bytes per entry. The deepest observed program needs 2. |
 | `MAX_FUNCS` | 256 functions | `runtime/src/verify.rs:113` | Bounds the verifier's own recursion over the call graph. See Part 5 §03. |
+| `MAX_SLOTS` | 256 snapshot slots | the block-table check | 4 bytes per slot in the host's `Snapshots`. A snapshot slot is a record index, and `LoadState`'s index is one byte wide, so no record the wire can hold has more. |
 
-All five are `pub const` in `runtime/src/verify.rs:29-37`. The evaluator sizes its three arrays
+All six are `pub const` in `runtime/src/verify.rs`. The evaluator sizes its three arrays
 from `MAX_STACK`, `MAX_FRAME` and `MAX_CALLS` directly, so a change to one changes the
 evaluator's stack footprint. `runtime/src/eval.rs:84-86`
 

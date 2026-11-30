@@ -35,6 +35,9 @@ pub const MAX_FRAME: usize = 64;
 pub const MAX_CALLS: usize = 16;
 /// Function-table ceiling. Bounds the verifier's own recursion over the call graph.
 pub const MAX_FUNCS: usize = 256;
+/// Snapshot-slot ceiling, and the width of `Snapshots::values`. A snapshot slot is a record
+/// index, `LoadState`'s index is one byte wide, so no record the wire can hold has more.
+pub const MAX_SLOTS: usize = 256;
 
 /// Why a program was rejected.
 ///
@@ -64,6 +67,11 @@ pub enum VerifyError {
     CallDepthOverflow,
     OutputOutOfRange,
     OutputArity,
+    TooManyBlocks,
+    BlockOutOfRange,
+    BlockArity,
+    BlockSlot,
+    BlockOrder,
 }
 
 impl VerifyError {
@@ -92,6 +100,11 @@ impl VerifyError {
             VerifyError::CallDepthOverflow => "call_depth_overflow",
             VerifyError::OutputOutOfRange => "output_out_of_range",
             VerifyError::OutputArity => "output_arity",
+            VerifyError::TooManyBlocks => "too_many_blocks",
+            VerifyError::BlockOutOfRange => "block_out_of_range",
+            VerifyError::BlockArity => "block_arity",
+            VerifyError::BlockSlot => "block_slot",
+            VerifyError::BlockOrder => "block_order",
         }
     }
 }
@@ -130,7 +143,7 @@ pub fn verify(p: &Program) -> Result<Bounds, VerifyError> {
     }
 
     // Proof B, once for the whole graph.
-    let (frame, calls) = verify_call_graph(p)?;
+    let (adj, frame, calls) = verify_call_graph(p)?;
     if frame > MAX_FRAME {
         return Err(VerifyError::FrameOverflow);
     }
@@ -152,11 +165,82 @@ pub fn verify(p: &Program) -> Result<Bounds, VerifyError> {
         }
     }
 
+    // The block table of `delta`, checked after the output table for the same reason. Bounds
+    // first, then the slots, then the dependency order — each error names the one rule it
+    // states, and a host can branch on the code.
+    verify_blocks(p, &adj)?;
+
     Ok(Bounds {
         stack,
         frame,
         calls,
     })
+}
+
+// ── the block table ─────────────────────────────────────────────────────────────
+
+/// Check the block table of `delta`: bounds, slots, and the dependency order.
+///
+/// The table is the one part of the program `step` writes through, on memory the host holds
+/// between frames. Nothing here runs — nothing runs until this check has passed, as for the
+/// two proofs. The conditions need no new proof: Proof A bounds each of them, and Proof B
+/// already covers them as roots of the call graph, because nothing calls them.
+fn verify_blocks(p: &Program, adj: &[Vec<usize>]) -> Result<(), VerifyError> {
+    if p.blocks.len() > MAX_FUNCS {
+        return Err(VerifyError::TooManyBlocks);
+    }
+
+    // One owner per snapshot slot. `block_slot` gives each snapshot slot exactly one owner,
+    // and keeps the field slots out of the snapshot region.
+    let mut owner: Vec<Option<usize>> = vec![None; MAX_SLOTS];
+    for (bi, block) in p.blocks.iter().enumerate() {
+        let ci = block.cond as usize;
+        if ci >= p.funcs.len() {
+            return Err(VerifyError::BlockOutOfRange);
+        }
+        if p.funcs[ci].arity != 0 {
+            return Err(VerifyError::BlockArity);
+        }
+        for &(field, snap) in &block.pairs {
+            if field as usize >= p.state_arity as usize || snap as usize >= p.state_arity as usize
+            {
+                return Err(VerifyError::BlockSlot);
+            }
+            if owner[snap as usize].is_some() || owner[field as usize].is_some() {
+                return Err(VerifyError::BlockSlot);
+            }
+            owner[snap as usize] = Some(bi);
+        }
+    }
+
+    // The dependency order. For each block, its condition and every function it calls,
+    // directly or indirectly, may read only the snapshot slots of earlier blocks. The call
+    // edges are Proof B's, and the check reads every instruction, so both arms of each `if`
+    // are covered. This is the same static relation that gives the compiler its order.
+    for (bi, block) in p.blocks.iter().enumerate() {
+        let start = block.cond as usize;
+        let mut seen = vec![false; p.funcs.len()];
+        seen[start] = true;
+        let mut queue = vec![start];
+        while let Some(fi) = queue.pop() {
+            for pc in p.funcs[fi].entry as usize..p.funcs[fi].end() as usize {
+                if let Op::LoadState(ix) = p.code[pc] {
+                    if let Some(bj) = owner[ix as usize] {
+                        if bj >= bi {
+                            return Err(VerifyError::BlockOrder);
+                        }
+                    }
+                }
+            }
+            for &callee in &adj[fi] {
+                if !seen[callee] {
+                    seen[callee] = true;
+                    queue.push(callee);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 // ── Proof A ─────────────────────────────────────────────────────────────────────
@@ -358,9 +442,10 @@ fn verify_func(p: &Program, fi: usize) -> Result<usize, VerifyError> {
 
 // ── Proof B ─────────────────────────────────────────────────────────────────────
 
-/// Build the call graph, reject any cycle, and return `(frame slots, call depth)` for the
-/// heaviest path.
-fn verify_call_graph(p: &Program) -> Result<(usize, usize), VerifyError> {
+/// Build the call graph, reject any cycle, and return `(edges, frame slots, call depth)` for
+/// the heaviest path. The edges are shared with the block-table check, which walks the same
+/// static relation.
+fn verify_call_graph(p: &Program) -> Result<(Vec<Vec<usize>>, usize, usize), VerifyError> {
     let n = p.funcs.len();
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
     for (fi, f) in p.funcs.iter().enumerate() {
@@ -389,7 +474,7 @@ fn verify_call_graph(p: &Program) -> Result<(usize, usize), VerifyError> {
         frame = frame.max(f);
         calls = calls.max(d);
     }
-    Ok((frame, calls))
+    Ok((adj, frame, calls))
 }
 
 /// Depth-first walk that detects a cycle and memoises the heaviest tail from each node.

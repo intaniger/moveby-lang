@@ -45,18 +45,37 @@ export class InitError extends Error {
     }
 }
 
+/**
+ * One on-block's snapshot, as `instance.snapshots()` reports it: the `file:line` of the
+ * block's `WHEN`, and the stored value of each field the block names with `delta`.
+ */
+export interface SnapshotEntry {
+    /** `file:line` of the `WhenDecl`. Two blocks on one line share an `at`. */
+    at: string;
+    /** Field name to stored value. Own keys only, whatever the field is named. */
+    values: Record<string, number>;
+}
+
 /** One compiled program, bound to its static values. */
 export interface Instance {
     /** Evaluate every output against one STATE record. */
     draw(state: readonly number[]): DrawResult;
+    /** Drop every snapshot. The next frame whose condition holds is a rising edge. */
+    reset(): void;
+    /**
+     * One entry per block that is on, in file order: its `at` and the stored values. A
+     * copy — writing into it changes nothing the instance holds.
+     */
+    snapshots(): SnapshotEntry[];
 }
 
 /**
  * Bind a compiled program to its static values. The program declares what it needs in
  * `static input { … }`; a value the program does not declare is ignored.
  *
- * `draw` appends the bound values after the state fields of each call, so a read costs the
- * same `LoadState` either way.
+ * `draw` takes exactly the declared state fields from each call and appends the bound values
+ * after them, so a read costs the same `LoadState` either way. A program that uses `delta`
+ * also carries its snapshot slots in the record; this instance holds them between frames.
  */
 export function init(bytecode: Bytecode, statics: StaticValues): Instance {
     const tail: number[] = bytecode.staticInputs.map((name) => {
@@ -65,9 +84,67 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
         if (!Object.hasOwn(statics, name)) throw new InitError(name);
         return f32(statics[name]);
     });
+    const snapBase = bytecode.stateFields.length + bytecode.staticInputs.length;
+    const snapCount = bytecode.stateArity - snapBase;
+    // The stored value of each snapshot slot, and the "on" flag of each block. A slot of a
+    // block that is off is never read, so its stale value surfaces nowhere.
+    const snaps = new Array<number>(snapCount).fill(0);
+    const on = new Array<boolean>(bytecode.blocks.length).fill(false);
     return {
         draw(state: readonly number[]): DrawResult {
-            return evaluate(bytecode, [...state, ...tail]);
+            // Exactly the declared fields: one element too many used to move every static
+            // slot behind the state fields (defect D8, repaired 2026-11-30).
+            const record = state.slice(0, bytecode.stateFields.length);
+            record.push(...tail);
+            if (snapCount > 0) {
+                record.push(...snaps);
+                for (const [i, block] of bytecode.blocks.entries()) {
+                    // Step 1: each block's condition runs on the record, in table order.
+                    const c = runLeaf(
+                        bytecode,
+                        bytecode.funcs[block.cond].entry,
+                        record,
+                        new Map(),
+                    );
+                    const isOn = c !== 0;
+                    if (isOn) {
+                        if (!on[i]) {
+                            // Rising edge: copy each field into its snapshot slot.
+                            for (const f of block.fields) snaps[f.snap - snapBase] = record[f.slot];
+                        }
+                        for (const f of block.fields) record[f.snap] = snaps[f.snap - snapBase];
+                    }
+                    // A falling edge only drops the "on" flag; the slots keep their stale
+                    // values until the next rising edge overwrites them.
+                    on[i] = isOn;
+                }
+            }
+            return evaluate(bytecode, record);
+        },
+        reset(): void {
+            on.fill(false);
+        },
+        snapshots(): SnapshotEntry[] {
+            // File order, not table order: the table is sorted by dependency, the report
+            // follows the file. A block's line is its key, so two blocks on one line give
+            // two entries with one `at`.
+            const entries: SnapshotEntry[] = [];
+            for (const block of [...bytecode.blocks].sort((a, b) => a.when - b.when)) {
+                const i = bytecode.blocks.indexOf(block);
+                if (!on[i]) continue;
+                const values: Record<string, number> = {};
+                for (const f of block.fields) {
+                    // An own key per field, so `__proto__` is a value like any other.
+                    Object.defineProperty(values, f.name, {
+                        value: snaps[f.snap - snapBase],
+                        enumerable: true,
+                        writable: true,
+                        configurable: true,
+                    });
+                }
+                entries.push({ at: block.at, values });
+            }
+            return entries;
         },
     };
 }
@@ -81,8 +158,11 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
  * Each output runs from its own leaf function. A read of one output by another is a plain
  * call. Zero-argument calls — the leaves, and zero-parameter functions — are computed once
  * per frame and then remembered, so a legal fan-out of reads costs one pass, not one pass
- * per reader. The frame is pure (`e2e/features/purity.feature` pins that), so a remembered
- * value cannot go stale. A call with arguments never memoizes: its value depends on them.
+ * per reader. The frame is pure for a program with no `delta` (`e2e/features/purity.feature`
+ * pins that), so a remembered value cannot go stale. A program that uses `delta` gives
+ * different frames for the same state by history; its snapshot slots are written before the
+ * first output runs, so a remembered value still cannot go stale inside one frame. A call
+ * with arguments never memoizes: its value depends on them.
  */
 export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResult {
     if (input.length < bytecode.stateArity) {

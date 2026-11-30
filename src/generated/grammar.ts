@@ -1572,6 +1572,34 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
                 "$type": "Action",
                 "inferredType": {
                   "$type": "InferredType",
+                  "name": "Delta"
+                }
+              },
+              {
+                "$type": "Keyword",
+                "value": "delta"
+              },
+              {
+                "$type": "Assignment",
+                "feature": "operand",
+                "operator": "=",
+                "terminal": {
+                  "$type": "RuleCall",
+                  "rule": {
+                    "$ref": "#/rules@28"
+                  },
+                  "arguments": []
+                }
+              }
+            ]
+          },
+          {
+            "$type": "Group",
+            "elements": [
+              {
+                "$type": "Action",
+                "inferredType": {
+                  "$type": "InferredType",
                   "name": "Call"
                 }
               },

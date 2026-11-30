@@ -14,7 +14,7 @@
 //! * Forward-only jumps and an acyclic call graph bound the number of steps, so the loop ends.
 
 use crate::op::{Op, Program};
-use crate::verify::{verify, Bounds, VerifyError, MAX_CALLS, MAX_FRAME, MAX_STACK};
+use crate::verify::{verify, Bounds, VerifyError, MAX_CALLS, MAX_FRAME, MAX_FUNCS, MAX_SLOTS, MAX_STACK};
 
 /// A saved call site: where to resume, and which frame window to resume into.
 ///
@@ -92,6 +92,87 @@ impl Verified {
         }
         let entry = self.program.funcs[output.func as usize].entry as usize;
         Ok(run(&self.program, entry, input))
+    }
+
+    /// One snapshot step over the record the host holds, for a program that uses `delta`.
+    ///
+    /// The host keeps the record and the `Snapshots` between calls: `record` is `[state |
+    /// static | room for the snapshot slots]`, and `step` fills the snapshot region for the
+    /// blocks that are on. The blocks run in table order, and each condition is the same
+    /// `JumpIfFalse` test the branches use: `NaN` is on, `-0` is off. On a rising edge — the
+    /// first frame whose condition holds after a frame on which it did not — the field's
+    /// value goes into the snapshot. A block that is off writes nothing, so its slots keep
+    /// their stale values until the next rising edge overwrites them. Allocates nothing.
+    ///
+    /// The only failure is a record that is too short, which is `StateTooShort`, as for
+    /// `eval`. Every index here is in range because `verify` checked the table: a condition
+    /// names a real function, a slot is below `state_arity`, and no snapshot slot collides
+    /// with another or with a field slot.
+    pub fn step(&self, record: &mut [f32], snaps: &mut Snapshots) -> Result<(), EvalError> {
+        if record.len() < self.program.state_arity as usize {
+            return Err(EvalError::StateTooShort);
+        }
+        for (bi, block) in self.program.blocks.iter().enumerate() {
+            let entry = self.program.funcs[block.cond as usize].entry as usize;
+            let c = run(&self.program, entry, record);
+            let on = c != 0.0;
+            if on {
+                if !snaps.on[bi] {
+                    // Rising edge: copy each field into its snapshot.
+                    for &(field, snap) in &block.pairs {
+                        snaps.values[snap as usize] = record[field as usize];
+                    }
+                }
+                for &(_, snap) in &block.pairs {
+                    record[snap as usize] = snaps.values[snap as usize];
+                }
+            }
+            snaps.on[bi] = on;
+        }
+        Ok(())
+    }
+}
+
+/// The snapshot memory a `delta` program keeps between frames.
+///
+/// The host holds one between calls and passes it to `step`; the fields are private, so
+/// `step` is the only writer. One "on" flag per block, of at most `MAX_FUNCS`, and one
+/// stored value per snapshot slot, of at most `MAX_SLOTS`. Fixed arrays: `step` allocates
+/// nothing, and a host can put one on the stack or in a longer-lived cell as it likes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Snapshots {
+    on: [bool; MAX_FUNCS],
+    values: [f32; MAX_SLOTS],
+}
+
+impl Default for Snapshots {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Snapshots {
+    /// Every block off, every snapshot forgotten.
+    pub const fn new() -> Self {
+        Snapshots {
+            on: [false; MAX_FUNCS],
+            values: [0.0; MAX_SLOTS],
+        }
+    }
+
+    /// Turn every block off. The next true frame is a rising edge.
+    pub fn reset(&mut self) {
+        self.on = [false; MAX_FUNCS];
+    }
+
+    /// Whether the block at `index` is on.
+    pub fn is_on(&self, index: usize) -> bool {
+        self.on[index]
+    }
+
+    /// The stored value of the snapshot slot at `slot`.
+    pub fn value(&self, slot: usize) -> f32 {
+        self.values[slot]
     }
 }
 

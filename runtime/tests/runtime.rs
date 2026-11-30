@@ -6,7 +6,9 @@
 //!   3. the two proofs REJECT malformed programs — the group that matters most, because the
 //!      evaluator indexes its arrays with no run-time guard.
 
-use moveby_lang_runtime::{EvalError, Func, Op, OutputId, Program, Verified, VerifyError};
+use moveby_lang_runtime::{
+    Block, EvalError, Func, Op, OutputId, Program, Snapshots, Verified, VerifyError, MAX_FUNCS,
+};
 
 /// A single-function program over `state_arity` fields, with that function as its only output.
 fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {
@@ -19,7 +21,7 @@ fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {
             arity: 0,
             frame,
         }],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity,
     }
 }
@@ -291,7 +293,7 @@ fn direct_call_passes_arguments_through_the_frame() {
                 frame: 1,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     let v = Verified::new(program).expect("should verify");
@@ -344,7 +346,7 @@ fn a_caller_reads_its_own_locals_after_a_call() {
                 frame: 2,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     let v = Verified::new(program).expect("should verify");
@@ -421,7 +423,7 @@ fn the_frame_bound_and_the_call_bound_can_come_from_different_paths() {
                 frame: 1,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     let v = Verified::new(program).expect("should verify");
@@ -626,7 +628,7 @@ fn rejects_a_jump_out_of_its_own_function() {
                 frame: 0,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::BadJumpTarget);
@@ -713,7 +715,7 @@ fn rejects_a_call_graph_cycle() {
                 frame: 1,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::CallGraphCycle);
@@ -737,7 +739,7 @@ fn rejects_self_recursion() {
             arity: 1,
             frame: 1,
         }],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::CallGraphCycle);
@@ -842,7 +844,7 @@ fn rejects_an_arity_mismatch() {
                 frame: 2,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::ArityMismatch);
@@ -880,7 +882,7 @@ fn rejects_a_call_whose_frame_delta_is_not_the_caller_frame() {
                 frame: 1,
             },
         ],
-        outputs: vec![0],
+        blocks: vec![],        outputs: vec![0],
         state_arity: 0,
     };
     reject(program, VerifyError::FrameDeltaMismatch);
@@ -904,7 +906,7 @@ fn rejects_an_empty_program() {
         Program {
             code: vec![],
             funcs: vec![],
-            outputs: vec![],
+            blocks: vec![],            outputs: vec![],
             state_arity: 0,
         },
         VerifyError::NoFunctions,
@@ -938,6 +940,11 @@ fn every_error_has_a_distinct_code() {
         VerifyError::CallDepthOverflow,
         VerifyError::OutputOutOfRange,
         VerifyError::OutputArity,
+        VerifyError::TooManyBlocks,
+        VerifyError::BlockOutOfRange,
+        VerifyError::BlockArity,
+        VerifyError::BlockSlot,
+        VerifyError::BlockOrder,
     ];
     let mut codes: Vec<&str> = all.iter().map(|e| e.code()).collect();
     let total = codes.len();
@@ -998,7 +1005,7 @@ mod outputs {
                     frame: 1,
                 },
             ],
-            outputs: vec![0, 1],
+            blocks: vec![],            outputs: vec![0, 1],
             state_arity: 0,
         };
         reject(p, VerifyError::OutputArity);
@@ -1029,7 +1036,7 @@ mod outputs {
                     frame: 0,
                 },
             ],
-            outputs: vec![1, 0],
+            blocks: vec![],            outputs: vec![1, 0],
             state_arity: 0,
         };
         let v = Verified::new(p).expect("should verify");
@@ -1046,5 +1053,336 @@ mod outputs {
         assert_ne!(VerifyError::OutputOutOfRange.code(), VerifyError::OutputArity.code());
         assert_ne!(VerifyError::OutputOutOfRange.code(), EvalError::StateTooShort.code());
         assert_ne!(VerifyError::OutputArity.code(), EvalError::StateTooShort.code());
+    }
+}
+
+// ── the `delta` step ─────────────────────────────────────────────────────────────
+//
+// `Verified::step` runs the block table over memory the host holds between frames: one
+// condition per block, in table order, writing the snapshot slots of the blocks that are
+// on. The table itself is proven in `verify`, the way the output table is — `step` indexes
+// its arrays with no run-time guard, so these tests pin what the proof rejects.
+
+/// A one-block `delta` program over one state field. The output reads the snapshot slot;
+/// the condition is `cond` over slot 0; the pair is `(field 0, snap 1)`.
+fn delta_one(cond: Vec<Op>) -> Program {
+    let cond_len = cond.len() as u32;
+    Program {
+        code: [vec![Op::LoadState(1), Op::Ret], cond].concat(),
+        funcs: vec![
+            Func {
+                entry: 0,
+                len: 2,
+                arity: 0,
+                frame: 0,
+            },
+            Func {
+                entry: 2,
+                len: cond_len,
+                arity: 0,
+                frame: 0,
+            },
+        ],
+        blocks: vec![Block {
+            cond: 1,
+            pairs: vec![(0, 1)],
+        }],
+        outputs: vec![0],
+        state_arity: 2,
+    }
+}
+
+mod delta_step {
+    use super::*;
+
+    /// The condition `time > 0`, over slot 0.
+    fn cond_gt_zero() -> Vec<Op> {
+        vec![Op::LoadState(0), Op::Push(0.0), Op::Gt, Op::Ret]
+    }
+
+    #[test]
+    fn step_takes_a_snapshot_on_the_rising_edge() {
+        let v = Verified::new(delta_one(cond_gt_zero())).expect("should verify");
+        let y = first(&v);
+        let mut snaps = Snapshots::new();
+        let mut record = vec![0.0, 0.0];
+
+        // time = 0: the condition is false, so nothing is written.
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(!snaps.is_on(0));
+        assert_eq!(snaps.value(1), 0.0);
+
+        // time = 5: the rising edge copies the field into the snapshot.
+        record[0] = 5.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(snaps.is_on(0));
+        assert_eq!(snaps.value(1), 5.0);
+        assert_eq!(v.eval(y, &record).unwrap(), 5.0);
+
+        // time = 8: on, not rising — the snapshot keeps the value it took.
+        record[0] = 8.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert_eq!(snaps.value(1), 5.0);
+        assert_eq!(v.eval(y, &record).unwrap(), 5.0);
+    }
+
+    #[test]
+    fn step_drops_it_on_the_falling_edge() {
+        let v = Verified::new(delta_one(cond_gt_zero())).expect("should verify");
+        let mut snaps = Snapshots::new();
+        let mut record = vec![5.0, 0.0];
+        v.step(&mut record, &mut snaps).unwrap(); // rising: snap = 5
+
+        // time = -1: the falling edge drops the "on" flag and writes nothing, so the slot
+        // keeps its stale value until the next rising edge overwrites it.
+        record[0] = -1.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(!snaps.is_on(0));
+        assert_eq!(record[1], 5.0);
+
+        // time = 3: the next true frame is a rising edge, and it takes a new snapshot.
+        record[0] = 3.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(snaps.is_on(0));
+        assert_eq!(snaps.value(1), 3.0);
+
+        // `reset` turns every block off, so the next true frame rises again.
+        snaps.reset();
+        assert!(!snaps.is_on(0));
+        record[0] = 7.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(snaps.is_on(0));
+        assert_eq!(snaps.value(1), 7.0);
+    }
+
+    #[test]
+    fn step_treats_nan_as_on_and_minus_zero_as_off() {
+        // The condition returns the field itself, so `on` is the `JumpIfFalse` test the
+        // branches use: `c != 0.0`. Only 0 and -0 are off; NaN is on.
+        let v = Verified::new(delta_one(vec![Op::LoadState(0), Op::Ret])).expect("should verify");
+        let mut snaps = Snapshots::new();
+        let mut record = vec![f32::NAN, 0.0];
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(snaps.is_on(0));
+        assert!(snaps.value(1).is_nan());
+
+        record[0] = -0.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(!snaps.is_on(0));
+
+        // A rise after -0 takes a fresh snapshot, which the -0 condition never wrote.
+        record[0] = 2.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert!(snaps.is_on(0));
+        assert_eq!(snaps.value(1), 2.0);
+    }
+
+    #[test]
+    fn step_updates_blocks_in_table_order() {
+        // Two blocks. The second block's condition reads the first block's snapshot slot,
+        // so the table must run the first block before the second: at time = 3 the second
+        // block must see the snapshot this frame took, not the stale 0.
+        let p = Program {
+            code: vec![
+                Op::LoadState(2), // output: reads block 1's snapshot
+                Op::Ret,
+                Op::LoadState(0), // block 0: time > 1
+                Op::Push(1.0),
+                Op::Gt,
+                Op::Ret,
+                Op::LoadState(1), // block 1: snap0 > 1
+                Op::Push(1.0),
+                Op::Gt,
+                Op::Ret,
+            ],
+            funcs: vec![
+                Func { entry: 0, len: 2, arity: 0, frame: 0 },
+                Func { entry: 2, len: 4, arity: 0, frame: 0 },
+                Func { entry: 6, len: 4, arity: 0, frame: 0 },
+            ],
+            blocks: vec![
+                Block { cond: 1, pairs: vec![(0, 1)] },
+                Block { cond: 2, pairs: vec![(0, 2)] },
+            ],
+            outputs: vec![0],
+            state_arity: 3,
+        };
+        let v = Verified::new(p).expect("should verify");
+        let mut snaps = Snapshots::new();
+        let mut record = vec![0.0, 0.0, 0.0];
+        v.step(&mut record, &mut snaps).unwrap(); // both off
+
+        record[0] = 3.0;
+        v.step(&mut record, &mut snaps).unwrap();
+        assert_eq!(snaps.value(1), 3.0); // block 0 rose
+        assert_eq!(snaps.value(2), 3.0); // block 1 saw THIS frame's snapshot
+        assert!(snaps.is_on(0));
+        assert!(snaps.is_on(1));
+    }
+
+    #[test]
+    fn step_rejects_a_short_record() {
+        // The one fault the proofs cannot catch: the record's length is a property of the
+        // call. The snapshots it would have written are untouched.
+        let v = Verified::new(delta_one(cond_gt_zero())).expect("should verify");
+        let mut snaps = Snapshots::new();
+        let mut record = vec![1.0];
+        assert_eq!(v.step(&mut record, &mut snaps), Err(EvalError::StateTooShort));
+        assert!(!snaps.is_on(0));
+
+        // Exactly the declared width runs.
+        let mut record = vec![1.0, 0.0];
+        assert_eq!(v.step(&mut record, &mut snaps), Ok(()));
+        assert!(snaps.is_on(0));
+    }
+
+    /// Assert the table check rejects a program with a specific error.
+    fn reject_table(p: Program, want: VerifyError) {
+        match Verified::new(p) {
+            Ok(_) => panic!("expected rejection with {:?}, but the program verified", want),
+            Err(got) => assert_eq!(got, want, "wrong rejection reason"),
+        }
+    }
+
+    #[test]
+    fn step_verify_rejects_a_bad_block_table() {
+        let cond = cond_gt_zero();
+
+        // more blocks than `Snapshots` holds
+        let mut p = delta_one(cond.clone());
+        p.blocks = vec![Block { cond: 1, pairs: vec![(0, 1)] }; MAX_FUNCS + 1];
+        reject_table(p, VerifyError::TooManyBlocks);
+
+        // a condition function that does not exist
+        let mut p = delta_one(cond.clone());
+        p.blocks[0].cond = 99;
+        reject_table(p, VerifyError::BlockOutOfRange);
+
+        // a condition function with a parameter
+        let mut p = delta_one(cond.clone());
+        p.funcs[1].arity = 1;
+        p.funcs[1].frame = 1;
+        reject_table(p, VerifyError::BlockArity);
+
+        // a field slot out of range
+        let mut p = delta_one(cond.clone());
+        p.blocks[0].pairs = vec![(2, 1)];
+        reject_table(p, VerifyError::BlockSlot);
+
+        // a snapshot slot out of range
+        let mut p = delta_one(cond.clone());
+        p.blocks[0].pairs = vec![(0, 2)];
+        reject_table(p, VerifyError::BlockSlot);
+
+        // a snapshot slot listed two times
+        let mut p = delta_one(cond.clone());
+        p.state_arity = 3;
+        p.blocks[0].pairs = vec![(0, 1), (0, 1)];
+        reject_table(p, VerifyError::BlockSlot);
+
+        // a field slot that is also a snapshot slot
+        let mut p = delta_one(cond.clone());
+        p.state_arity = 3;
+        p.blocks[0].pairs = vec![(0, 1), (1, 2)];
+        reject_table(p, VerifyError::BlockSlot);
+    }
+
+    /// A two-block program whose first condition is `cond0`; block 0 owns slot 2 and
+    /// block 1 owns slot 1.
+    fn two_blocks(cond0: Vec<Op>) -> Program {
+        let cond_len = cond0.len() as u32;
+        Program {
+            code: [
+                vec![Op::LoadState(2), Op::Ret],
+                cond0,
+                vec![Op::LoadState(0), Op::Push(1.0), Op::Gt, Op::Ret],
+            ]
+            .concat(),
+            funcs: vec![
+                Func { entry: 0, len: 2, arity: 0, frame: 0 },
+                Func { entry: 2, len: cond_len, arity: 0, frame: 0 },
+                Func { entry: 2 + cond_len, len: 4, arity: 0, frame: 0 },
+            ],
+            blocks: vec![
+                Block { cond: 1, pairs: vec![(0, 2)] },
+                Block { cond: 2, pairs: vec![(0, 1)] },
+            ],
+            outputs: vec![0],
+            state_arity: 3,
+        }
+    }
+
+    #[test]
+    fn step_verify_rejects_a_read_of_a_later_snapshot() {
+        // Block 0's condition reads slot 1, which block 1 owns. If it ran, it could read a
+        // snapshot the block that owns it has not written yet.
+        let p = two_blocks(vec![Op::LoadState(1), Op::Push(1.0), Op::Gt, Op::Ret]);
+        reject_table(p, VerifyError::BlockOrder);
+    }
+
+    #[test]
+    fn step_verify_rejects_a_read_of_a_later_snapshot_through_a_call() {
+        // The same read, one call away. The check walks the call edges, so the callee's
+        // `LoadState` is covered too — both arms of every `if` with it.
+        let p = Program {
+            code: vec![
+                Op::LoadState(2), // output          — funcs[0], entry 0
+                Op::Ret,
+                Op::Call {
+                    target: 4,
+                    arity: 0,
+                    fp_delta: 0,
+                }, // block 0's cond — funcs[1], entry 2
+                Op::Ret,
+                Op::LoadState(1), // the callee   — funcs[2], entry 4: reads the later snapshot
+                Op::Push(1.0),
+                Op::Gt,
+                Op::Ret,
+                Op::LoadState(0), // block 1's cond — funcs[3], entry 8
+                Op::Push(1.0),
+                Op::Gt,
+                Op::Ret,
+            ],
+            funcs: vec![
+                Func { entry: 0, len: 2, arity: 0, frame: 0 },
+                Func { entry: 2, len: 2, arity: 0, frame: 0 },
+                Func { entry: 4, len: 4, arity: 0, frame: 0 },
+                Func { entry: 8, len: 4, arity: 0, frame: 0 },
+            ],
+            blocks: vec![
+                Block { cond: 1, pairs: vec![(0, 2)] },
+                Block { cond: 3, pairs: vec![(0, 1)] },
+            ],
+            outputs: vec![0],
+            state_arity: 3,
+        };
+        reject_table(p, VerifyError::BlockOrder);
+    }
+
+    #[test]
+    fn step_verify_rejects_a_read_of_its_own_snapshot() {
+        // One block whose condition reads the slot it owns. Its own snapshot is never
+        // earlier: the order has no first block to stand on.
+        let p = delta_one(vec![Op::LoadState(1), Op::Push(1.0), Op::Gt, Op::Ret]);
+        reject_table(p, VerifyError::BlockOrder);
+    }
+
+    #[test]
+    fn the_new_error_codes_are_distinct() {
+        // The five codes of the table check, checked against each other; the full list is
+        // checked by `every_error_has_a_distinct_code` above.
+        let all = [
+            VerifyError::TooManyBlocks,
+            VerifyError::BlockOutOfRange,
+            VerifyError::BlockArity,
+            VerifyError::BlockSlot,
+            VerifyError::BlockOrder,
+        ];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a.code(), b.code());
+            }
+        }
+        assert_ne!(VerifyError::BlockOrder.code(), EvalError::StateTooShort.code());
     }
 }

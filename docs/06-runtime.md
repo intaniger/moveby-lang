@@ -22,6 +22,7 @@ It is the only code that runs more than once per program.
 - [06 · The four guarantees](#06--the-four-guarantees)
 - [07 · The one runtime error](#07--the-one-runtime-error)
 - [08 · The reference evaluator in TypeScript](#08--the-reference-evaluator-in-typescript)
+- [09 · The snapshot step](#09--the-snapshot-step)
 
 ---
 
@@ -280,6 +281,41 @@ come from compile or verify time.
 > is written at the top of the generated test file. Do not tighten it: a real fault — a wrong
 > branch, a wrong frame slot, a mispatched jump — moves the result by orders of magnitude, not by
 > one bit.
+
+---
+
+## 09 · The snapshot step
+
+A program that uses `delta` gives frames that depend on the frames drawn before it. The runtime's
+share of that is `Verified::step`, which the host calls once per frame before it evaluates any
+output. `runtime/src/eval.rs`
+
+```rust
+let mut snaps = Snapshots::new();          // the host keeps it between frames
+let mut record = vec![0.0; state_arity];   // [ state | static | room for snapshot slots ]
+loop {
+    record[0] = read_state_from_the_page();
+    v.step(&mut record, &mut snaps)?;
+    let y = v.eval(output, &record)?;
+}
+```
+
+`step` runs each block's condition function, in table order, with the same `!= 0.0` test the
+branches use: `NaN` is on, `-0` is off. On a **rising edge** — the first frame whose condition
+holds after a frame on which it did not — it copies each field's value into its snapshot. A block
+that is on gets its snapshot slots written from the stored values, so the outputs read a record
+that is final before the first leaf runs. A block that is off writes nothing, so its slots keep
+their stale values until the next rising edge overwrites them — and nothing reads them while the
+block is off, because every `delta` read sits behind the block's own condition.
+
+`Snapshots` is fixed memory: one flag per block, one stored value per snapshot slot, private
+fields, `reset()` and read accessors. `step` allocates nothing, and its only failure is a record
+that is too short — `StateTooShort`, the same one error `eval` has. Every index it touches is in
+range because the block-table check passed (Part 5 §05).
+
+The TypeScript instance at `src/evaluate.ts` does the same step inside `draw`, and holds the
+`Snapshots` for you. A program with no `delta` has no table, and its `draw` and frames are exactly
+what they were before.
 
 ---
 

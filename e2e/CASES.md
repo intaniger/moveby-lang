@@ -88,6 +88,144 @@ The last column holds one of:
 | WHEN-15 | a condition and a value that read a static input, a field, another object's property | their values, on each side of the edge | when.feature |
 | WHEN-16 | a target named like an object built-in, a field and a property | the override applies | when.feature |
 
+## Delta
+
+`delta <state field>` sits in a `WHEN` block value. It gives the field now minus the field at
+the frame the block turned on (the rising edge). A falling edge drops the snapshot. The form
+is new (`delta.md`, 2026-11-30); its rows are written phase by phase with the build, as the
+interpolate section was.
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| DELTA-01 | the rising edge and the frames after it | `0` at the rising edge, the difference after | delta.feature |
+| DELTA-02 | a falling edge, then the next frame that holds | the snapshot drops; the next rising edge gives `0` again | delta.feature |
+| DELTA-03 | the truth edge of the block's condition, with `NaN` and `-0` | `NaN` is on, `-0` is off (handbook §02) | delta.feature |
+| DELTA-04 | `delta` inside a `let … in` of a block value | legal, its value | delta.feature |
+| DELTA-05 | `1.5 * delta time` and `2delta time` | products: the form sits at the Primary level (§04, §05) | delta.feature |
+| DELTA-06 | `delta` of an object's property, `delta o.v` | a diagnostic that names the rule, not a parse error | delta.feature |
+| DELTA-07 | two blocks that name one field | separate snapshots, one slot per pair of block and field | delta.feature |
+| DELTA-08 | `delta` in a field, a condition, an object property, a function body | a diagnostic that names the rule | delta.feature |
+| DELTA-09 | `delta` of a static input, an output, a local | a diagnostic that names the rule | delta.feature |
+| DELTA-10 | a `let` takes the `delta` as an argument, `walk(delta time)` | the value through the call | delta.feature |
+| DELTA-11 | `delta` in a name slot, each of the eight; a bare read | a parse diagnostic, DIAG-08's class: the word is a grammar keyword | delta.feature |
+| DELTA-12 | a state array longer than declared, with a `delta` program bound | **repaired** (defect D8, 2026-11-30): the extra values are dropped, the static slot stays | n/a: the draw step sends exactly the declared fields. `test/compile.test.ts`, `delta: one block` |
+| DELTA-13 | a condition that reads an output of a later block in the file | the table steps the dependency first; the read sees this frame's value | delta.feature |
+| DELTA-14 | a chain of three blocks, each value offset past the next threshold | the table runs the chain's tail first, and all three rise in one frame | delta.feature |
+| DELTA-15 | a loop between blocks, each condition reading the other's target | the recursion diagnostic, from the call edges the folding already made | delta.feature |
+| DELTA-16 | `delta` of a field the condition reads | a warning that names the field and the block's line, and the program compiles | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
+| DELTA-17 | the read through a `let`, and through an output the condition reads | the same warning: the read relation reaches | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
+| DELTA-18 | `delta` of another field; a program with no `delta` | no warning; `warnings` is present and empty on every result | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
+| DELTA-19 | a failed compile; a recursive program; a parse error | the failure carries `warnings` — the reach walk stops on a recursive graph; a compile that stops before names are resolved carries an empty list | n/a: no sentence reads a warning. `test/compile.test.ts`, `delta: warning` |
+| DELTA-20 | after `reset()`, the next frame that holds is a rising edge | `0`, then the difference from that frame | n/a: no sentence resets an instance. `test/compile.test.ts`, `delta: host` |
+| DELTA-21 | `snapshots()` with blocks on and off, in a program whose table runs the file's second block first | one entry per on-block, in file order, each with its `at` and stored values | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-22 | `snapshots()` before the first draw and after `reset()` | empty | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-23 | a write into the returned entries | changes nothing the instance holds | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-24 | two blocks on one line, both on | two entries with one `at` | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-25 | a field named `__proto__` under `delta` | an own key in `values`, with its value | n/a: no sentence reads a snapshot. `test/compile.test.ts`, `delta: host` |
+| DELTA-26 | a `NaN` field and an infinite field under `delta` | IEEE 754 through the difference: `NaN − NaN` is `NaN`, `∞ − ∞` is `NaN`, `5 − ∞` is `−∞`, no error | delta.feature |
+| DELTA-27 | the sign of zero through the difference, each combination of `0` and `-0` as the field and as the snapshot | IEEE 754-2019 §6.3; at the rising edge the sign always dies: `x − x` is `+0` for either sign of `x` | delta.feature |
+| DELTA-28 | names that start like the keyword, and its other case: `deltaX`, `Delta` | ordinary names (§3.2) | delta.feature |
+| DELTA-29 | a record wider than the runtime's one-byte `LoadState` index: enough blocks and fields | gap P3: the TypeScript side accepts any width; the Rust side cannot represent the index. The suite does not reach `runtime/`. No test in the tree | gap P3 |
+| DELTA-30 | the same state drawn twice, with nothing else between | two different frames, by history — the cost the Decision states | delta.feature |
+| DELTA-31 | a `delta` fault beside an earlier stage's: a duplicate beside it, a parse error beside it, a cycle beside it | the earlier stage answers, as DIAG-22 and DIAG-23 rule; a cycle reports alone, and hides the resolve-stage fault | delta.feature |
+
+### How the Delta rows were derived
+
+By `METHODOLOGY.md` §1→§7, across the six phases of `.claude/tasks/delta.md`, built on the
+owner's executive order (R8, standing deferral), 2026-11-30. Rows and scenarios were written
+together, phase by phase, as the interpolate section was; the matrix walk of §3 closed the
+set (DELTA-26..31). Values come from the plan's Decision, from handbook §02 (the WHEN truth
+rule, now with `delta`), from `CLAUDE.md` §10 (IEEE 754 arithmetic, bit-exact), and, for
+EX-10, from the source formula evaluated step by step with `Math.fround` outside the
+compiler. No expected value was copied from a run of the code under test.
+
+**Coverage.** The §3 matrix, over every surface the plan touched — the grammar, the
+compiler's placement, slots, order and warning walks, both evaluators' snapshot step, the
+block table and its five verify codes, the differential's frame-sequence mode, the example:
+
+- §3.1 numbers: DELTA-26 (a `NaN` field, an infinite field, finite minus infinite),
+  DELTA-27 (the sign of zero, each combination of `0` and `-0` as the field and as the
+  snapshot; the rising edge always gives `+0`). The `f32` rounding of the difference is one
+  `Sub`, NUM-03's class; the two evaluators agree on it bit for bit, NA-06's class.
+- §3.2 names: DELTA-11 (the keyword in eight name slots and as a bare read), DELTA-28
+  (`deltaX`, `Delta`), DELTA-25 (`__proto__` as an own key in `values`). The inherited names
+  in the declaring slots are DIAG-08's class, which `delta` joined.
+- §3.3 syntax: DELTA-11's bare-read row (`delta` with no operand).
+- §3.4 edges: DELTA-01..03 (the rising edge, the falling edge, the truth edge with `NaN` and
+  `-0`), DELTA-14 (each threshold crossed in the ignition frame).
+- §3.5 size: DELTA-29, a gap row — the compiler accepts a record wider than the runtime's
+  one-byte `LoadState` index.
+- §3.6 host input: DELTA-12 (extra state values, repaired with D8), DELTA-20..25 (the
+  snapshot table as host-facing API, vitest-owned).
+- §3.7 lifecycle and purity: DELTA-30 (the same state twice, different frames — the cost the
+  Decision states). The per-frame memo is untouched for `delta` programs: step 2 starts from
+  an empty memo, and PURE-06..08 hold the class.
+- §3.8 stage order: DELTA-31 (a duplicate, a parse error and a cycle, each beside a `delta`
+  fault; the cycle reports alone).
+- §3.9 result contract: the snapshot slots and `$when` functions add no frame key. The
+  frame-value rows assert each declared output; OUT-05 holds the class of what stays absent.
+  No sentence names a positional slot, so no row pins one.
+- §3.10 and §3.11: DELTA-13 and DELTA-14 (a condition reading a `delta` output, a chain in
+  dependency order); EX-10 and `differential_delta` carry the two-evaluator comparison over
+  a frame sequence.
+- §3.12: the form reserves one word. No program in the tree used `delta` as a name, so no
+  old scenario changed; the whole suite ran green at every phase gate. All six examples were
+  swept after the change, and the seventh example, `delta.moveby`, was added with its pins.
+
+**Traceability to the plan's Requirements** (`.claude/tasks/delta.md`).
+
+| requirement | rows |
+|-------------|------|
+| `delta f` gives `f` minus its value at the rising edge; a falling edge drops the snapshot | DELTA-01, 02, 03, 30 |
+| each excluded placement and operand gives a diagnostic that states the rule | DELTA-06, 08, 09 |
+| blocks update in dependency order within one frame | DELTA-13, 14 |
+| the warning, through a `let` or an output | n/a: vitest `delta: warning` (DELTA-16..19) |
+| `verify` rejects a table out of bounds or out of dependency order | n/a: `runtime/tests/runtime.rs`, `step_verify_rejects_*`; the codes are pinned there |
+| both compile results carry `warnings` | n/a: vitest `delta: warning` |
+| `reset()` turns every block off; `snapshots()` returns a copy of each on-block | n/a: vitest `delta: host` (DELTA-20..25) |
+| Rust `step` and `eval` give the frames of `examples/delta.moveby` | EX-10, `differential_delta` (generated) |
+| a program with no `delta` gives the same bytecode and the same frames | n/a: vitest `delta: one block`; the whole prior suite, which stayed green |
+| no new instruction, no new runtime error, no dependency, `step` allocates nothing | n/a: `git diff runtime/src` shows no new `Op`, `EvalError` unchanged, `Cargo.toml` untouched |
+| `npm run check` green at every phase | each phase's gate; the final gate in the change notes |
+
+**Gaps.** DELTA-29 is new (P3). INT-26, INT-45 and GAP-02..05 stand as they were; GAP-01
+closed with the D8 repair and its row is gone.
+
+**Defects.** None found by this walk. D8/D17 were repaired inside phase 1, on the plan's
+order; their rows and gap notes are gone.
+
+**Disagreements.** None. The handbook, the plan and the code agree on every edge cell,
+including the sign of zero at the rising edge, where the handbook's IEEE rule and the
+snapshot copy agree by construction.
+
+**Negative controls**, each put into `src/` and then reverted; the files matched the
+pre-control bytes after the last one.
+
+| fault | red |
+|-------|-----|
+| the rising-edge copy dropped (`src/evaluate.ts`) | seven scenarios: DELTA-01's "next is 1" gave 3, DELTA-02's rise gave 3, and the rest of the sequence rows behind them |
+| the block table left in file order (`src/compile.ts`, the sort skipped) | DELTA-13: `walk is 1, expected 0` at time 3 — only after the scenario gained the `+ 1` clock (see findings) |
+| the on-test as `c > 0` (`src/evaluate.ts`) | three scenarios: DELTA-03's `NaN` rows turned the block off |
+| `snapshots()` returning one persistent array (`src/evaluate.ts`) | vitest `delta: host`, three failures: the copy test, the empty-after-reset test, the file-order test |
+
+**Test-design findings.**
+
+1. DELTA-13 and DELTA-14 originally could not fail on their title: with the table left in
+   file order, the misordered rise re-converged on the same pinned frames, because every
+   leaf re-checks its condition with final snapshot values. DELTA-13 now gives the clock a
+   `+ 1`, so the stale read crosses a frame early, and DELTA-14 pins a frame at time 1,
+   before the ignition, where the stale snapshots part from the true ones. Control 2 above
+   is the proof: red with the fault in, green with it out.
+2. A `--name "delta"` filter is not a delta suite: the scenario titles do not all carry the
+   word. The controls above were first run against 28 scenarios that happened to match, and
+   two of them passed for that reason alone. The controls now run the whole suite.
+3. The bare-read row of DELTA-11 asserts `but found`, not `but found `delta``: at the end of
+   the input the parser reports the empty token.
+
+**Faults seen in the tree, not caused by this change.** The README's Status counts (142
+front-end tests, 39 runtime) were already stale before this change; the recorded decision of
+the earlier walks leaves them, and this walk does too.
+
 ## Inputs and init
 
 | id | case | expected | covered by |
@@ -490,6 +628,7 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | EX-07 | `oscillate`, a triangle oscillator through the `%` fold, at a negative and a positive time | the source formula, from the oracle outside the compiler; the amplitude holds where the truncated fold would leave it | examples.feature |
 | EX-08 | `oscillate`, the sine's exact zeros, one through `-0` | `is`, from the oracle: time −1 gives `-0` (the fold leaves `m = -0`), time 7 gives `0` | examples.feature |
 | EX-09 | `oscillate`, the sine on its arms, a transcendental on each | `is about`, from the oracle with `Math.fround` at every step: `amp · sin(tau · u)` | examples.feature |
+| EX-10 | `delta`, two blocks in dependency order, a walker's clock | the source formula over a frame sequence: `clock` is `time - 2` from its rise, `walk` is `time - 4` from its own | examples.feature |
 | LIM-01 | a chain of twenty-one functions | runs | limits.feature |
 | LIM-02 | a read fan-out of sixteen levels | runs | limits.feature |
 | LIM-03 | a read fan-out of twenty levels | runs, in one pass per level | limits.feature |
@@ -723,7 +862,6 @@ The vocabulary is thirteen registrations. A case it cannot express stays out of 
 | NA-09 | files an `import` names | n/a: not built |
 | NA-10 | concurrent `compileSource` calls | n/a: parsing is synchronous. Probed once, 200 calls, no cross-talk |
 | NA-11 | anything that needs input and output, an identity or a clock | n/a: a program is a pure function of its inputs |
-| GAP-01 | `draw` with too many state values shifts the static inputs. **Defect D8** | gap P1: the draw step sends exactly the declared fields. No test in the tree |
 | GAP-02 | a compile that throws spoils the next compile. **Defect D10** | gap P1: the throwing step ends the scenario. No test in the tree |
 | GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |
 | GAP-04 | a static value of the wrong type, such as `null` or a string | gap P3: the TypeScript types forbid it, and `init` does not check it |

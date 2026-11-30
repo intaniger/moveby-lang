@@ -36,6 +36,7 @@ parentPort.on('message', async ({ text, uri }) => {
                         `(${error.message})`,
                 },
             ],
+            warnings: [],
         });
     }
 });

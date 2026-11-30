@@ -24,10 +24,12 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-30 interpolate build](session_log_20261130_interpolate_build.md) — R8 order; 3 phases, `implemented`, on branch `interpolate` (b9e6231..5d141be, not pushed); 3 questions in `D`; `NaN` input ruling owed (INT-04); nesting cases need distinct inner values
 - [2026-11-30 interpolate e2e](session_log_20261130_interpolate_e2e.md) — METHODOLOGY walk: INT-27..46, D13 (`+0..-0`) + D14 (infinite `a`) as `@bug`; `not @bug` restored in `e2e/cucumber.mjs`; uncommitted on `main`
 - [2026-11-30 e2e walk, all areas](session_log_20261130_e2e_all_areas.md) — METHODOLOGY over every feature but interpolate: 257 rows, 1337 scenarios; D15 (step ceiling on a legal fan-out, `@bug`) + D16 (`^` NaN vs 1, pinned, question 8); uncommitted
-- [2026-11-30 leaf-memo plan](session_log_20261130_leaf_memo_plan.md) — RFC `leaf-memo` (`proposed`, OQ1–5 open): per-leaf read-sets from bytecode, `draw` skips leaves whose reads did not change (`useMemo` + `Object.is`); then `wasm-backend` revised to the outputs layout, skip as its ph7 (OQ1–2 open)
+- [2026-11-30 leaf-memo plan](session_log_20261130_leaf_memo_plan.md) — RFC `leaf-memo` (`proposed`, OQ = ∅; executive order 2026-11-30 stopped at the pre-flight on the live `delta` collision; OQ1–7 folded): `draw` skips leaves whose reads did not change; `stats()` = `runs`/`skips`/`calls`; `wasm-backend` revised, skip as its ph7 (OQ1–3 open)
 - [2026-11-30 D15 repair](session_log_20261130_d15_step_ceiling.md) — owner order, no RFC: step ceiling removed (owner picked from a menu), ceiling unit test deleted, LIM-06 green at 262144; D16 closed — `^` follows IEEE `pow` (`1`); filter stays `not @must-fail`
 - [2026-11-30 `%`, `pi`, `tau`](session_log_20261130_mod_pi_tau.md) — RFC `mod-pi-tau` (OQ1 answered+folded 2026-11-30: no declaration may take `pi`/`tau`; its three phases were built the same evening in another session, `e70cfa0`..`d7c7672`, state on the board): Euclidean `%` (new bit-exact `Mod`), `pi`/`tau` as constants, no `oscillate` form, `time` a state field
 - [2026-11-30 `%`/`pi`/`tau` build](session_log_20261130_mod_pi_tau_build.md) — R8 order, one run: 3 phases + METHODOLOGY walk, `implemented`, on local `main` (not pushed); OP-10/11, CONST-01..08, EX-07..09; bit-identity re-derived (198,393 pairs, 0 mismatches); 4 negative controls; 3 questions in `D`
+- [2026-11-30 `delta` plan](session_log_20261130_delta_plan.md) — RFC `delta` (`proposed`, OQ = ∅, awaiting T3): snapshots held by the instance, dependency order covered by the existing cycle check; defect D17
+- [2026-11-30 `delta` build](session_log_20261130_delta_build.md) — R8 order, one run: 6 phases + METHODOLOGY walk, `implemented`; DELTA-01..31 + EX-10, five verify codes, `Snapshots`/`step`, `warnings`, D8/D17 repaired; 4 negative controls (2 rows strengthened); 6 questions in `D`; uncommitted
 - [2026-11-30 language redesign hand-off](session_log_20261130_language_redesign_handoff.md) — **read first**: the whole redesign in one place — the owner's rulings, what is built and awaits T8/T9 (incl. `%`/`pi`/`tau`, landed tonight), what is only proposed, the 25 open choices + the owed comprehension questions, the repo state, the rules for agents; as of 2026-11-30 19:57
 
 ## Feedback
@@ -39,6 +41,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [Explicit forms over name conventions](feedback_explicit_forms_over_name_conventions.md) — Tiger replaces magic names and prefix rules with explicit generic declarations
 - [The old entry form is gone](feedback_old_entry_form_is_gone.md) — removed for good; never offer it as an option again
 - [e2e tag filter](feedback_e2e_tag_filter.md) — `not @must-fail` only, the owner's call; never restore `not @bug`
+- [Open questions on a decision page](feedback_open_questions_on_a_decision_page.md) — one page, lettered options, a copyable answer block; the owner answers in one pasted list of picks
 
 ## Project / reference
 

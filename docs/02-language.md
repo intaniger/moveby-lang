@@ -186,6 +186,41 @@ hold.** Each block's condition and value resolve outside every object block: a b
 reads a top-level name, never the target's sibling — the sibling is written dotted.
 `src/compile.ts` (`resolveUnit`)
 
+### `delta <field>` — in a `WHEN` block value
+
+```moveby-lang
+state { time }
+out field walked = 0
+WHEN time > 1 { walked = delta time }
+```
+
+The change of a state field since the block turned on. `delta f` is the value of `f` now,
+minus its value at the **rising edge** of the enclosing block — the first frame whose
+condition holds after a frame on which it did not. On the rising edge itself, `delta f` is
+`0`. A falling edge drops the snapshot, and the next rising edge takes a new one.
+
+A frame of a program that uses `delta` depends on the frames drawn before it. The instance
+holds one snapshot per pair of block and field; `init(bytecode, statics)` gives you one, and
+`instance.reset()` drops every snapshot, so the next frame that holds is a rising edge again.
+`instance.snapshots()` reports the blocks that are on, in file order, as
+`{ at: "file:line", values: { time: 2 } }` — a copy, which the host can read but not write,
+save or restore.
+
+The rules, and where each one is checked:
+
+| Rule | Where it is checked | What it rejects |
+|------|---------------------|-----------------|
+| Only in a `WHEN` block value | `src/compile.ts` (resolve) | `delta` in a condition, a field, a property, or a function body |
+| Only on a state field | `src/compile.ts` (resolve) | `delta` of a static input, an output, a local, a dotted name, or an expression |
+| One snapshot per pair of block and field | the compiler (collect) | Two blocks never share a slot, so their clocks are independent |
+| Blocks step in dependency order | the compiler, and `verify` a second time | A condition that reads a `delta` output of a later block is sorted first; a loop between blocks is a recursion diagnostic |
+| A condition that reads the field its value measures | the compiler (warning) | Not an error: the block turns on when the field passes the condition, and the measurement restarts from exactly that frame |
+
+Two consequences worth stating. A page that jumps from 0 to 300 turns every block on in one
+frame, each with its snapshot at 300, so every `delta` is `0` there. A reload restarts every
+clock. And `delta` sits at the `Primary` level, so `1.5 * delta time` and `2delta time` are
+products, and a `let … in` inside a block value can hold one.
+
 ### `import { … } from "<path>"`
 
 ```
@@ -199,7 +234,8 @@ The grammar accepts this form. `src/moveby-lang.langium:107`
 ### Reserved words
 
 `state`, `static`, `input`, `out`, `field`, `object`, `WHEN`, `let`, `in`, `if`, `then`,
-`else`, `import`, `from`, `interpolate`. No program can use one of them as a name. `WHEN` keeps the owner's
+`else`, `import`, `from`, `interpolate`, `delta`. No program can use one of them as a name.
+`WHEN` keeps the owner's
 capital spelling; the other keywords are lowercase.
 
 ---
@@ -506,7 +542,7 @@ Loosest first. Every row cites the grammar rule that sets it.
 | 7 | `^` | **Right.** `2^3^2` is `2^(3^2)` = 512. | `src/moveby-lang.langium:159` |
 | 8 | unary `-` | Prefix | `src/moveby-lang.langium:162` |
 | 9 | juxtaposition | Left | `src/moveby-lang.langium:167` |
-| 10 | call · number · name · dotted name · `( … )` | — | `src/moveby-lang.langium:170` |
+| 10 | call · number · name · dotted name · `delta …` · `( … )` | — | `src/moveby-lang.langium:170` |
 
 > ### Comparison is not chainable, and that is deliberate
 >

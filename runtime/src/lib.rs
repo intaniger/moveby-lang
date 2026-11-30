@@ -19,6 +19,7 @@
 //!         Op::Ret,
 //!     ],
 //!     funcs: vec![Func { entry: 0, len: 8, arity: 0, frame: 0 }],
+//!     blocks: vec![],
 //!     outputs: vec![0],
 //!     state_arity: 1,
 //! };
@@ -33,7 +34,7 @@
 //!
 //! * [`op`] — the instruction set and the shape of a compiled program.
 //! * [`verify`] — the two bound proofs. Nothing is evaluated until they pass.
-//! * [`eval`] — the dispatch loop, on three fixed arrays.
+//! * [`eval`] — the dispatch loop, on three fixed arrays, and the `delta` snapshot step.
 //!
 //! ## What this crate does not do
 //!
@@ -47,6 +48,6 @@ pub mod eval;
 pub mod op;
 pub mod verify;
 
-pub use eval::{EvalError, OutputId, Verified};
-pub use op::{Func, Op, Program};
-pub use verify::{verify, Bounds, VerifyError};
+pub use eval::{EvalError, OutputId, Snapshots, Verified};
+pub use op::{Block, Func, Op, Program};
+pub use verify::{verify, Bounds, VerifyError, MAX_FUNCS, MAX_SLOTS};

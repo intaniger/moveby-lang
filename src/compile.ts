@@ -31,6 +31,7 @@ import type {
 import {
     isBinary,
     isCall,
+    isDelta,
     isFunDecl,
     isFieldDecl,
     isIfElse,
@@ -116,8 +117,36 @@ export interface Bytecode {
      * fields; the host supplies their values once, at `init`.
      */
     staticInputs: string[];
+    /**
+     * The blocks that use `delta`, in the order the instance steps them. The snapshot slots
+     * sit directly after the static inputs, so `stateArity` is the width of the whole record:
+     * state fields, static inputs, snapshot slots.
+     */
+    blocks: BlockEntry[];
     /** The output table: one entry per output value, in output order. */
     outputs: OutputEntry[];
+}
+
+/** One `(field, snapshot slot)` pair of a block that uses `delta`. */
+export interface DeltaField {
+    /** The state field's name, as the author wrote it. */
+    name: string;
+    /** The field's wire slot in the record. */
+    slot: number;
+    /** The snapshot slot that holds the field's value at the block's rising edge. */
+    snap: number;
+}
+
+/** One `WHEN` block that uses `delta`: what the instance steps once per frame. */
+export interface BlockEntry {
+    /** Index into `funcs` of the block's condition function, named `$when_<n>`. */
+    cond: number;
+    /** `file:line` of the `WhenDecl`, from the CST. A block's line is its key. */
+    at: string;
+    /** The block's position in the file, so a host can list snapshots in file order. */
+    when: number;
+    /** One entry per distinct state field the block names with `delta`, in first-use order. */
+    fields: DeltaField[];
 }
 
 export interface Diagnostic {
@@ -159,8 +188,8 @@ export interface Manifest {
 }
 
 export type CompileResult =
-    | { ok: true; bytecode: Bytecode; manifest: Manifest }
-    | { ok: false; errors: Diagnostic[] };
+    | { ok: true; bytecode: Bytecode; manifest: Manifest; warnings: Diagnostic[] }
+    | { ok: false; errors: Diagnostic[]; warnings: Diagnostic[] };
 
 // ── builtins ────────────────────────────────────────────────────────────────────
 
@@ -294,6 +323,109 @@ function rejectConstantName(errors: Diagnostic[], name: string, site: string): v
     });
 }
 
+// The word `delta` is a grammar keyword: the lexer emits it as one everywhere, so a name
+// slot that takes an ID cannot spell it, and an expression that holds it always introduces
+// the `delta` form. No compiler-side name check is needed — the grammar is the check.
+
+// ── the blocks that use `delta` ─────────────────────────────────────────────────
+
+/**
+ * One `WHEN` block that uses `delta` in a target value, collected before the units resolve
+ * so every `delta f` in it can find its snapshot slot. Slots are handed out in file order,
+ * one per pair of block and field; two blocks never share a slot.
+ */
+interface DeltaBlock {
+    /** The declaration's position among the top-level `WHEN`s, for the `$when_<n>` name. */
+    index: number;
+    /** `file:line` of the `WhenDecl`, from the CST. A block's line is its key. */
+    at: string;
+    /** The condition expression, shared with the leaves the block folds into. */
+    condition: Expression;
+    /** Snapshot slot per state-field name, assigned in first-use order. */
+    slots: Map<string, number>;
+    /** The fields in first-use order, with their wire slots and snapshot slots. */
+    fields: { name: string; slot: number; snap: number }[];
+}
+
+/**
+ * Collect the blocks that use `delta`, in file order, and hand out their snapshot slots.
+ * `base` is the first free slot of the record — directly after the static inputs — so a
+ * program with no `delta` gains no slot and its record keeps its old width.
+ */
+function collectDeltaBlocks(
+    whens: WhenDecl[],
+    base: number,
+    file: string,
+    symbols: Pick<Symbols, 'inputs'>,
+): DeltaBlock[] {
+    const blocks: DeltaBlock[] = [];
+    let nextSlot = 0;
+    whens.forEach((w, index) => {
+        let block: DeltaBlock | undefined;
+        for (const t of w.targets) {
+            if (!usesDelta(t.value)) continue;
+            block ??= {
+                index,
+                at: `${file}:${(w.$cstNode?.range.start.line ?? 0) + 1}`,
+                condition: w.condition,
+                slots: new Map(),
+                fields: [],
+            };
+            nameDeltaFields(t.value, (name) => {
+                if (block!.slots.has(name)) return;
+                const slot = symbols.inputs.get(name);
+                if (slot === undefined) return; // the resolve stage reports the name
+                const snap = base + nextSlot++;
+                block!.slots.set(name, snap);
+                block!.fields.push({ name, slot, snap });
+            });
+        }
+        if (block) blocks.push(block);
+    });
+    return blocks;
+}
+
+/** Does this expression contain a `delta` anywhere inside it? */
+function usesDelta(e: Expression): boolean {
+    if (isDelta(e)) return true;
+    if (isNegate(e)) return usesDelta(e.operand);
+    if (isImplicitMul(e) || isBinary(e)) return usesDelta(e.left) || usesDelta(e.right);
+    if (isLetIn(e)) return usesDelta(e.value) || usesDelta(e.body);
+    if (isIfElse(e)) {
+        return usesDelta(e.condition) || usesDelta(e.whenTrue) || usesDelta(e.whenFalse);
+    }
+    if (isInterpolate(e)) return interpolateOperands(e).some(usesDelta);
+    if (isCall(e)) return e.args.some(usesDelta);
+    return false;
+}
+
+/** Visit each distinct state-field name that the `delta` forms of one expression name. */
+function nameDeltaFields(e: Expression, visit: (name: string) => void): void {
+    if (isDelta(e)) {
+        if (isRef(e.operand) && e.operand.property === undefined) visit(e.operand.name);
+        return;
+    }
+    if (isNegate(e)) return nameDeltaFields(e.operand, visit);
+    if (isImplicitMul(e) || isBinary(e)) {
+        nameDeltaFields(e.left, visit);
+        nameDeltaFields(e.right, visit);
+        return;
+    }
+    if (isLetIn(e)) {
+        nameDeltaFields(e.value, visit);
+        nameDeltaFields(e.body, visit);
+        return;
+    }
+    if (isIfElse(e)) {
+        nameDeltaFields(e.condition, visit);
+        nameDeltaFields(e.whenTrue, visit);
+        nameDeltaFields(e.whenFalse, visit);
+        return;
+    }
+    if (isInterpolate(e)) return interpolateOperands(e).forEach((o) => nameDeltaFields(o, visit));
+    if (isCall(e)) return e.args.forEach((a) => nameDeltaFields(a, visit));
+}
+
 /**
  * The frame slots of one `interpolate`, as offsets from its first slot. The five operands come
  * first, in the order `interpolateOperands` gives them, then the progress `u`.
@@ -337,6 +469,8 @@ type Resolved =
     | { kind: 'func'; name: string; arity: number }
     /** A bare `pi` or `tau`: one `Push` of the f32 constant. */
     | { kind: 'constant'; value: number }
+    /** A `delta f`: read the field, then the slot that holds it at the block's rising edge. */
+    | { kind: 'delta'; slot: number; snap: number }
     /** An `interpolate`: `base` is the first of its frame slots, `spring` its curve's helper. */
     | { kind: 'interpolation'; base: number; spring: string | undefined }
     /** A fault the resolve stage already reported; emit keeps the stack shape. */
@@ -348,6 +482,8 @@ const ZERO: Resolved = { kind: 'zero' };
 interface Symbols {
     /** State fields and static inputs, keyed by name, valued by wire slot. */
     inputs: Map<string, number>;
+    /** How many of the leading wire slots are state fields; the rest are static inputs. */
+    stateWidth: number;
     funcs: Map<string, FunDecl>;
     /** Field-output names; each is also the name of its leaf. */
     fields: Set<string>;
@@ -363,6 +499,8 @@ interface WalkScope {
     slots: Map<string, number>;
     /** The unit's shared slot counter, so separate expressions of one leaf never collide. */
     frame: { n: number };
+    /** The block that owns the expression, which makes `delta` legal in it. */
+    deltaBlock?: DeltaBlock;
 }
 
 interface ResolvedUnit {
@@ -379,6 +517,8 @@ interface ResolvedUnit {
 interface WhenPiece {
     condition: Expression;
     value: Expression;
+    /** The block that owns the value, when that block uses `delta`. */
+    block?: DeltaBlock;
 }
 
 /**
@@ -527,17 +667,33 @@ export function compile(ast: AstProgram): CompileResult {
     const byName = new Map<string, FunDecl>();
     for (const f of funcs) if (!byName.has(f.name)) byName.set(f.name, f);
 
-    if (errors.length > 0) return { ok: false, errors };
+    if (errors.length > 0) return { ok: false, errors, warnings: [] };
 
     // ── 2 + 4. resolve every unit, with its own scope ────────────────────────
     const symbols: Symbols = {
         inputs: new Map(),
+        stateWidth: stateFields.length,
         funcs: byName,
         fields: new Set(fields.map((f) => f.name)),
         objects: new Map(objects.map((o) => [o.name, new Set(o.properties.map((p) => p.name))])),
     };
     stateFields.forEach((n, i) => symbols.inputs.set(n, i));
     staticInputs.forEach((n, j) => symbols.inputs.set(n, stateFields.length + j));
+
+    // The blocks that use `delta`, in file order before the sort below, with their snapshot
+    // slots. Slot 0 of the snapshot region sits directly after the static inputs. The units
+    // resolve against the table, so this runs first.
+    let deltaBlocks = collectDeltaBlocks(
+        whens,
+        inputWidth,
+        fileOf(ast),
+        symbols,
+    );
+    const blockOfDecl = new Map<WhenDecl, DeltaBlock>();
+    whens.forEach((w, i) => {
+        const b = deltaBlocks.find((d) => d.index === i);
+        if (b) blockOfDecl.set(w, b);
+    });
 
     const outputDecls = ast.declarations.filter(
         (d) => isFieldDecl(d) || isObjectDecl(d),
@@ -567,6 +723,15 @@ export function compile(ast: AstProgram): CompileResult {
         });
     }
 
+    // One function for the condition of each block that uses `delta`. The instance runs it
+    // once per frame, before the leaves run; the leaf still carries the condition inline
+    // (commitment 7). `$` is outside `ID`, so no program can name one.
+    const condUnits: EmitUnit[] = deltaBlocks.map((b) => ({
+        name: `$when_${b.index}`,
+        params: [],
+        body: b.condition,
+    }));
+
     // Every WHEN that targets one leaf, in file order. The last block in the file is the
     // outermost, so it wins where two conditions both hold.
     const whenPieces = new Map<string, WhenPiece[]>();
@@ -574,29 +739,133 @@ export function compile(ast: AstProgram): CompileResult {
         for (const t of w.targets) {
             const leaf = t.property !== undefined ? `${t.name}.${t.property}` : t.name;
             const list = whenPieces.get(leaf) ?? [];
-            list.push({ condition: w.condition, value: t.value });
+            list.push({ condition: w.condition, value: t.value, block: blockOfDecl.get(w) });
             whenPieces.set(leaf, list);
         }
     }
 
     const resolved = new Map<string, ResolvedUnit>();
-    for (const unit of units) {
+    for (const unit of [...units, ...condUnits]) {
         resolved.set(unit.name, resolveUnit(unit, whenPieces.get(unit.name) ?? [], symbols, errors));
     }
+
+    /**
+     * The reach walk behind the warning: which state fields does each block's condition
+     * read?
+     *
+     * The read relation reaches: it starts at the condition of every block that uses
+     * `delta`, follows each read to the unit it names, and takes that unit's body and the
+     * pieces folded into it — their reads join the set, and so on. A `delta f` anywhere in
+     * a visited expression is a read of `f`, because the value that holds it runs whenever
+     * that unit runs. The per-unit memo and the in-progress guard keep the walk finite on
+     * the graph of a failed compile, where recursion can have left a cycle, so a failed
+     * compile still carries the warning.
+     */
+    const collectWarnings = (): Diagnostic[] => {
+        const warnings: Diagnostic[] = [];
+        if (deltaBlocks.length === 0) return warnings;
+        const EMPTY: ReadonlySet<string> = new Set<string>();
+        const memo = new Map<string, ReadonlySet<string>>();
+        const climbing = new Set<string>();
+
+        const readSetOf = (name: string): ReadonlySet<string> => {
+            const hit = memo.get(name);
+            if (hit) return hit;
+            if (climbing.has(name)) return EMPTY; // the cycle the resolve stage reported
+            climbing.add(name);
+            const set = new Set<string>();
+            const unit = resolved.get(name);
+            if (unit) {
+                climb(unit.body, unit, set);
+                for (const piece of whenPieces.get(name) ?? []) {
+                    climb(piece.condition, unit, set);
+                    climb(piece.value, unit, set);
+                }
+            }
+            climbing.delete(name);
+            memo.set(name, set);
+            return set;
+        };
+
+        const climb = (e: Expression, unit: ResolvedUnit, set: Set<string>): void => {
+            if (isNumberLiteral(e)) return;
+            if (isDelta(e)) {
+                // A `delta f` reads `f`, from the snapshot slot.
+                const operand = e.operand;
+                if (isRef(operand) && operand.property === undefined) set.add(operand.name);
+                return;
+            }
+            if (isRef(e)) {
+                const t = unit.targets.get(e);
+                if (!t) return;
+                if (t.kind === 'input' && t.slot < symbols.stateWidth) set.add(e.name);
+                if (t.kind === 'leaf' || t.kind === 'func') {
+                    for (const name of readSetOf(t.name)) set.add(name);
+                }
+                return;
+            }
+            if (isNegate(e)) return climb(e.operand, unit, set);
+            if (isImplicitMul(e) || isBinary(e)) {
+                climb(e.left, unit, set);
+                climb(e.right, unit, set);
+                return;
+            }
+            if (isLetIn(e)) {
+                climb(e.value, unit, set);
+                climb(e.body, unit, set);
+                return;
+            }
+            if (isIfElse(e)) {
+                climb(e.condition, unit, set);
+                climb(e.whenTrue, unit, set);
+                climb(e.whenFalse, unit, set);
+                return;
+            }
+            if (isInterpolate(e)) {
+                interpolateOperands(e).forEach((o) => climb(o, unit, set));
+                return;
+            }
+            if (isCall(e)) {
+                const t = unit.targets.get(e);
+                if (t?.kind === 'func') {
+                    for (const name of readSetOf(t.name)) set.add(name);
+                }
+                e.args.forEach((a) => climb(a, unit, set));
+            }
+        };
+
+        for (const block of deltaBlocks) {
+            const reads = readSetOf(`$when_${block.index}`);
+            for (const f of block.fields) {
+                if (!reads.has(f.name)) continue;
+                warnings.push({
+                    message:
+                        `the condition of the block at ${block.at} reads \`${f.name}\`, ` +
+                        `and the value measures it with \`delta ${f.name}\`. ` +
+                        `The block turns on when \`${f.name}\` passes the condition, and the rising edge ` +
+                        `restarts \`delta ${f.name}\` at 0 from that frame, so the value always starts ` +
+                        'from the frame the condition chose. The program still compiles.',
+                    at: block.at,
+                });
+            }
+        }
+        return warnings;
+    };
 
     // ── 3. acyclic, over the resolved edges ─────────────────────────────────
     // Reported before every other fault: the compiler knows the names, so it can say which
     // cycle, and a name is more use than an opcode index.
-    const unitNames = new Set(units.map((u) => u.name));
+    const allUnits = [...units, ...condUnits];
+    const unitNames = new Set(allUnits.map((u) => u.name));
     const adjacency = new Map<string, Set<string>>();
-    for (const unit of units) {
+    for (const unit of allUnits) {
         const r = resolved.get(unit.name)!;
         adjacency.set(
             unit.name,
             new Set([...r.callees].filter((n) => unitNames.has(n))),
         );
     }
-    for (const unit of units) {
+    for (const unit of allUnits) {
         const cycle = findCycle(unit.name, adjacency);
         if (cycle) {
             return {
@@ -610,11 +879,58 @@ export function compile(ast: AstProgram): CompileResult {
                         at: cycle[0],
                     },
                 ],
+                warnings: collectWarnings(),
             };
         }
     }
 
-    if (errors.length > 0) return { ok: false, errors };
+    if (errors.length > 0) return { ok: false, errors, warnings: collectWarnings() };
+
+    // ── 3b. the order of the blocks ─────────────────────────────────────────
+    // Block k depends on block j when the condition of k reads, directly or through other
+    // units, a target of j that uses `delta`. The compiler folds the condition of k into the
+    // leaf of each target of k, so each dependency is also a call edge from every target of
+    // k, and a loop of dependencies is a loop of calls. Stage 3 already rejected it, so this
+    // sort always finishes. File order breaks ties.
+    const deltaTargetsOf = new Map<DeltaBlock, Set<string>>();
+    for (const [leaf, pieces] of whenPieces) {
+        for (const p of pieces) {
+            if (p.block && usesDelta(p.value)) {
+                const set = deltaTargetsOf.get(p.block) ?? new Set<string>();
+                set.add(leaf);
+                deltaTargetsOf.set(p.block, set);
+            }
+        }
+    }
+    const depsOf = new Map<DeltaBlock, Set<DeltaBlock>>();
+    for (const k of deltaBlocks) {
+        const cond = `$when_${k.index}`;
+        const seen = new Set<string>([cond]);
+        const queue = [...adjacency.get(cond) ?? []];
+        const deps = new Set<DeltaBlock>();
+        while (queue.length > 0) {
+            const name = queue.shift()!;
+            if (!seen.has(name)) {
+                seen.add(name);
+                queue.push(...adjacency.get(name) ?? []);
+            }
+            for (const j of deltaBlocks) {
+                if (j !== k && deltaTargetsOf.get(j)?.has(name)) deps.add(j);
+            }
+        }
+        depsOf.set(k, deps);
+    }
+    const sorted: DeltaBlock[] = [];
+    const done = new Set<DeltaBlock>();
+    while (sorted.length < deltaBlocks.length) {
+        const next = deltaBlocks.find(
+            (b) => !done.has(b) && [...depsOf.get(b)!].every((d) => done.has(d)),
+        );
+        if (!next) break; // unreachable: stage 3 rejected the loop
+        sorted.push(next);
+        done.add(next);
+    }
+    deltaBlocks = sorted;
 
     // ── 5. emit ─────────────────────────────────────────────────────────────
     // One helper for each spring curve the program uses, laid out after the units. A helper is
@@ -622,9 +938,9 @@ export function compile(ast: AstProgram): CompileResult {
     const springs = Object.keys(SPRINGS).filter((curve) =>
         [...resolved.values()].some((r) => r.callees.has(springHelper(curve))),
     );
-    const linkOrder = [...units.map((u) => u.name), ...springs.map(springHelper)];
+    const linkOrder = [...allUnits.map((u) => u.name), ...springs.map(springHelper)];
     const emitted = new Map<string, { code: Op[]; frame: number; arity: number }>();
-    for (const unit of units) {
+    for (const unit of allUnits) {
         const r = resolved.get(unit.name)!;
         emitted.set(unit.name, emitFunction(unit, r, linkOrder, errors));
     }
@@ -686,14 +1002,23 @@ export function compile(ast: AstProgram): CompileResult {
                   };
         }),
     };
+    const snapshotCount = deltaBlocks.reduce((n, b) => n + b.fields.length, 0);
+    const warnings = collectWarnings();
     return {
         ok: true,
         bytecode: {
             code,
             funcs: layout,
-            stateArity: inputWidth,
+            // The width of the whole record: state fields, static inputs, snapshot slots.
+            stateArity: inputWidth + snapshotCount,
             stateFields,
             staticInputs,
+            blocks: deltaBlocks.map((b) => ({
+                cond: funcIndex.get(`$when_${b.index}`)!,
+                at: b.at,
+                when: b.index,
+                fields: b.fields,
+            })),
             outputs: outputDecls.map((d) =>
                 isFieldDecl(d)
                     ? {
@@ -724,6 +1049,7 @@ export function compile(ast: AstProgram): CompileResult {
             ),
         },
         manifest,
+        warnings,
     };
 }
 
@@ -928,6 +1254,60 @@ function resolveUnit(
             return;
         }
 
+        if (isDelta(e)) {
+            // `delta f` is legal only where a block owns the expression, and only on a state
+            // field: the block's condition is off limits, and so is every other position.
+            const block = s.deltaBlock;
+            if (!block) {
+                errors.push({
+                    message:
+                        '`delta` is only legal in the value of a WHEN block. ' +
+                        'moveby-lang measures a change from the frame the block turned on, ' +
+                        'so the form needs a block that owns it: write `WHEN <condition> { <target> = delta <field> }`.',
+                    at: 'delta',
+                });
+                targets.set(e, ZERO);
+                return;
+            }
+            const operand = e.operand;
+            if (!isRef(operand)) {
+                errors.push({
+                    message:
+                        '`delta` takes a bare state-field name. ' +
+                        'moveby-lang snapshots one field of the state record; ' +
+                        'an expression or a parenthesised value is not one.',
+                    at: 'delta',
+                });
+                targets.set(e, ZERO);
+                return;
+            }
+            if (operand.property !== undefined) {
+                errors.push({
+                    message:
+                        `\`delta\` takes a bare state-field name: \`${operand.name}.${operand.property}\` ` +
+                        'names an object\'s property. moveby-lang snapshots one field of the state record.',
+                    at: `${operand.name}.${operand.property}`,
+                });
+                targets.set(e, ZERO);
+                return;
+            }
+            const slot = symbols.inputs.get(operand.name);
+            if (slot === undefined || slot >= symbols.stateWidth) {
+                const what =
+                    slot === undefined ? 'is not a declared state field' : 'is a static input';
+                errors.push({
+                    message:
+                        `\`delta ${operand.name}\` must name a state field: \`${operand.name}\` ${what}. ` +
+                        'moveby-lang snapshots one field of the state record the host writes each frame.',
+                    at: operand.name,
+                });
+                targets.set(e, ZERO);
+                return;
+            }
+            targets.set(e, { kind: 'delta', slot, snap: block.slots.get(operand.name)! });
+            return;
+        }
+
         if (isCall(e)) {
             // A call names a function, and a constant is not one. There is no overloading
             // and no shadowing: `pi(…)` is a fault at every call site.
@@ -1021,7 +1401,11 @@ function resolveUnit(
     };
     for (const piece of pieces) {
         resolveExpr(piece.condition, { ...outside, slots: new Map<string, number>() });
-        resolveExpr(piece.value, { ...outside, slots: new Map<string, number>() });
+        resolveExpr(piece.value, {
+            ...outside,
+            slots: new Map<string, number>(),
+            deltaBlock: piece.block,
+        });
     }
 
     // The join: each earlier piece nests into the else arm of the next, so the last piece in
@@ -1261,6 +1645,19 @@ function emitFunction(
         if (isInterpolate(e)) {
             const t = targets.get(e)! as { kind: 'interpolation'; base: number; spring: string | undefined };
             emitInterpolate(e, t.base, t.spring);
+            return;
+        }
+
+        if (isDelta(e)) {
+            const t = targets.get(e)!;
+            if (t.kind === 'delta') {
+                // The field now, minus the field at the rising edge: both live in the record.
+                code.push({ op: 'LoadState', index: t.slot });
+                code.push({ op: 'LoadState', index: t.snap });
+                code.push({ op: 'Sub' });
+            } else {
+                code.push({ op: 'Push', value: 0 }); // resolve already reported the fault
+            }
             return;
         }
 

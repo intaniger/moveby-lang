@@ -18,7 +18,7 @@ its input is hostile. Nothing is evaluated until both proofs pass.
 - [02 · Proof A — the operand stack](#02--proof-a--the-operand-stack)
 - [03 · Proof B — frames and call depth](#03--proof-b--frames-and-call-depth)
 - [04 · Forward-only jumps](#04--forward-only-jumps)
-- [05 · The twenty errors](#05--the-twenty-errors)
+- [05 · The twenty-five errors](#05--the-twenty-five-errors)
 - [06 · The Verified type](#06--the-verified-type)
 
 ---
@@ -49,6 +49,7 @@ So the proofs are the guard. `runtime/src/verify.rs:108`
 | `state[i]` is in range | Proof A checks `i < state_arity`; `Verified::eval` checks the record length |
 | The loop ends | Forward-only jumps, plus an acyclic call graph |
 | `stack[0]` holds the result at the end | Proof A requires exactly one live value at every `Ret` |
+| `step`'s table indexes are in range | The block-table check (§05), after both proofs |
 
 ---
 
@@ -287,7 +288,7 @@ guarantee fail together.
 
 ---
 
-## 05 · The twenty errors
+## 05 · The twenty-five errors
 
 Every rejection, with the rule it enforces. `runtime/src/verify.rs:44`
 
@@ -317,9 +318,27 @@ and never as a formatted message, so a host can branch on one without parsing pr
 | `call_graph_cycle` | The call graph is acyclic | Recursion, direct or mutual |
 | `frame_overflow` | `MAX_FRAME` = 64 | A call path needing more frame slots |
 | `call_depth_overflow` | `MAX_CALLS` = 16 | A call path deeper than the return stack |
+| `output_out_of_range` | An output names a real function | A table entry pointing past `funcs` |
+| `output_arity` | An output leaf produces a value on its own | An output leaf with a parameter |
+| `too_many_blocks` | `MAX_FUNCS` = 256 | A `delta` block table the host's `Snapshots` cannot hold |
+| `block_out_of_range` · `block_arity` | A block's condition names a real, zero-parameter function | A condition that does not exist, or takes a parameter |
+| `block_slot` | One snapshot slot per pair of block and field, disjoint from the field slots | A slot out of range, a snapshot slot listed two times, or a field slot that is also a snapshot slot |
+| `block_order` | A condition reads only the snapshot slots of earlier blocks | A read — direct or through any call — of its own block's snapshot, or of a later block's |
 
-A test asserts the twenty codes do not collide: `every_error_has_a_distinct_code` in
+A test asserts the codes do not collide: `every_error_has_a_distinct_code` in
 `runtime/tests/runtime.rs`. Two errors sharing a code would be indistinguishable to a host.
+
+### The block-table check
+
+The table of §01 in Part 4 is the one part of a program `step` writes through, on memory the host
+holds between frames. So `verify` checks it, after both proofs and the output table, for the same
+reason it checks the output table: bytecode can arrive without passing through the compiler.
+
+The bounds and the slots are direct. The **order** check reuses Proof B's call edges: for each
+block it visits the condition and every function it calls, directly or indirectly, and reads every
+instruction on the way — both arms of each `if` with them. Each `LoadState` of a snapshot slot
+must belong to an earlier block. This is the same static relation that gives the compiler its
+order, checked a second time, as the recursion ban is.
 
 ---
 
