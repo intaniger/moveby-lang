@@ -1,5 +1,56 @@
 # Nested inputs: groups of keys, and kinds as calls
 
+## Status — latest (2026-12-01)
+
+**`implemented` (T7), built and verified on the owner's executive order of 2026-12-01 (R8:
+T3+T4 compressed, standing comprehension deferral, every phase in one continuous run, then
+the verification stage).** OQ was ∅ at the pre-flight; the board went `in-progress:1` with no
+live write-set collision (`instance-memory` and `modules` both `proposed` at 0 of N). The
+baseline `npm run check` was green before the first edit. Each phase ran its named gate and
+then a green `npm run check`; each comprehension question is booked into debt `D` on the
+board — three questions, none answered, so T9 waits on the owner. No design flaw, no T10.
+Not committed; no review opened.
+
+- **Phase 1 — groups in the source.** `InputField`/`InputGroup` in the grammar
+  (`langium:generate` run), depth-first slots and dotted leaf paths in the bytecode and the
+  manifest, paths in `Ref` (`name=ID ('.' sub+=ID)*`) and under `delta`, the per-segment
+  links, the diagnostics (bare group, no-leaf path, group/object clash, empty group), the
+  editor outline with nested groups and dotted completion. `Instance.draw` still took the
+  array. Gate: `npx vitest run test/compile.test.ts -t "nested: source"` 9/9, then the full
+  check. One T5' self-loop, both test-side: `using { a.x }` does not parse (declarations take
+  braces — the owner's own rejected-option ruling), and a wrong emit-order expectation.
+- **Phase 2 — every kind is a call.** `NameKind` left the grammar; `KindArg` gained the
+  `using` path; the kind enum in `manifest.kinds` (sorted, the index is the number), `$kind`
+  is that number in every frame, `$args` holds literals and bound using values; the argument
+  check (a `using` leaf, with `file:line`) replaces fork J's; the host table keeps one kind
+  form with a second argument tag (`0x02 slot`), format version 2; `buildFrame` has one kind
+  branch. Bare kinds rewritten in the tests, features, handbook, README and the CLAUDE.md §10
+  example; every `$kind` assertion re-pinned to numbers. Gate: vitest `kinds: calls` 11/11,
+  then the full check. The example module digests were re-recorded at this boundary (the
+  format legitimately moved); the regenerated differential stayed byte-identical.
+- **Phase 3 — nested objects at the host.** `inputPlanOf`/`readInputValues` (one shared
+  helper; `init` and both `draw` paths follow one plan of dotted paths), `DrawError` with the
+  stable `dynamic_missing` beside `using_missing`, `draw({ nested })` on both paths (the
+  array surface is gone), `init` nested and refusing a non-number leaf, own-key reads only,
+  `f32` written to each slot. The e2e support builds nested objects from the `| path | value
+  |` tables (own keys by `defineProperty`, so `__proto__` is a legal leaf). ~125 draw sites
+  in the tests rewritten to objects. Commitment 8, the handbook, and the README host contract
+  updated. Gate: vitest `nested: host` 10/10, then the full check.
+- **Verification stage (§1→§7).** Rows NEST-13..16, KIND-01..03, the OBJ/DIAG/WHEN/IN
+  rewrites, the positive controls, the IN-13 group-syntax family, the METHODOLOGY §3.9 bullet
+  corrected, GAP-04 closed at the API (P3 remainder: the steps cannot send one), and the
+  derivation + traceability + negative controls + findings written into `e2e/CASES.md`.
+  Five negative controls, each red where it had to be, then restored. Two requirement
+  changes surfaced and rewritten (not `@bug`): the sub-`f32` memo pin (the boundary now
+  rounds), and HARN-14's string-`$kind` premise. No defect found in the compiler, the
+  evaluator or the module.
+- **Final gate:** 391 TS + 1518 scenarios ×2 backends + 440 catalogue rows (348 covered, 92
+  n/a or gap) + 33 expected failures + 12 differential + 55 runtime + 1 doctest, all green.
+  The regenerated differential is byte-identical against the committed one.
+- **Committed on the owner's order 2026-12-01:** `7ae59ae` (`feat(lang)!`) + a docs commit
+  (board, RFC status, memory), merged to local `main` and pushed to `origin/main` (departs
+  from R6 on that order, as before).
+
 ## Summary
 
 An input is a flat list of names today. A host that has a camera with two values must declare
