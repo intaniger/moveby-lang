@@ -47,6 +47,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-12-01 modules built](session_log_20261201_modules_build.md) — R8; `import`/`move`/`as`/`with`, new `src/modules.ts`; took over a failed run mid-phase-1; `implemented`, uncommitted; 5 questions in `D`; CASES 10–19; D20
 - [2026-12-01 user guide](session_log_20261201_user_guide.md) — `guide/` + `test/guide.test.ts` + TypeDoc, merged and pushed to `main` (`6de2f74`); D1–D5 answered, D6 open; D21–D23 on the board
 - [2026-12-01 retire-runtime built](session_log_20261201_retire_runtime_build.md) — R8, one run: `src/verify.ts` guards toWasm/init/evaluate, module limits (D19), `input_too_short`, crate deleted, docs; `implemented` (T7), 10 questions in `D`, uncommitted
+- [2026-12-01 beat corpus rewrite](session_log_20261201_beats_corpus_rewrite.md) — corpus on the modules-era language: `dynamic`/`using`, real imports (+ new `lib/engine.moveby`), `ride.moveby` as one `move` per scene; oracle reworked on `evaluate.ts` samples; animated-`s` springs carry `anchor + <local>` targets; 27 tests green
 
 ## Feedback
 
