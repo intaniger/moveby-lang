@@ -1,8 +1,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // moveby-lang — a small pure functional language over numbers.
 //
-// A program declares its inputs and its results. The inputs are a STATE record, which the
-// host supplies every frame, and `static input` values, which the host supplies once, at
+// A program declares its inputs and its results. The inputs are a dynamic record, which
+// the host supplies every frame, and `using` values, which the host supplies once, at
 // init. The results are named outputs: `out field` values and `object` records of numeric
 // properties, with `WHEN` blocks that override an output while a condition holds. Evaluating
 // one output leaf against the input record yields one number; a frame's result is the record
@@ -45,7 +45,7 @@ entry Program:
     (declarations+=Declaration)*;
 
 Declaration:
-    StateDecl | StaticDecl | ImportDecl | FunDecl | FieldDecl | ObjectDecl | WhenDecl;
+    DynamicDecl | UsingDecl | ImportDecl | FunDecl | FieldDecl | ObjectDecl | WhenDecl;
 
 // An override of one or more outputs while its condition holds. The compiler folds every
 // block that targets one output into that output's leaf, as nested `if`: the last block in
@@ -86,20 +86,20 @@ CallKind:
 KindArg:
     value=NUMBER | value=STRING;
 
-// The record the host supplies, declared once. Field order is the wire order: the host
-// writes the fields in this order, and `LoadState(i)` reads the i-th.
-StateDecl:
-    'state' '{' fields+=StateField (',' fields+=StateField)* '}';
+// The record the host supplies every frame, declared once. Field order is the wire order:
+// the host writes the fields in this order, and `LoadState(i)` reads the i-th.
+DynamicDecl:
+    'dynamic' '{' fields+=DynamicField (',' fields+=DynamicField)* '}';
 
-StateField:
+DynamicField:
     name=ID;
 
 // The values the host supplies once, at init. They are appended to the input record after
-// the state fields, so a read costs the same `LoadState` a state field costs.
-StaticDecl:
-    'static' 'input' '{' fields+=StaticField (',' fields+=StaticField)* '}';
+// the dynamic inputs, so a read costs the same `LoadState` a dynamic input costs.
+UsingDecl:
+    'using' '{' fields+=UsingField (',' fields+=UsingField)* '}';
 
-StaticField:
+UsingField:
     name=ID;
 
 // Take named functions from another file. There is no `export`: every top-level

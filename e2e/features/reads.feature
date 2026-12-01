@@ -63,17 +63,17 @@ Feature: Reads — one output reads another, and every name has one target
       | out field x = 100 object o = text("o") { x = 2, y = x }  |
 
   @RD-05
-  Scenario: inside an object a sibling shadows a state field and a static input
+  Scenario: a sibling shadows a dynamic input and a using input
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       object o = text("o") { s = 2, k = 3, y = s + k }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 100 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 100 |
     Then in frame "f", o.y is 5
 
@@ -103,17 +103,17 @@ Feature: Reads — one output reads another, and every name has one target
     Then in frame "f", o.y is 5
 
   @RD-08
-  Scenario: a local binding shadows a sibling, a state field and a static input
+  Scenario: a local binding shadows a sibling, a dynamic input and a using input
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       object o = text("o") { x = 1, y = (let x = 10 in x) + (let s = 20 in s) + (let k = 30 in k) }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 100 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 100 |
     Then in frame "f", o.y is 60
 
@@ -134,7 +134,7 @@ Feature: Reads — one output reads another, and every name has one target
   Scenario: a leaf that many outputs read gives the same value to each
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field base = s * 2
       out field a = base + 1
       out field b = base + 2
@@ -142,7 +142,7 @@ Feature: Reads — one output reads another, and every name has one target
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 5 |
     Then in frame "f", base is 10
     And in frame "f", a is 11
@@ -155,7 +155,7 @@ Feature: Reads — one output reads another, and every name has one target
   Scenario: two spellings of one value agree in the same frame
     Given the program:
       """
-      state { s }
+      dynamic { s }
       let g = s * 3
       out field bare = g
       out field called = g()
@@ -163,7 +163,7 @@ Feature: Reads — one output reads another, and every name has one target
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 2 |
     Then in frame "f", bare is 6
     And in frame "f", called is 6

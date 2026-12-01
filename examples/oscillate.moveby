@@ -10,7 +10,7 @@
 // the Euclidean fold gives u = 0.5 and y = 0 (measured 2026-11-30, oracle outside the
 // compiler). With `%`, an oscillator is an ordinary `let`.
 
-state { time }
+dynamic { time }
 
 // u = (time + phase) % period / period  — `%` and `/` bind alike, left to right.
 // wave(u) = 1 − 4·|((u + 0.25) % 1) − 0.5| — 0 at u = 0, peak at 0.25, trough at 0.75.

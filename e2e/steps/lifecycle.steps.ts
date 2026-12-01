@@ -47,7 +47,7 @@ When('the program is compiled', async function (this: MovebyWorld) {
 
 function initialise(world: MovebyWorld, table?: DataTable): void {
     const { bytecode, manifest } = world.requireCompiled();
-    const statics = readInputs(table, manifest.static, 'static input');
+    const statics = readInputs(table, manifest.using, 'using input');
     try {
         // `fromEntries` makes an own property even for the name `__proto__`.
         const backend = backendOf(world.parameters);
@@ -59,7 +59,7 @@ function initialise(world: MovebyWorld, table?: DataTable): void {
 }
 
 /**
- * @does Initialises the compiled program with no static input, on the run's backend.
+ * @does Initialises the compiled program with no using input, on the run's backend.
  * @reads compiled
  * @writes instance or failure
  */
@@ -68,23 +68,23 @@ When('the program is initialised', function (this: MovebyWorld) {
 });
 
 /**
- * @does Initialises the compiled program with the static inputs of the table, on the run's backend.
+ * @does Initialises the compiled program with the using inputs of the table, on the run's backend.
  * @reads compiled
  * @writes instance or failure
  */
-When('the program is initialised with static input:', function (this: MovebyWorld, t: DataTable) {
+When('the program is initialised with using:', function (this: MovebyWorld, t: DataTable) {
     initialise(this, t);
 });
 
 function draw(world: MovebyWorld, frame: string, table?: DataTable): void {
     const instance = world.requireInstance();
-    const { state } = world.requireCompiled().manifest;
-    const record = toStateRecord(readInputs(table, state, 'state field'), state);
+    const { dynamic } = world.requireCompiled().manifest;
+    const record = toStateRecord(readInputs(table, dynamic, 'dynamic input'), dynamic);
     world.setFrame(frame, instance.draw(record));
 }
 
 /**
- * @does Draws one frame of a program that declares no state, and names it.
+ * @does Draws one frame of a program that declares no dynamic input, and names it.
  * @reads instance
  * @writes frames[name]
  */
@@ -93,12 +93,12 @@ When('frame {string} is drawn', function (this: MovebyWorld, frame: string) {
 });
 
 /**
- * @does Draws one frame with the state record of the table, and names it.
+ * @does Draws one frame with the dynamic inputs of the table, and names it.
  * @reads instance
  * @writes frames[name]
  */
 When(
-    'frame {string} is drawn with state:',
+    'frame {string} is drawn with dynamic:',
     function (this: MovebyWorld, frame: string, table: DataTable) {
         draw(this, frame, table);
     },

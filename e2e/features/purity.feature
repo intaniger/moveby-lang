@@ -7,24 +7,24 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
   Background:
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       let ramp a b = clamp((s - a) / (b - a), 0, 1)
       out field y = ramp(0, k)
       object o = text("o", 1) { v = if s > 5 then y else -y, w = let u = s in u u }
       WHEN s == 7 { o.v = 100 }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 10 |
 
   @PURE-01
   Scenario: the same state gives the same frame, with other frames between
-    When frame "a" is drawn with state:
+    When frame "a" is drawn with dynamic:
       | s | 6 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | s | 7 |
-    And frame "c" is drawn with state:
+    And frame "c" is drawn with dynamic:
       | s | 6 |
     Then frames "a" and "c" are equal
     And in frame "b", o.v is 100
@@ -32,38 +32,38 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
 
   @PURE-02
   Scenario: a frame already drawn does not change when a later one is drawn
-    When frame "a" is drawn with state:
+    When frame "a" is drawn with dynamic:
       | s | 2 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | s | 8 |
     Then in frame "a", o.w is 4
     And in frame "b", o.w is 64
 
   @PURE-03
   Scenario: a second init with the same static values gives the same frame
-    When frame "a" is drawn with state:
+    When frame "a" is drawn with dynamic:
       | s | 3 |
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 10 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | s | 3 |
     Then frames "a" and "b" are equal
 
   @PURE-04
   Scenario: a second compile of the same program gives the same frame
-    When frame "a" is drawn with state:
+    When frame "a" is drawn with dynamic:
       | s | 3 |
     And the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 10 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | s | 3 |
     Then frames "a" and "b" are equal
 
   # A refused compile must leave nothing behind in the shared parser.
   @PURE-05
   Scenario: a compile after a refused program is not affected by it
-    When frame "a" is drawn with state:
+    When frame "a" is drawn with dynamic:
       | s | 3 |
     Given the program:
       """
@@ -73,12 +73,12 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
     Then compilation fails with "Expecting"
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s
       """
     When the program is compiled
     And the program is initialised
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | s | 3 |
     Then in frame "b", y is 3
     And in frame "a", o.w is 9
@@ -90,7 +90,7 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
   Scenario: a value remembered in one frame does not reach the next frame
     Given the program:
       """
-      state { s }
+      dynamic { s }
       let g = s * 2
       out field a = g
       out field b = g + 1
@@ -98,11 +98,11 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
-    And frame "five" is drawn with state:
+    And frame "five" is drawn with dynamic:
       | s | 5 |
-    And frame "again" is drawn with state:
+    And frame "again" is drawn with dynamic:
       | s | 1 |
     Then in frame "five", a is 10
     And in frame "five", b is 11
@@ -114,16 +114,16 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
   Scenario: a value remembered by one instance does not reach the next instance
     Given the program:
       """
-      static input { k }
+      using { k }
       let g = k * 2
       out field a = g
       out field b = g()
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
     And frame "first" is drawn
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 5 |
     And frame "second" is drawn
     Then in frame "first", a is 2
@@ -134,7 +134,7 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
   Scenario: an overridden output read by two readers follows the arm each frame selects
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field a = 1
       out field r1 = a * 10
       out field r2 = a + 100
@@ -142,11 +142,11 @@ Feature: Purity — a frame of a program with no `delta` depends on its inputs a
       """
     When the program is compiled
     And the program is initialised
-    And frame "on" is drawn with state:
+    And frame "on" is drawn with dynamic:
       | s | 1 |
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | s | 0 |
-    And frame "on again" is drawn with state:
+    And frame "on again" is drawn with dynamic:
       | s | 1 |
     Then in frame "on", r1 is 20
     And in frame "on", r2 is 102

@@ -121,7 +121,7 @@
                 },
                 {
                     "name": "keyword.declaration.moveby",
-                    "match": "\\b(?:out|field|object|state|static|input|import|from|let)\\b"
+                    "match": "\\b(?:out|field|object|dynamic|using|import|from|let)\\b"
                 },
                 {
                     "name": "entity.name.function.moveby",

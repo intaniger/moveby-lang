@@ -89,15 +89,15 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: a WHEN that always holds
     Given the program:
       """
-      state { s }
+      dynamic { s }
       WHEN 1 > 0 { y = 4 + 3 }
       out field y = s
       """
     When the program is compiled
     And the program is initialised
-    And frame "zero" is drawn with state:
+    And frame "zero" is drawn with dynamic:
       | s | 0 |
-    And frame "fifty" is drawn with state:
+    And frame "fifty" is drawn with dynamic:
       | s | 50 |
     Then in frame "zero", y is 7
     And in frame "fifty", y is 7
@@ -134,15 +134,15 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: a dead arm that uses delta
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = 0
       WHEN s > 5 { y = if 0 > 1 then delta s else s }
       """
     When the program is compiled
     And the program is initialised
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | s | 3 |
-    And frame "on" is drawn with state:
+    And frame "on" is drawn with dynamic:
       | s | 10 |
     Then in frame "off", y is 0
     And in frame "on", y is 10
@@ -163,12 +163,12 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
     And frame "constant" is drawn
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field y = interpolate x: 0..10 -> 0..100 [gentle]
       """
     When the program is compiled
     And the program is initialised
-    And frame "from state" is drawn with state:
+    And frame "from state" is drawn with dynamic:
       | x | 5 |
     Then frames "constant" and "from state" are equal
 
@@ -223,12 +223,12 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: x * 1 keeps a negative zero
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field v = x * 1
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | x | -0 |
     Then in frame "one", v is -0
 
@@ -236,12 +236,12 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: x - 0 keeps a negative zero
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field v = x - 0
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | x | -0 |
     Then in frame "one", v is -0
 
@@ -250,12 +250,12 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: x + 0 is not an identity, and turns a negative zero
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field v = x + 0
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | x | -0 |
     Then in frame "one", v is 0
 
@@ -342,33 +342,33 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: a WHEN that never holds, with a delta block
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = 1
       WHEN 0 > 1 { y = delta s }
       """
     When the program is compiled
     And the program is initialised
-    And frame "low" is drawn with state:
+    And frame "low" is drawn with dynamic:
       | s | 3 |
-    And frame "high" is drawn with state:
+    And frame "high" is drawn with dynamic:
       | s | 9 |
     Then in frame "low", y is 1
     And in frame "high", y is 1
 
-  # §3.6 host input. A static input is a slot the host fills at init, not a constant: the fold
+  # §3.6 host input. A using input is a slot the host fills at init, not a constant: the fold
   # leaves the read. A second init with a new value gives new frames.
   @FOLD-25
-  Scenario: a static input is not a constant to the fold
+  Scenario: a using input is not a constant to the fold
     Given the program:
       """
-      static input { k }
+      using { k }
       out field y = k * 2
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 3 |
     And frame "three" is drawn
-    When the program is initialised with static input:
+    When the program is initialised with using:
       | k | 4 |
     And frame "four" is drawn
     Then in frame "three", y is 6
@@ -379,14 +379,14 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: a folded program gives the same frame for the same state
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field value = (4 + 3) * s
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 6 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 6 |
     Then frames "one" and "two" are equal
     And in frame "one", value is 42
@@ -467,16 +467,16 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
   Scenario: a reader of an overridden output sees the override
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field k = 4
       WHEN s > 0 { k = 5 }
       out field y = k + 1
       """
     When the program is compiled
     And the program is initialised
-    And frame "on" is drawn with state:
+    And frame "on" is drawn with dynamic:
       | s | 1 |
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | s | -1 |
     Then in frame "on", y is 6
     And in frame "off", y is 5

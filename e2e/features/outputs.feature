@@ -53,16 +53,16 @@ Feature: Outputs — a program states its results by name
   Scenario: inputs and functions are not outputs
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       let helper = 1
       let twice a = a + a
       out field y = twice(helper) + s + k
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 10 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 100 |
     Then in frame "f", y is 112
     And in frame "f", s is absent
@@ -223,14 +223,14 @@ Feature: Outputs — a program states its results by name
       | "C:\\temp" | ["C:\\temp"] |
 
   @OBJ-04
-  Scenario: a name kind gives $kind as the static input's value and no $args
+  Scenario: a name kind gives  as the using input's value and no $args
     Given the program:
       """
-      static input { tree }
+      using { tree }
       object o = tree { v = 1 }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | tree | 17 |
     And frame "f" is drawn
     Then in frame "f", o.$kind is 17
@@ -240,11 +240,11 @@ Feature: Outputs — a program states its results by name
   Scenario Outline: the $kind of a name kind is rounded and carried as any f32
     Given the program:
       """
-      static input { tree }
+      using { tree }
       object o = tree { v = tree }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | tree | <given> |
     And frame "f" is drawn
     Then in frame "f", o.$kind is <seen>
@@ -264,12 +264,12 @@ Feature: Outputs — a program states its results by name
   Scenario: two objects can share one static kind
     Given the program:
       """
-      static input { tree }
+      using { tree }
       object a = tree { v = 1 }
       object b = tree { v = 2 }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | tree | 5 |
     And frame "f" is drawn
     Then in frame "f", a.$kind is 5
@@ -299,8 +299,8 @@ Feature: Outputs — a program states its results by name
   Scenario: a frame holds the declared outputs and nothing else
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       let g a = a + k
       let h = s
       out field y = g(h)
@@ -308,9 +308,9 @@ Feature: Outputs — a program states its results by name
       WHEN s > 0 { o.q = 4 }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 10 |
-    And frame "full" is drawn with state:
+    And frame "full" is drawn with dynamic:
       | s | 1 |
     Given the program:
       """
@@ -348,11 +348,11 @@ Feature: Outputs — a program states its results by name
   Scenario Outline: a kind may take the name of an object built-in
     Given the program:
       """
-      static input { constructor }
+      using { constructor }
       object a = <kind> { v = 1 }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | constructor | 4 |
     And frame "f" is drawn
     Then in frame "f", a.$kind is <seen>
@@ -365,23 +365,23 @@ Feature: Outputs — a program states its results by name
       | toString(1)    | "toString"    |
       | __proto__(1)   | "__proto__"   |
 
-  # A bare kind is checked against the declared static inputs only, never against a name that
+  # A bare kind is checked against the declared using inputs only, never against a name that
   # a plain object inherits.
   @OBJ-09
   Scenario Outline: a bare kind with the name of an undeclared object built-in is refused
     Given the program:
       """
-      static input { tree }
+      using { tree }
       object o = tree { v = 1 }
       """
     When the program is compiled
     Given the program:
       """
-      static input { tree }
+      using { tree }
       object o = <kind> { v = 1 }
       """
     When the program is compiled
-    Then compilation fails with "`<kind>` is not a declared static input"
+    Then compilation fails with "`<kind>` is not a declared using input"
 
     Examples:
       | kind           |

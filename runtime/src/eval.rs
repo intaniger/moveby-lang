@@ -32,13 +32,13 @@ struct Resume {
 /// of the input record is a property of the *call*, not of the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EvalError {
-    StateTooShort,
+    InputTooShort,
 }
 
 impl EvalError {
     pub fn code(&self) -> &'static str {
         match self {
-            EvalError::StateTooShort => "state_too_short",
+            EvalError::InputTooShort => "input_too_short",
         }
     }
 }
@@ -55,7 +55,7 @@ pub struct OutputId {
 /// The read-set of one output leaf: every slot of the input record its code can read.
 ///
 /// A bit per slot. Four words hold 256 slots, and no record the wire can hold is wider, because
-/// `LoadState`'s index is one byte wide (`MAX_SLOTS`). [`Verified::reads`] builds one from the
+/// `LoadInput`'s index is one byte wide (`MAX_SLOTS`). [`Verified::reads`] builds one from the
 /// verified code: a host that keeps a value per output uses it to skip a leaf whose inputs did
 /// not change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,8 +118,8 @@ impl Verified {
 
     /// Evaluate one output leaf against one input record.
     pub fn eval(&self, output: OutputId, input: &[f32]) -> Result<f32, EvalError> {
-        if input.len() < self.program.state_arity as usize {
-            return Err(EvalError::StateTooShort);
+        if input.len() < self.program.record_width as usize {
+            return Err(EvalError::InputTooShort);
         }
         let entry = self.program.funcs[output.func as usize].entry as usize;
         Ok(run(&self.program, entry, input))
@@ -145,7 +145,7 @@ impl Verified {
             let func = &p.funcs[f];
             for pc in func.entry..func.end() {
                 match p.code[pc as usize] {
-                    Op::LoadState(i) => set_bit(&mut reads.0, i as usize),
+                    Op::LoadInput(i) => set_bit(&mut reads.0, i as usize),
                     Op::Call { target, .. } => {
                         // The callee is the one function that starts at `target`; `verify`
                         // checked that one does. A search allocates nothing, where a table
@@ -159,7 +159,7 @@ impl Verified {
                             }
                         }
                     }
-                    // Only `LoadState` reads the record, and only `Call` reaches another
+                    // Only `LoadInput` reads the record, and only `Call` reaches another
                     // function. Every other variant is named, so a new one is a compile error
                     // here too, and cannot read a slot that this walk misses.
                     Op::Push(_)
@@ -208,13 +208,13 @@ impl Verified {
     /// value goes into the snapshot. A block that is off writes nothing, so its slots keep
     /// their stale values until the next rising edge overwrites them. Allocates nothing.
     ///
-    /// The only failure is a record that is too short, which is `StateTooShort`, as for
+    /// The only failure is a record that is too short, which is `InputTooShort`, as for
     /// `eval`. Every index here is in range because `verify` checked the table: a condition
-    /// names a real function, a slot is below `state_arity`, and no snapshot slot collides
+    /// names a real function, a slot is below `record_width`, and no snapshot slot collides
     /// with another or with a field slot.
     pub fn step(&self, record: &mut [f32], snaps: &mut Snapshots) -> Result<(), EvalError> {
-        if record.len() < self.program.state_arity as usize {
-            return Err(EvalError::StateTooShort);
+        if record.len() < self.program.record_width as usize {
+            return Err(EvalError::InputTooShort);
         }
         for (bi, block) in self.program.blocks.iter().enumerate() {
             let entry = self.program.funcs[block.cond as usize].entry as usize;
@@ -302,7 +302,7 @@ fn run(p: &Program, entry: usize, state: &[f32]) -> f32 {
                 top += 1;
                 pc += 1;
             }
-            Op::LoadState(i) => {
+            Op::LoadInput(i) => {
                 stack[top] = state[i as usize];
                 top += 1;
                 pc += 1;

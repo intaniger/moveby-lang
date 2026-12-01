@@ -4,12 +4,12 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: each arithmetic operator
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = a <operator> b
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
       | b | <b> |
     Then in frame "f", y is <value>
@@ -80,7 +80,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: each comparison below, at and above its edge gives one or zero
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field lt = x < 5
       out field gt = x > 5
       out field le = x <= 5
@@ -89,7 +89,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | <x> |
     Then in frame "f", lt is <lt>
     And in frame "f", gt is <gt>
@@ -110,12 +110,12 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: negative zero equals zero, and NaN does not equal itself
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = a == b
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
       | b | <b> |
     Then in frame "f", y is <value>
@@ -180,13 +180,13 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: a term next to a term multiplies
     Given the program:
       """
-      state { x }
+      dynamic { x }
       let two = 2
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | 3 |
     Then in frame "f", y is <value>
 
@@ -208,12 +208,12 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: implicit multiplication binds tighter than unary minus and power
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | 3 |
     Then in frame "f", y is <value>
 
@@ -231,13 +231,13 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario: a minus sign between two terms is a subtraction, not a product
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field a = 2 -3
       out field b = x -1
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | 3 |
     Then in frame "f", a is -1
     And in frame "f", b is 2
@@ -246,7 +246,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario: a name next to parentheses is a call, so a number name there is an error
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s (3)
       """
     When the program is compiled
@@ -256,7 +256,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: each comparison at the IEEE 754 edges: signed zero, infinities and NaN
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field lt = a < b
       out field gt = a > b
       out field le = a <= b
@@ -265,7 +265,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
       | b | <b> |
     Then in frame "f", lt is <lt>
@@ -290,12 +290,12 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: 1 to a NaN or infinite power, and -1 to an infinite power, give 1
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = a ^ b
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
       | b | <b> |
     Then in frame "f", y is 1
@@ -316,12 +316,12 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: the remainder at the edges of its definition
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = a % b
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
       | b | <b> |
     Then in frame "f", y is <value>
@@ -350,12 +350,12 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
   Scenario Outline: the remainder binds like * and /
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | 4 |
     Then in frame "f", y is <value>
 

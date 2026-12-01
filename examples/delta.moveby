@@ -9,7 +9,7 @@
 // time 0..6: `clock` rises when time passes 1, and grows one unit per unit of time. `walk`
 // rises in the frame where `clock` passes 1, and grows from there.
 
-state { time }
+dynamic { time }
 
 out field clock = 0
 out field walk = 0

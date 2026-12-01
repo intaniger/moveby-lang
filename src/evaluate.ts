@@ -29,19 +29,19 @@ export type ObjectRecord = Record<string, number | string | Array<number | strin
 export type DrawResult = Record<string, number | ObjectRecord>;
 
 /** The static values a host passes to `init`, keyed by declared name. */
-export type StaticValues = Record<string, number>;
+export type UsingValues = Record<string, number>;
 
 /**
- * A static value is missing. `code` is stable (`static_input_missing`) so a host can branch on
- * the fault; `name` is the declared static input that had no value.
+ * A using value is missing. `code` is stable (`using_missing`) so a host can branch on
+ * the fault; `name` is the declared using input that had no value.
  *
  * This is a property of the init call — host input, not source — so it throws rather than
  * coming back as a compile diagnostic.
  */
 export class InitError extends Error {
-    readonly code = 'static_input_missing';
+    readonly code = 'using_missing';
     constructor(readonly name: string) {
-        super(`no value for the declared static input \`${name}\``);
+        super(`no value for the declared using input \`${name}\``);
     }
 }
 
@@ -112,7 +112,7 @@ export function buildSnapshots(
 /** One compiled program, bound to its static values. */
 export interface Instance {
     /**
-     * Evaluate every output against one STATE record. A leaf runs again only when a slot of
+     * Evaluate every output against one input record. A leaf runs again only when a slot of
      * its read-set changed since the frame before, under `Object.is`: `+0` and `-0` differ,
      * and `NaN` equals `NaN`. Otherwise the frame takes the value that frame stored. The frame
      * is the one `evaluate` gives for the same record.
@@ -134,10 +134,10 @@ export interface Instance {
 
 /**
  * Bind a compiled program to its static values. The program declares what it needs in
- * `static input { … }`; a value the program does not declare is ignored.
+ * `using { … }`; a value the program does not declare is ignored.
  *
- * `draw` takes exactly the declared state fields from each call and appends the bound values
- * after them, so a read costs the same `LoadState` either way. A program that uses `delta`
+ * `draw` takes exactly the declared dynamic inputs from each call and appends the bound values
+ * after them, so a read costs the same `LoadInput` either way. A program that uses `delta`
  * also carries its snapshot slots in the record; this instance holds them between frames.
  *
  * The instance also holds the leaf cache: the record of the frame before, and the value of
@@ -146,15 +146,15 @@ export interface Instance {
  * that stored value too. `evaluate` keeps no state; it is the oracle that the cached `draw`
  * must match, bit for bit.
  */
-export function init(bytecode: Bytecode, statics: StaticValues): Instance {
-    const tail: number[] = bytecode.staticInputs.map((name) => {
+export function init(bytecode: Bytecode, statics: UsingValues): Instance {
+    const tail: number[] = bytecode.usingInputs.map((name) => {
         // An own key only. `constructor` and `toString` sit on `Object.prototype`, and a
         // read through the chain would find them and hide the fault.
         if (!Object.hasOwn(statics, name)) throw new InitError(name);
         return f32(statics[name]);
     });
-    const snapBase = bytecode.stateFields.length + bytecode.staticInputs.length;
-    const snapCount = bytecode.stateArity - snapBase;
+    const snapBase = bytecode.dynamicFields.length + bytecode.usingInputs.length;
+    const snapCount = bytecode.recordWidth - snapBase;
     // The stored value of each snapshot slot, and the "on" flag of each block. A slot of a
     // block that is off is never read, so its stale value surfaces nowhere.
     const snaps = new Array<number>(snapCount).fill(0);
@@ -173,17 +173,17 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
     let last: number[] | undefined;
     return {
         draw(state: readonly number[]): DrawResult {
-            // Exactly the declared fields: one element too many used to move every static
-            // slot behind the state fields (defect D8, repaired 2026-11-30).
-            const record = state.slice(0, bytecode.stateFields.length);
+            // Exactly the declared fields: one element too many used to move every using
+            // slot behind the dynamic inputs (defect D8, repaired 2026-11-30).
+            const record = state.slice(0, bytecode.dynamicFields.length);
             record.push(...tail);
             if (snapCount > 0) record.push(...snaps);
             // The length is a property of the call, so it is refused before anything is
             // stepped, counted or stored (commitment 8). A refused frame leaves the instance
             // as it was.
-            if (record.length < bytecode.stateArity) {
+            if (record.length < bytecode.recordWidth) {
                 throw new EvaluateError(
-                    `state record has ${record.length} field(s), the program needs ${bytecode.stateArity}`,
+                    `input record has ${record.length} value(s), the program needs ${bytecode.recordWidth}`,
                 );
             }
             if (snapCount > 0) {
@@ -265,8 +265,8 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
 /**
  * Evaluate every output of a compiled program against one input record.
  *
- * `input` is indexed by the wire order: the `state { … }` declaration first, then the static
- * inputs. `Bytecode.stateArity` records the width the program needs.
+ * `input` is indexed by the wire order: the `dynamic { … }` declaration first, then the using
+ * inputs. `Bytecode.recordWidth` records the width the program needs.
  *
  * Each output runs from its own leaf function. A read of one output by another is a plain
  * call. Zero-argument calls — the leaves, and zero-parameter functions — are computed once
@@ -281,9 +281,9 @@ export function init(bytecode: Bytecode, statics: StaticValues): Instance {
  * same frame with the leaf cache.
  */
 export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResult {
-    if (input.length < bytecode.stateArity) {
+    if (input.length < bytecode.recordWidth) {
         throw new EvaluateError(
-            `state record has ${input.length} field(s), the program needs ${bytecode.stateArity}`,
+            `input record has ${input.length} value(s), the program needs ${bytecode.recordWidth}`,
         );
     }
     return runFrame(bytecode, input, new Map(), undefined, (_leaf, run) => run());
@@ -363,7 +363,7 @@ export function buildFrame(
             setKey(result, out.name, leaf(i++));
         } else {
             const record: ObjectRecord = {};
-            // The kind entry: a name kind reads the static value the input record already
+            // The kind entry: a name kind reads the using value the input record already
             // carries; a call kind copies the call name and its literal arguments. No
             // function and no instruction produce these — the language cannot read them,
             // because no identifier can spell a `$`.
@@ -459,7 +459,7 @@ function runLeaf(
                 stack.push(f32(instr.value));
                 pc++;
                 break;
-            case 'LoadState':
+            case 'LoadInput':
                 stack.push(f32(state[instr.index]));
                 pc++;
                 break;

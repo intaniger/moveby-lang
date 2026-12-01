@@ -12,14 +12,14 @@ const core = require('./core.cjs');
 const { compileSource } = require('../../src/index.ts');
 
 const SYMBOL_KINDS = {
-    state: vscode.SymbolKind.Struct,
-    static: vscode.SymbolKind.Struct,
+    dynamic: vscode.SymbolKind.Struct,
+    using: vscode.SymbolKind.Struct,
     'out-field': vscode.SymbolKind.Field,
     function: vscode.SymbolKind.Function,
     object: vscode.SymbolKind.Object,
     'object-property': vscode.SymbolKind.Property,
-    'state-field': vscode.SymbolKind.Field,
-    'static-input': vscode.SymbolKind.Field,
+    'dynamic-input': vscode.SymbolKind.Field,
+    'using-input': vscode.SymbolKind.Field,
     when: vscode.SymbolKind.Event,
 };
 

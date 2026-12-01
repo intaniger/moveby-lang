@@ -2,19 +2,19 @@
 
 A small pure functional language over numbers.
 
-A program declares its inputs and its results. The inputs are a STATE record, which the host
-supplies every frame, and `static input` values, which the host supplies once, at init. The
+A program declares its inputs and its results. The inputs are a dynamic record, which the host
+supplies every frame, and `using` values, which the host supplies once, at init. The
 results are **named outputs**: numeric `out field` values, and `object` records of numeric
 properties. Evaluating a program yields **one record per frame** — each output under its name,
 each object carrying `$kind`. Strings appear only as a call kind's literal arguments, carried
 into the result untouched; there are no other strings, no collections, and no effects. A
-`WHEN` block value can measure a state field with `delta`, which is the one thing that makes a
+`WHEN` block value can measure a dynamic input with `delta`, which is the one thing that makes a
 frame depend on the frames drawn before it — the instance holds that one snapshot table, and
 everything else stays a pure function of its inputs.
 
 ```moveby-lang
-state { position }
-static input { tree, road_width }
+dynamic { position }
+using { tree, road_width }
 
 let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
@@ -76,7 +76,7 @@ src/                     the compiler — Langium front end, TypeScript
   moveby-lang.langium           the grammar; the header states the invariants
   compile.ts             collect, resolve, acyclic, check, emit, link
   fold.ts                stage 5b: the exact fold — constants, dead code, five identities
-  evaluate.ts            a reference evaluator, plus init/draw for static inputs
+  evaluate.ts            a reference evaluator, plus init/draw for using inputs
   math.ts                the definition of sin, cos, exp and pow: musl's f32 algorithms as one list
   wasm.ts                bytecode to one WebAssembly module per program, and its loader
   index.ts               parse + compile; the only call a host needs
@@ -185,15 +185,15 @@ orders of magnitude.
 ## A host of the WebAssembly module
 
 `toWasm(bytecode)` gives one `.wasm` file per program. It has no imports, one fixed memory, and
-a custom section `moveby.host` with the table a host needs: the state and static names in
+a custom section `moveby.host` with the table a host needs: the dynamic and using names in
 order, the `out[]` offset, each leaf's path, each object's kind and each `delta` block. In
 JavaScript, `loadWasm(bytes).init(statics).draw(state)` gives the same records as `evaluate`,
 bit for bit. A host in another language writes that wrapper again from the table, and keeps
 this contract, which the module cannot enforce because it never traps:
 
-- Call `$init` once, with the static inputs in the table's order, before the first `$fill`.
-  If not, every static input reads as `0`.
-- Call `$fill` once per frame, with the state fields in the table's order, as `f32`. Then read
+- Call `$init` once, with the using inputs in the table's order, before the first `$fill`.
+  If not, every using input reads as `0`.
+- Call `$fill` once per frame, with the dynamic inputs in the table's order, as `f32`. Then read
   each value from `out[]`.
 - Do not write into `out[]`, the memo or the math tables. A write there changes later values
   with no error. Read `out[]` only.
@@ -212,9 +212,9 @@ answers. Until one is chosen, the language stays single-type.
 
 A scaffold, and green: 142 front-end tests, 39 runtime tests, 4 differential tests, 1 doctest.
 The grammar, the compiler stages and the fold, both proofs, the evaluator and the differential harness
-are in place. A program states its results as outputs — fields and objects — with `static
-input` values bound at init, dotted reads across outputs, `WHEN` overrides, and `delta f` in a
-block value: the change of a state field since the block turned on, with the snapshot table
+are in place. A program states its results as outputs — fields and objects — with `using`
+values bound at init, dotted reads across outputs, `WHEN` overrides, and `delta f` in a
+block value: the change of a dynamic input since the block turned on, with the snapshot table
 held by the instance; `compileSource` returns a manifest beside the bytecode and a `warnings`
 list on every result.
 

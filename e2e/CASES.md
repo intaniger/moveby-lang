@@ -28,7 +28,7 @@ The last column holds one of:
 | OUT-02 | several fields | side by side at the top level | outputs.feature |
 | OUT-03 | an object | a record of its properties | outputs.feature |
 | OUT-04 | a property's name at the top level | absent | outputs.feature |
-| OUT-05 | state, static inputs and `let` functions in the frame | absent | outputs.feature |
+| OUT-05 | dynamic inputs, using inputs and `let` functions in the frame | absent | outputs.feature |
 | OUT-06 | `$kind` and `$args` on a field | absent | outputs.feature |
 | OUT-07 | names a plain object inherits | absent from the frame | outputs.feature |
 | OUT-08 | an output named like an object built-in | present with its value | outputs.feature |
@@ -45,7 +45,7 @@ The last column holds one of:
 | OUT-12 | a frame of a program with inputs, functions, bindings and a `WHEN` | equal to the frame of a program of constants with the same outputs (§03) | outputs.feature |
 | OUT-13 | an object named like an object built-in | present, with its `$kind`, and a dotted read reaches it | outputs.feature |
 | OBJ-08 | a bare kind or a call kind named like an object built-in | `$kind` is the static value, or the call name | outputs.feature |
-| OBJ-09 | a bare kind named like an undeclared object built-in | not a declared static input | outputs.feature |
+| OBJ-09 | a bare kind named like an undeclared object built-in | not a declared using input | outputs.feature |
 | OBJ-10 | a line break inside a kind string | carried unchanged (§01: "carried literally") | outputs.feature |
 | OBJ-11 | a kind number below half the smallest `f32`, at the smallest, at the largest | `0`, `2^-149`, `f32` max | outputs.feature |
 | OBJ-12 | a kind number above the `f32` range | **pinned** with NUM-02: infinity, no diagnostic | outputs.feature |
@@ -58,7 +58,7 @@ The last column holds one of:
 | RD-02 | a bare sibling name, before or after its declaration | the sibling's value | reads.feature |
 | RD-03 | a dotted read of the object's own property | the value | reads.feature |
 | RD-04 | a sibling with the name of a `let` or a field | the sibling wins | reads.feature |
-| RD-05 | a sibling with the name of a state field or static input | the sibling wins | reads.feature |
+| RD-05 | a sibling with the name of a dynamic input or a using input | the sibling wins | reads.feature |
 | RD-06 | a call of a shadowed zero-parameter `let` | reaches the function | reads.feature |
 | RD-07 | a `let` body that names a sibling's spelling | reads the top level | reads.feature |
 | RD-08 | a local with the name of a sibling or an input | the local wins | reads.feature |
@@ -90,12 +90,12 @@ The last column holds one of:
 | WHEN-12 | a `WHEN` that reads its own target, directly or through a reader or a sibling | a cycle diagnostic | when.feature |
 | WHEN-13 | a bare property name in a condition | unknown name | when.feature |
 | WHEN-14 | an empty or incomplete block; a target with no value, two dots, or `$kind` | a parse or lexer diagnostic | when.feature |
-| WHEN-15 | a condition and a value that read a static input, a field, another object's property | their values, on each side of the edge | when.feature |
+| WHEN-15 | a condition and a value that read a using input, a field, another object's property | their values, on each side of the edge | when.feature |
 | WHEN-16 | a target named like an object built-in, a field and a property | the override applies | when.feature |
 
 ## Delta
 
-`delta <state field>` sits in a `WHEN` block value. It gives the field now minus the field at
+`delta <dynamic input>` sits in a `WHEN` block value. It gives the field now minus the field at
 the frame the block turned on (the rising edge). A falling edge drops the snapshot. The form
 is new (`delta.md`, 2026-11-30); its rows are written phase by phase with the build, as the
 interpolate section was.
@@ -110,7 +110,7 @@ interpolate section was.
 | DELTA-06 | `delta` of an object's property, `delta o.v` | a diagnostic that names the rule, not a parse error | delta.feature |
 | DELTA-07 | two blocks that name one field | separate snapshots, one slot per pair of block and field | delta.feature |
 | DELTA-08 | `delta` in a field, a condition, an object property, a function body | a diagnostic that names the rule | delta.feature |
-| DELTA-09 | `delta` of a static input, an output, a local | a diagnostic that names the rule | delta.feature |
+| DELTA-09 | `delta` of a using input, an output, a local | a diagnostic that names the rule | delta.feature |
 | DELTA-10 | a `let` takes the `delta` as an argument, `walk(delta time)` | the value through the call | delta.feature |
 | DELTA-11 | `delta` in a name slot, each of the eight; a bare read | a parse diagnostic, DIAG-08's class: the word is a grammar keyword | delta.feature |
 | DELTA-12 | a state array longer than declared, with a `delta` program bound | **repaired** (defect D8, 2026-11-30): the extra values are dropped, the static slot stays | n/a: the draw step sends exactly the declared fields. `test/compile.test.ts`, `delta: one block` |
@@ -130,7 +130,7 @@ interpolate section was.
 | DELTA-26 | a `NaN` field and an infinite field under `delta` | IEEE 754 through the difference: `NaN − NaN` is `NaN`, `∞ − ∞` is `NaN`, `5 − ∞` is `−∞`, no error | delta.feature |
 | DELTA-27 | the sign of zero through the difference, each combination of `0` and `-0` as the field and as the snapshot | IEEE 754-2019 §6.3; at the rising edge the sign always dies: `x − x` is `+0` for either sign of `x` | delta.feature |
 | DELTA-28 | names that start like the keyword, and its other case: `deltaX`, `Delta` | ordinary names (§3.2) | delta.feature |
-| DELTA-29 | a record wider than the runtime's one-byte `LoadState` index: enough blocks and fields | gap P3: the TypeScript side accepts any width; the Rust side cannot represent the index. The suite does not reach `runtime/`. No test in the tree | gap P3 |
+| DELTA-29 | a record wider than the runtime's one-byte `LoadInput` index: enough blocks and fields | gap P3: the TypeScript side accepts any width; the Rust side cannot represent the index. The suite does not reach `runtime/`. No test in the tree | gap P3 |
 | DELTA-30 | the same state drawn twice, with nothing else between | two different frames, by history — the cost the Decision states | delta.feature |
 | DELTA-31 | a `delta` fault beside an earlier stage's: a duplicate beside it, a parse error beside it, a cycle beside it | the earlier stage answers, as DIAG-22 and DIAG-23 rule; a cycle reports alone, and hides the resolve-stage fault | delta.feature |
 
@@ -159,7 +159,7 @@ block table and its five verify codes, the differential's frame-sequence mode, t
 - §3.4 edges: DELTA-01..03 (the rising edge, the falling edge, the truth edge with `NaN` and
   `-0`), DELTA-14 (each threshold crossed in the ignition frame).
 - §3.5 size: DELTA-29, a gap row — the compiler accepts a record wider than the runtime's
-  one-byte `LoadState` index.
+  one-byte `LoadInput` index.
 - §3.6 host input: DELTA-12 (extra state values, repaired with D8), DELTA-20..25 (the
   snapshot table as host-facing API, vitest-owned).
 - §3.7 lifecycle and purity: DELTA-30 (the same state twice, different frames — the cost the
@@ -319,7 +319,7 @@ instance's cache and counts, the new sentence, the Rust walk and the differentia
 | `draw` gives the record `evaluate` gives, bit for bit | NA-16; the values of MEMO-01..08, 12, 13, 19..22; PURE-01..08 |
 | a leaf runs only on the first frame, or when a slot of its read-set changed | MEMO-03, 06, 09, 10, 16, 17 |
 | `+0` to `-0` is a change | MEMO-01, 12, 15 |
-| a short state throws, cached frame or not | NA-04 |
+| a short record throws, cached frame or not | NA-04 |
 | `last` is a copy; each frame is a fresh record | NA-13; PURE-02; MEMO-19 |
 | `PURE-01`..`08` stay green with no edit | the gate: `git diff 1e4d698 -- e2e/features/purity.feature` is empty |
 | `stats()`: a fresh record per leaf, three totals since `init`, no reset, `runs + skips` is the frames | MEMO-09..11, 14, 18, 23; a fresh copy: NA-12 |
@@ -334,9 +334,9 @@ instance's cache and counts, the new sentence, the Rust walk and the differentia
 cannot reach are vitest's, and their rows say so: NA-12..17.
 
 **Defects.** **D18**, found by a probe during phase 1 and closed by the plan's own order: in a
-`delta` program with a block on, a short state was not refused, because the step's write grew
+`delta` program with a block on, a short record was not refused, because the step's write grew
 the record to full width before `evaluate` checked its length. `draw` returned a frame on a
-misaligned record, and stored a wrong snapshot. Measured before the build: `state { time, a }`
+misaligned record, and stored a wrong snapshot. Measured before the build: `dynamic { time, a }`
 with `WHEN time > 1 { y = delta a }`, `draw([5])` returned `{ y: 0 }` and stored `a: 0`; the next
 `draw([5, 7])` gave `y = 7`, where a clean instance gives `0`. The plan says the length is
 checked first; the build does that, and NA-04's test pins that a refused frame now leaves the
@@ -425,7 +425,7 @@ named `fold:`. The rows are written phase by phase with the build, as the delta 
 | FOLD-22 | the truth edge: `1 - 1`, a folded `+0` | false: the arm for false | fold.feature |
 | FOLD-23 | the truth edge: `-0` | false: the arm for false | fold.feature |
 | FOLD-24 | §3.4, a `WHEN` whose condition folds to false, with a `delta` block | the override never applies: `y` keeps its base value. The block keeps its table entry and stays off (`fold.md`, Non-goals). That it never reports a snapshot is in vitest | fold.feature |
-| FOLD-25 | §3.6, a static input in a constant context (`k * 2`), then a second init | a static input is a slot, not a constant: `6`, then `8` after the new init | fold.feature |
+| FOLD-25 | §3.6, a using input in a constant context (`k * 2`), then a second init | a using input is a slot, not a constant: `6`, then `8` after the new init | fold.feature |
 | FOLD-26 | §3.7, the same state twice on a folded program | the same frame; and `42` | fold.feature |
 | FOLD-27 | §3.8 stage order: an unknown name inside an arm the fold would drop, with its good twin beside it | the good twin gives `1`; the bad one fails with `unknown name` | fold.feature |
 | FOLD-28 | §3.8 stage order: a cycle whose calls all have constant arguments, with an acyclic twin beside it | the twin gives `8`; the cycle fails with `is recursive` | fold.feature |
@@ -472,7 +472,7 @@ the compiler lowers:
   `delta`), `24` (a `WHEN` that never holds), `12`, `33`–`35` (`interpolate` with a constant
   input at `a`, below `a`, at `b`, past `b`), `21`–`23`.
 - §3.5 size: `FOLD-32` (width: five hundred terms). Depth is `FOLD-42`.
-- §3.6 host input: `FOLD-25` (a static input is a slot, not a constant; a second init).
+- §3.6 host input: `FOLD-25` (a using input is a slot, not a constant; a second init).
 - §3.7 lifecycle and purity: `FOLD-26`. The fold adds no state; the `PURE` rows and `MEMO` rows
   stay green with no edit.
 - §3.8 stage order: `FOLD-27` (an unknown name inside an arm the fold would drop), `28` (a cycle,
@@ -562,20 +562,24 @@ compared equal to its saved copy afterwards):
 | id | case | expected | covered by |
 |----|------|----------|------------|
 | IN-01 | state rows in any order | bound by name | inputs.feature |
-| IN-02 | state and static inputs together | each in its own slot | inputs.feature |
-| IN-03 | static inputs and no state | runs | inputs.feature |
+| IN-02 | dynamic and using inputs together | each in its own slot | inputs.feature |
+| IN-03 | using inputs and no dynamic input | runs | inputs.feature |
 | IN-04 | a state value at the edges of `f32` | the nearest `f32`, overflow to infinity, underflow to zero | inputs.feature |
-| IN-05 | one of two static inputs missing | `static_input_missing` | inputs.feature |
-| IN-06 | no static value at all | `static_input_missing` | inputs.feature |
-| IN-07 | a declared static input that nothing reads | still required | inputs.feature |
+| IN-05 | one of two using inputs missing | `using_missing` | inputs.feature |
+| IN-06 | no static value at all | `using_missing` | inputs.feature |
+| IN-07 | a declared using input that nothing reads | still required | inputs.feature |
 | IN-08 | one instance over several frames | the static values stay | inputs.feature |
 | IN-09 | a second init | new values, old frames unchanged | inputs.feature |
-| IN-10 | a state field named like an object built-in | read | inputs.feature |
-| IN-11 | a supplied static input named like an object built-in | read | inputs.feature |
-| IN-12 | a missing static input named like an object built-in | `static_input_missing` | inputs.feature |
+| IN-10 | a dynamic input named like an object built-in | read | inputs.feature |
+| IN-11 | a supplied using input named like an object built-in | read | inputs.feature |
+| IN-12 | a missing using input named like an object built-in | `using_missing` | inputs.feature |
 | IN-13 | an empty or malformed input declaration: no braces, no close, a wrong separator, a second list | a parse or lexer diagnostic | inputs.feature |
-| IN-14 | a static value at the edges of `f32` | the nearest `f32`, overflow to infinity, underflow to zero | inputs.feature |
+| IN-14 | a using value at the edges of `f32` | the nearest `f32`, overflow to infinity, underflow to zero | inputs.feature |
 | IN-15 | an init after a refused init | binds the program | inputs.feature |
+| IN-16 | the old spellings declare nothing: `state { … }`, `static input { … }`, and the hybrid `using input { … }` | a parse diagnostic; the good twin `dynamic { … }` / `using { … }` compiles beside each | inputs.feature |
+| IN-17 | the old words are ordinary names: `state`, `static` and `input` name inputs, outputs, objects and functions and read like any name | the declared value | inputs.feature |
+| IN-18 | a second `dynamic` declaration, or a second `using` declaration | `more than one \`dynamic\` declaration`, or the `using` message — the collect stage, not the parse | inputs.feature |
+| IN-19 | an input's name is not a key of the frame | absent, beside a present output | inputs.feature |
 
 ## Numbers
 
@@ -627,7 +631,7 @@ compared equal to its saved copy afterwards):
 | BIF-07 | `mix` rounding of `1 - t` | per-step `f32` | builtins.feature |
 | BIF-08 | one argument too few or too many, all twelve | an arity diagnostic | builtins.feature |
 | BIF-09 | a function with the name of a builtin | a compile error that states the rule (owner ruling) | builtins.feature |
-| BIF-10 | a state field, a static input, a property, a binding, a field, an object or a parameter named like a builtin | legal; the call still reaches the builtin | builtins.feature |
+| BIF-10 | a dynamic input, a using input, a property, a binding, a field, an object or a parameter named like a builtin | legal; the call still reaches the builtin | builtins.feature |
 | BIF-11 | a builtin read as a value in a field | unknown name. In the other positions: RD-16 | builtins.feature |
 
 ## Constants `pi` and `tau`
@@ -773,7 +777,7 @@ looser than the code before this change; the citations this change made wrong ar
 | INT-30 | every curve in one program | each gives its own value | interpolate.feature |
 | INT-31 | an `interpolate` in a function whose parameters come in another order than the operands | the parameters' values | interpolate.feature |
 | INT-32 | in a call argument, the three parts of `if`, both parts of `let … in`, a function body | its value | interpolate.feature |
-| INT-33 | operands that read a local, a sibling, a state field, a static input, a `let`, a builtin call and a dotted name; a bare name in a `WHEN` | handbook §07: the sibling wins in the block, the top level in the `WHEN` | interpolate.feature |
+| INT-33 | operands that read a local, a sibling, a dynamic input, a using input, a `let`, a builtin call and a dotted name; a bare name in a `WHEN` | handbook §07: the sibling wins in the block, the top level in the `WHEN` | interpolate.feature |
 | INT-34 | a chain and a diamond of reads through `interpolate`, a reader before its source | the values | interpolate.feature |
 | INT-35 | the line and `u` at values that round | per-step `f32` in the lowering's order, not `mix` and not one rounding | interpolate.feature |
 | INT-36 | a range or a move longer than the `f32` range | IEEE 754 values: `c` inside, `d` at `b`, infinity on the line | interpolate.feature |
@@ -815,7 +819,7 @@ the rule before it lowers (repaired 2026-11-30, owner order), and the two agree 
 
 **Stage pairs** (§3.8). Parse before collect, collect before acyclic, acyclic before resolve:
 INT-22. Resolve and check report together: INT-22. Emit, link and draw have no user fault. The
-form adds no init fault: a static input in a bound is read like any other (IN-05).
+form adds no init fault: a using input in a bound is read like any other (IN-05).
 
 **Lifecycle** (§2.3, §3.7). A refused compile, a parse error and a lexer error leave the next
 compile unaffected: INT-39. So does a compile on the deep-stack path: INT-37. No probe made the
@@ -916,7 +920,7 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | DIAG-01 | no output | a diagnostic | diagnostics.feature |
 | DIAG-02 | each duplicate declaration | a diagnostic that names it | diagnostics.feature |
 | DIAG-03 | one name in two top-level declarations, each pair | the one-namespace diagnostic, with its rule | diagnostics.feature |
-| DIAG-04 | a bare kind that is no static input | a diagnostic that states the rule | diagnostics.feature |
+| DIAG-04 | a bare kind that is no using input | a diagnostic that states the rule | diagnostics.feature |
 | DIAG-05 | a call-kind argument that is no literal, or none, or two with no comma | a parse diagnostic | diagnostics.feature |
 | DIAG-06 | an unterminated string, an escaped quote, two kinds of quote | a lexer diagnostic | diagnostics.feature |
 | DIAG-07 | a malformed object: no kind, no `=`, no name, a property with no value, a dotted property, no block, no close | a parse diagnostic | diagnostics.feature |
@@ -998,7 +1002,7 @@ example was added, so §3.12 does not apply, and INT-45 stays the one open examp
 
 | form | grammar rejects | diagnostics | result |
 |------|-----------------|-------------|--------|
-| `state`, `static input` | IN-13, DIAG-08, DIAG-09 | DIAG-02, DIAG-03 | absent: OUT-05, OUT-12 |
+| `dynamic`, `using` | IN-13, DIAG-08, DIAG-09 | DIAG-02, DIAG-03 | absent: OUT-05, OUT-12 |
 | `out field` | DIAG-20, DIAG-08 | DIAG-01..03 | OUT-01, 02, 08..11 |
 | `object` and its kind | DIAG-05..07, DIAG-10 | DIAG-02..04, OBJ-09 | OUT-03, 04, 13, OBJ-01..12 |
 | `let` | FN-10, FN-11 | DIAG-02, BIF-09, FN-04..06 | absent: OUT-05 |
@@ -1054,7 +1058,7 @@ IN-10..12, functions FN-07..09, parameters and bindings RD-15, builtins FN-08, c
 
 - §3.1: `NaN` and the infinities cannot be written as a literal, so they enter through the state
   (NUM-05, NUM-09). `-0` cannot be a kind argument: `cell(-0)` does not parse (DIAG-05).
-- §3.2: every reserved word in every name slot is DIAG-08, 196 rows. A name that starts like a
+- §3.2: every reserved word in every name slot is DIAG-08, 182 rows. A name that starts like a
   keyword was probed in the field slot only (OUT-11): the lexer treats every slot alike, and
   DIAG-08 shows that it does for keywords.
 - §3.5: only nested calls grew faster than linear (GAP-03, D12). Measured in a cold process,
@@ -1100,7 +1104,7 @@ empty after the last one.
    (`.claude/tasks/wasm-backend.md`). Measured 2026-11-30: `runtime/` gives the same four values.
 
 **Traceability to the Requirements of `state-to-outputs`** (`.claude/tasks/state-to-outputs.md`,
-the plan that added outputs, objects, static inputs, reads and `WHEN`). No Requirement and no
+the plan that added outputs, objects, using inputs, reads and `WHEN`). No Requirement and no
 folded answer settles a pinned row: none speaks of a backslash (OBJ-03), a doubled target
 (WHEN-05), a literal above the range (NUM-02, OBJ-12) or `clamp` with `lo > hi` (BIF-06). Its
 Decision says that a kind number is rounded to `f32`: OBJ-01, OBJ-11. No row contradicts a
@@ -1109,9 +1113,9 @@ Requirement.
 | requirement | rows |
 |-------------|------|
 | one record per frame: fields at the top level, objects as records | OUT-01..05, OUT-12 |
-| `init` throws `static_input_missing`, with the name | IN-05..07, IN-12; the name: NA-02 |
-| a bare read of a static input, a state field, a field, a zero-parameter `let`; a dotted read | IN-01..03, RD-01, RD-03, RD-11 |
-| a bare kind that is no static input is a compile error | DIAG-04, OBJ-09 |
+| `init` throws `using_missing`, with the name | IN-05..07, IN-12; the name: NA-02 |
+| a bare read of a using input, a dynamic input, a field, a zero-parameter `let`; a dotted read | IN-01..03, RD-01, RD-03, RD-11 |
+| a bare kind that is no using input is a compile error | DIAG-04, OBJ-09 |
 | a bare property name in its block reads the sibling | RD-02, RD-04, RD-05, RD-14 |
 | `$args` on a call kind in every frame, none on a name kind | OBJ-01, OBJ-04, OUT-06 |
 | a bare name in a `WHEN` reads a local or a top-level name, never a sibling | WHEN-06, WHEN-09, WHEN-13, WHEN-15 |
@@ -1157,13 +1161,13 @@ span or a provider, so every row here is `n/a` and names the vitest block that o
 | EDT-02 | a resolve fault: an unknown name, a wrong arity, a missing property | the names that resolved still link; the faulty read does not | n/a: no sentence compiles a broken program on purpose. `test/compile.test.ts`, `links` |
 | EDT-03 | a fault before the resolve stage, or a parse error | `links` is empty | n/a: no sentence reads a compile result. `test/compile.test.ts`, `links` |
 | EDT-04 | a cycle | the resolved names still link, beside the cycle error | n/a: no sentence reads a compile result. `test/compile.test.ts`, `links` |
-| EDT-05 | a state field read and a static input read | kind `input`, each targeting its own declaration | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-05 | a dynamic input read and a using input read | kind `input`, each targeting its own declaration | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
 | EDT-06 | a parameter and a `let … in` binding | kind `local`, targeting the binding's own ID | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
 | EDT-07 | a builtin call, the curve of an `interpolate`, a bare `pi` or `tau` | kind `builtin`, `curve` or `constant`, target null | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
 | EDT-08 | a dotted read | two links: the object half kind `object`, the property half kind `leaf` | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
-| EDT-09 | a sibling over a same-spelled state field, a local over a same-spelled field (§07 priority) | each read links its own declaration, not the shadowed one | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-09 | a sibling over a same-spelled dynamic input, a local over a same-spelled field (§07 priority) | each read links its own declaration, not the shadowed one | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
 | EDT-10 | a name a JavaScript object inherits, in every declaration table | it links its own declaration like any name (§3.2) | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
-| EDT-11 | a `delta` operand, a spring curve, an unknown curve | the operand links its state field; the curve links with target null; the unknown links nothing | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
+| EDT-11 | a `delta` operand, a spring curve, an unknown curve | the operand links its dynamic input; the curve links with target null; the unknown links nothing | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
 | EDT-12 | a WHEN target's two names | no link: a write is not a read | n/a: no sentence reads spans. `test/compile.test.ts`, `links` |
 | EDT-13 | go-to-definition | a read goes to its declaration; a builtin or a constant goes nowhere; a declaration is not a read | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation` |
 | EDT-14 | find-references | from the declaration, from any read, and from a `let` binding the compiler alone tracks: the declaration, then every read; a name with neither gives nothing | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation` |
@@ -1229,14 +1233,14 @@ found and stated; NC4, the manifest's `main` pointed back at the unbundled entry
 | MATH-05 | each operation of the list gives the IEEE 754 bits, in the interpreter and in the module; the list calls no `Math` function but `fround`, `floor`, `trunc` and `sqrt` | the bits IEEE 754 defines for each operation; a source scan finds no other `Math` call (plan Requirements) | n/a: no sentence reads the list. `test/compile.test.ts`, `math: the definition`; `test/wasm.test.ts`, `each operation of the list gives the same bits in wasm as in the interpreter` |
 | MATH-06 | each function stays under one unit in the last place, over 100,000 seeded samples in every binade | at most one ulp against `Math.*` in f64 (plan, phase 7) | n/a: a measurement, not a value. `test/compile.test.ts`, `math: the definition`. Measured 2026-12-01: sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps |
 | MATH-07 | the reduction equals musl's `__rem_pio2_large` on every input of the large path, 834,072,613 of them, the 167,772,586 that recompute included | the same quadrant and the same remainder bits (plan, phase 7) | n/a: outside the gate, about 12 minutes. `test/proofs/rem-pio2-list.mts`: 0 differences, 2026-12-01 |
-| MATH-08 | every `f32` input of `sin`, `cos` and `exp`, 2^32 each, through the interpreter and the module | 0 differences (plan, phase 8) | n/a: outside the gate, about 30 core-hours. `test/proofs/math-exhaustive.mts`; the result is in the status section of `.claude/tasks/wasm-backend.md` |
+| MATH-08 | every `f32` input of `sin`, `cos` and `exp`, 2^32 each, through the interpreter and the module | 0 differences (plan, phase 8) | n/a: outside the gate, about 50 core-hours. `test/proofs/math-exhaustive.mts`: 0 differences, 2026-12-01 |
 | MATH-09 | `%` gives the bits of `evaluate` in the module, over the pair classes of OP-10 and seeded pairs in every binade | the same bits: the truncated remainder is exact (plan, Why the tests may use exact equality) | n/a: no sentence runs the module. `test/wasm.test.ts`, `% agrees with evaluate bit for bit`. The value itself is OP-10 |
 | WASM-01 | every example over 400 samples, and every scenario program of `delta.feature` and `memo.feature` over its own frames, through the module | the oracle's frames, bit for bit: `evaluate`, or a fresh `init().draw` for `delta` (plan Requirements) | n/a: no sentence compares the module with its oracle. The wasm run checks each scenario's own values on the module. `test/wasm.test.ts`, `every example agrees with its oracle on 400 samples`, `wasm: delta`, `wasm: skip unchanged leaves` |
 | WASM-02 | an output named `fill`, `init`, `reset` or `memory`; no output name among the exports | compiles, validates and draws (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: fields and arithmetic` |
-| WASM-03 | a short state; a missing static input | the `evaluate` message; `InitError` with code `static_input_missing` (commitment 8) | n/a: the steps always send every state field, so no sentence draws a short state. On the wasm run, IN-05 and IN-06 reach the module's `static_input_missing`. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: static inputs and objects` |
+| WASM-03 | a short record; a missing using input | the `evaluate` message; `InitError` with code `using_missing` (commitment 8) | n/a: the steps always send every dynamic input, so no sentence draws a short record. On the wasm run, IN-05 and IN-06 reach the module's `using_missing`. `test/wasm.test.ts`, `wasm: dynamic inputs and branches`, `wasm: using inputs and objects` |
 | WASM-04 | a backward jump, a jump outside the `if/else` shape, a call cycle, each in hand-built bytecode; a legal call path over the stack bound | a throw (a compiler bug, §10); a diagnostic that names the path | n/a: no sentence builds bytecode or reads a `toWasm` result. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: functions and reads` |
 | WASM-05 | the module: no import section, one memory that never grows, no `loop`, no `memory.grow`, every address a constant below the memory size | plan Requirements (non-functional) | n/a: no sentence reads a module. `test/wasm.test.ts`, `the module validates and has one memory that never grows`, `the module of every example has no import section`, `no module holds a loop or a memory.grow, and every address is a constant below the memory` |
-| WASM-06 | the host table: a round trip for every example; no `file:line`; a missing section or an unknown version | the same table; `LoadError` | n/a: no sentence reads a module. `test/wasm.test.ts`, `wasm: fields and arithmetic`, `wasm: static inputs and objects` |
+| WASM-06 | the host table: a round trip for every example; no `file:line`; a missing section or an unknown version | the same table; `LoadError` | n/a: no sentence reads a module. `test/wasm.test.ts`, `wasm: fields and arithmetic`, `wasm: using inputs and objects` |
 | WASM-07 | `$fill` runs a leaf only after `$init` or when a slot it reads changed bits: `+0` to `-0`, a host write into `in[]`, a rising edge that stores the old value again | the rules of `Instance.draw` (plan, What `$fill` does) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
 | WASM-08 | the debug build's `stats()` against `Instance.stats()`; the release build | equal over every example and every `memo.feature` program; the release code is the debug code with the increments removed, and has no `stats()` | n/a: no sentence compares the two builds or reads the release build's surface. The wasm run checks the `memo.feature` and `harness.feature` totals on the debug build, and its frames on the release build. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
 | WASM-09 | `snapshots()` on the module | the entries of `evaluate`, `{ index, values }`, the same index every frame (DELTA-21, DELTA-24) | n/a: no sentence reads a snapshot. `test/wasm.test.ts`, `wasm: delta` |
@@ -1282,7 +1286,7 @@ name-resolution tables do not change: no name is added or resolved differently.
 | `toWasm` output validates for every test program and example | WASM-05 |
 | the `loadWasm` record equals the oracle's | WASM-01 |
 | `loadWasm(bytes)` draws every example with no `Bytecode` | WASM-01 |
-| a short state; a missing static value | WASM-03 |
+| a short record; a missing static value | WASM-03 |
 | the refusals and the depth bound | WASM-04 |
 | an output named `fill`, `init`, `reset`, `memory` | WASM-02 |
 | no output name is an export | WASM-02 |
@@ -1353,7 +1357,7 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-01 | a step before the step that fills its slot | fails, names the missing step | harness.feature |
 | HARN-02 | a step after a failed stage | fails, names the failure | harness.feature |
 | HARN-03 | a misspelled input name | fails | harness.feature |
-| HARN-04 | a state field left out | fails | harness.feature |
+| HARN-04 | a dynamic input left out | fails | harness.feature |
 | HARN-05 | a check on an undrawn frame | fails | harness.feature |
 | HARN-06 | a failure expected from a stage that succeeded | fails | harness.feature |
 | HARN-07 | a failure that no `Then` checks | fails | harness.feature |
@@ -1384,9 +1388,9 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | id | case | covered by |
 |----|------|------------|
 | NA-01 | the content of the manifest | n/a: no sentence reads it. `test/compile.test.ts`, `manifest` |
-| NA-02 | the missing name that `InitError` carries | n/a: only the code is read. `test/compile.test.ts`, `static input` |
-| NA-03 | `init` ignores a value that the program does not declare | n/a: the input step refuses unknown names. `test/compile.test.ts`, `static input` |
-| NA-04 | a state record that is too short | n/a: the draw step always sends every field. `test/compile.test.ts`, `draw skips unchanged leaves`: a short state throws, also after a cached frame, and in a `delta` program it leaves the instance as it was (defect D18) |
+| NA-02 | the missing name that `InitError` carries | n/a: only the code is read. `test/compile.test.ts`, `using inputs` |
+| NA-03 | `init` ignores a value that the program does not declare | n/a: the input step refuses unknown names. `test/compile.test.ts`, `using inputs` |
+| NA-04 | a record that is too short | n/a: the draw step always sends every field. `test/compile.test.ts`, `draw skips unchanged leaves`: a short record throws, also after a cached frame, and in a `delta` program it leaves the instance as it was (defect D18) |
 | NA-05 | a cycle suppresses the later diagnostics | n/a: no sentence asserts that a message is missing. `test/compile.test.ts`, `no recursion` |
 | NA-06 | the Rust runtime gives the same values, and the same read-sets | n/a: nothing delivers bytecode to it. `scripts/differential.mjs`: `differential_<example>`, `reads_<example>` |
 | NA-07 | defect D1, `NaN` in Rust `max` and `min` | n/a: the suite does not reach `runtime/` |

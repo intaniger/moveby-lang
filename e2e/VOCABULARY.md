@@ -15,10 +15,10 @@ A table form takes `| name | value |` rows.
 | `Given the program:` | Takes the doc string as the program text. | - | source | `e2e/steps/lifecycle.steps.ts:20` |
 | `Given the example {string}` | Takes `examples/<name>.moveby` as the program text. | - | source | `e2e/steps/lifecycle.steps.ts:29` |
 | `When the program is compiled` | Compiles the program. A rejected program fills `failure`. | source | compiled or failure | `e2e/steps/lifecycle.steps.ts:39` |
-| `When the program is initialised` | Initialises the compiled program with no static input, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:66` |
-| `When the program is initialised with static input:` | Initialises the compiled program with the static inputs of the table, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:75` |
-| `When frame {string} is drawn` | Draws one frame of a program that declares no state, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:91` |
-| `When frame {string} is drawn with state:` | Draws one frame with the state record of the table, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:100` |
+| `When the program is initialised` | Initialises the compiled program with no using input, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:66` |
+| `When the program is initialised with using:` | Initialises the compiled program with the using inputs of the table, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:75` |
+| `When frame {string} is drawn` | Draws one frame of a program that declares no dynamic input, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:91` |
+| `When frame {string} is drawn with dynamic:` | Draws one frame with the dynamic inputs of the table, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:100` |
 | `Then compilation fails with {string}` | Checks that one diagnostic message contains the text. | failure | failure.asserted | `e2e/steps/checks.steps.ts:27` |
 | `Then initialisation fails with code {string}` | Checks the stable code of the init error. | failure | failure.asserted | `e2e/steps/checks.steps.ts:41` |
 | `Then in frame {string}, {path} is {literal}` | Checks one value exactly: numbers as `f32`, `NaN` equals `NaN`, `-0` differs from `0`. | frames[name] | - | `e2e/steps/checks.steps.ts:51` |

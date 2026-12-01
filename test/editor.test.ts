@@ -78,7 +78,7 @@ describe('editor extension', () => {
             (r) => (r.name ?? '').startsWith('keyword.') && !r.name.includes('operator'),
         );
         const haystack = keywordRules.map((r) => r.match ?? '').join(' ');
-        expect(wordLiterals.length).toBeGreaterThanOrEqual(16);
+        expect(wordLiterals.length).toBeGreaterThanOrEqual(15);
         for (const w of wordLiterals) {
             expect(new RegExp(`\\b${w}\\b`).test(haystack), `keyword "${w}" is highlighted`).toBe(true);
         }
@@ -130,7 +130,7 @@ describe('editor extension', () => {
 describe('editor core', () => {
     test('the scanner reads the examples', () => {
         const scene = core.scanDeclarations(readFileSync(join(repo, 'examples', 'scene.moveby'), 'utf8'));
-        expect(scene.stateFields.map((f) => f.name)).toEqual(['t']);
+        expect(scene.dynamicFields.map((f) => f.name)).toEqual(['t']);
         expect(scene.functions.map((f) => f.name)).toEqual(['wave']);
         expect(scene.functions[0].detail).toBe('a b');
         expect(scene.objects.map((o) => o.name)).toEqual(['sun', 'bird']);
@@ -143,17 +143,17 @@ describe('editor core', () => {
     });
 
     test('name spans are 0-based and point at the name', () => {
-        const scan = core.scanDeclarations('state { time, k }\n');
-        expect(scan.stateFields).toEqual([
-            { name: 'time', line: 0, col: 8, end: 12 },
-            { name: 'k', line: 0, col: 14, end: 15 },
+        const scan = core.scanDeclarations('dynamic { time, k }\n');
+        expect(scan.dynamicFields).toEqual([
+            { name: 'time', line: 0, col: 10, end: 14 },
+            { name: 'k', line: 0, col: 16, end: 17 },
         ]);
     });
 
     test('the multi-line blocks scan too, and an indented let is not a declaration', () => {
-        const scan = core.scanDeclarations('state {\n    a,\n    b,\n}\n');
-        expect(scan.stateFields.map((f) => f.name)).toEqual(['a', 'b']);
-        expect(scan.stateFields[1].line).toBe(2);
+        const scan = core.scanDeclarations('dynamic {\n    a,\n    b,\n}\n');
+        expect(scan.dynamicFields.map((f) => f.name)).toEqual(['a', 'b']);
+        expect(scan.dynamicFields[1].line).toBe(2);
         const indented = core.scanDeclarations('out field hop =\n    let t = 1\n    in t\n');
         expect(indented.functions).toEqual([]);
     });
@@ -232,8 +232,8 @@ describe('editor navigation', () => {
     });
 
     const src = [
-        'state { time, k }',
-        'static input { bias }',
+        'dynamic { time, k }',
+        'using { bias }',
         'let wave a = a + bias',
         'out field y = wave(1) + sin(time) + pi',
         'object bird = text("b") { x = 2, y = x + time }',
@@ -246,16 +246,16 @@ describe('editor navigation', () => {
         expect(core.definitionAt(links, 3, 15)?.target).toEqual(at(2, 4, 8));
         expect(core.definitionAt(links, 3, 25)?.target).toBeNull(); // the builtin
         expect(core.definitionAt(links, 3, 37)?.target).toBeNull(); // pi
-        expect(core.definitionAt(links, 4, 44)?.target).toEqual(at(0, 8, 12)); // the sibling read
-        expect(core.definitionAt(links, 0, 8)).toBeNull(); // a declaration is not a read
+        expect(core.definitionAt(links, 4, 44)?.target).toEqual(at(0, 10, 14)); // the sibling read
+        expect(core.definitionAt(links, 0, 10)).toBeNull(); // a declaration is not a read
     });
 
     test('references read from the declaration or from any of its reads', async () => {
         const scan = core.scanDeclarations(src);
         const links = await linksOf(src);
-        // From `state { time }` and from either read: the declaration, then each read.
-        const timeSpans = [at(0, 8, 12), at(3, 28, 32), at(4, 41, 45), at(5, 5, 9)];
-        expect(core.referencesAt(scan, links, 0, 8)).toEqual(timeSpans);
+        // From `dynamic { time }` and from either read: the declaration, then each read.
+        const timeSpans = [at(0, 10, 14), at(3, 28, 32), at(4, 41, 45), at(5, 5, 9)];
+        expect(core.referencesAt(scan, links, 0, 10)).toEqual(timeSpans);
         expect(core.referencesAt(scan, links, 3, 29)).toEqual(timeSpans);
         expect(core.referencesAt(scan, links, 5, 6)).toEqual(timeSpans);
         // From the object's name: the dotted reads of bird.x, beside the declaration.
@@ -265,7 +265,7 @@ describe('editor navigation', () => {
             at(5, 30, 31),
         ]);
         // bias is declared and read once, by the `wave` body.
-        expect(core.referencesAt(scan, links, 1, 16)).toEqual([at(1, 15, 19), at(2, 17, 21)]);
+        expect(core.referencesAt(scan, links, 1, 9)).toEqual([at(1, 8, 12), at(2, 17, 21)]);
         // A name nobody reads still reports itself: the WHEN writes bird.y, but a write is
         // not a read, so only the declaration comes back.
         expect(core.referencesAt(scan, links, 4, 33)).toEqual([at(4, 33, 34)]);
@@ -282,7 +282,7 @@ describe('editor navigation', () => {
     });
 
     test('a name the program never declares links nothing and reports nothing', async () => {
-        const bad = 'state { time }\nout field y = time + nope';
+        const bad = 'dynamic { time }\nout field y = time + nope';
         const scan = core.scanDeclarations(bad);
         const links = await linksOf(bad);
         expect(links.length).toBe(1); // time resolved; nope did not
@@ -292,8 +292,8 @@ describe('editor navigation', () => {
 
     /** Every declaration span the scanner finds, in the links' shape. */
     const declaredSpans = (scan: ReturnType<typeof core.scanDeclarations>): any[] => [
-        ...scan.stateFields,
-        ...scan.staticInputs,
+        ...scan.dynamicFields,
+        ...scan.usingInputs,
         ...scan.outFields,
         ...scan.functions,
         ...scan.objects.flatMap((o) => [o, ...o.properties]),

@@ -34,8 +34,8 @@ function rustOp(op) {
     switch (op.op) {
         case 'Push':
             return `Op::Push(f32::from_bits(${bits(op.value)}))`;
-        case 'LoadState':
-            return `Op::LoadState(${op.index})`;
+        case 'LoadInput':
+            return `Op::LoadInput(${op.index})`;
         case 'LoadLocal':
             return `Op::LoadLocal(${op.index})`;
         case 'StoreLocal':
@@ -87,7 +87,7 @@ function rustProgram(b, leaves) {
         '        ],',
         `        blocks: ${rustBlocks(b.blocks)},`,
         `        outputs: vec![${leaves.map((l) => l.func).join(', ')}],`,
-        `        state_arity: ${b.stateArity},`,
+        `        record_width: ${b.recordWidth},`,
         '    };',
     ].join('\n');
 }
@@ -158,12 +158,12 @@ fn check(name: &str, program: Program, outputs: &[&[(f32, f32)]]) {
 
 /// A frame sequence: the frames of one instance, drawn in order, so each frame depends on
 /// the frames drawn before it. The Rust test replays the sweep with \`step\` and \`eval\`.
-fn check_sequence(name: &str, program: Program, state_arity: u8, cases: &[(f32, &[f32])]) {
+fn check_sequence(name: &str, program: Program, record_width: u8, cases: &[(f32, &[f32])]) {
     let v = Verified::new(program)
         .unwrap_or_else(|e| panic!("{name}: the front end emitted bytecode the verifier rejected: {}", e.code()));
     let ids: Vec<OutputId> = v.outputs().collect();
     let mut snaps = Snapshots::new();
-    let mut record = vec![0.0f32; state_arity as usize];
+    let mut record = vec![0.0f32; record_width as usize];
     for &(input, wants) in cases {
         record[0] = input;
         v.step(&mut record, &mut snaps)
@@ -219,8 +219,8 @@ for (const file of files) {
     // so the sweep is one instance drawn in order, and the Rust side replays it with
     // `step`. Every other program sweeps stateless single frames.
     if (b.blocks.length > 0) {
-        if (b.stateFields.length !== 1) {
-            console.error(`${file}: the sequence harness sweeps one state field, found ${b.stateFields.length}`);
+        if (b.dynamicFields.length !== 1) {
+            console.error(`${file}: the sequence harness sweeps one dynamic input, found ${b.dynamicFields.length}`);
             process.exit(1);
         }
         const instance = init(b, {});
@@ -245,15 +245,15 @@ ${rustProgram(b, leaves)}
     let cases: &[(f32, &[f32])] = &[
         ${bySample.map(([s, wants]) => `(f32::from_bits(${bits(s)}), &[${wants.map((w) => `f32::from_bits(${bits(w)})`).join(', ')}])`).join(',\n        ')},
     ];
-    check_sequence("${file}", program, ${b.stateArity}, cases);
+    check_sequence("${file}", program, ${b.recordWidth}, cases);
 }`);
         blocks.push(readsTest(ident, file, b, leaves));
         console.log(`${file}: ${b.code.length} instructions, ${b.blocks.length} block(s), ${leaves.length} output leaf(s), ${bySample.length} frames in sequence`);
         continue;
     }
 
-    if (b.stateArity !== 1) {
-        console.error(`${file}: this harness sweeps one state field, found ${b.stateArity}`);
+    if (b.recordWidth !== 1) {
+        console.error(`${file}: this harness sweeps one dynamic input, found ${b.recordWidth}`);
         process.exit(1);
     }
 

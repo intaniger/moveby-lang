@@ -4,7 +4,7 @@
 // `loadWasm` gives that module the same `init` → `draw` surface the interpreter has. The
 // module has no imports and one fixed memory:
 //
-//   byte 0            in[0 .. W)   the input record: state fields, static inputs, then the
+//   byte 0            in[0 .. W)   the input record: dynamic inputs, using inputs, then the
 //                                    snapshot slots the `delta` step writes
 //   byte 4·W          out[0 .. L)  one f32 per leaf, in output-table order. It is also the
 //                                    cache: a skipped leaf keeps its value
@@ -39,7 +39,7 @@ import {
     type FrameOutput,
     type Instance,
     type SnapshotEntry,
-    type StaticValues,
+    type UsingValues,
     type Stats,
 } from './evaluate.js';
 import {
@@ -272,8 +272,8 @@ export interface HostBlock {
 /** The custom section, decoded: what a host needs and the code cannot hold. */
 export interface HostTable {
     version: number;
-    state: string[];
-    static: string[];
+    dynamic: string[];
+    using: string[];
     /** The byte offset of `out[]` in `$memory`. */
     outOffset: number;
     /** Each leaf's path in `out[]` order: a field's name, or `object.property`. */
@@ -315,9 +315,9 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
     }
     return {
         version: HOST_VERSION,
-        state: [...bytecode.stateFields],
-        static: [...bytecode.staticInputs],
-        outOffset: 4 * bytecode.stateArity,
+        dynamic: [...bytecode.dynamicFields],
+        using: [...bytecode.usingInputs],
+        outOffset: 4 * bytecode.recordWidth,
         leaves,
         objects,
         blocks: bytecode.blocks.map((b) => ({
@@ -333,10 +333,10 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
  * Encode the host table in its binary form: `u` is an unsigned LEB128, `str` is `u` bytes of
  * UTF-8 after a `u` length, `f32` is four little-endian bytes.
  *
- *     table    = version:u  state:vec(str)  static:vec(str)  outOffset:u  leaves:vec(str)
+ *     table    = version:u  dynamic:vec(str)  using:vec(str)  outOffset:u  leaves:vec(str)
  *                objects:vec(object)  blocks:vec(block)  flags:u  [countsOffset:u]
  *     object   = name:str  firstLeaf:u  leafCount:u  kind
- *     kind     = 0x00 slot:u                        a name kind: a static input's slot
+ *     kind     = 0x00 slot:u                        a name kind: a using input's slot
  *              | 0x01 name:str  args:vec(arg)       a call kind
  *     arg      = 0x00 f32  |  0x01 str
  *     block    = when:u  fields:vec(field)
@@ -349,10 +349,10 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
 export function encodeHostTable(table: HostTable): Uint8Array {
     const w = new Writer();
     w.u32(table.version);
-    w.u32(table.state.length);
-    table.state.forEach((s) => w.utf8(s));
-    w.u32(table.static.length);
-    table.static.forEach((s) => w.utf8(s));
+    w.u32(table.dynamic.length);
+    table.dynamic.forEach((s) => w.utf8(s));
+    w.u32(table.using.length);
+    table.using.forEach((s) => w.utf8(s));
     w.u32(table.outOffset);
     w.u32(table.leaves.length);
     table.leaves.forEach((s) => w.utf8(s));
@@ -444,8 +444,8 @@ export function decodeHostTable(bytes: Uint8Array): HostTable {
             `the host table has version ${version}, this reader has ${HOST_VERSION}`,
         );
     }
-    const state = vec(str);
-    const statics = vec(str);
+    const dynamic = vec(str);
+    const using = vec(str);
     const outOffset = u32();
     const leaves = vec(str);
     const objects = vec((): HostObject => {
@@ -472,8 +472,8 @@ export function decodeHostTable(bytes: Uint8Array): HostTable {
     if (at !== bytes.length) throw new LoadError('the host table holds trailing bytes');
     return {
         version,
-        state,
-        static: statics,
+        dynamic,
+        using,
         outOffset,
         leaves,
         objects,
@@ -493,7 +493,7 @@ export function decodeHostTable(bytes: Uint8Array): HostTable {
  */
 const LOWERED = new Set<string>([
     'Push',
-    'LoadState',
+    'LoadInput',
     'LoadLocal',
     'StoreLocal',
     'Call',
@@ -1008,8 +1008,8 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     const stats = options.stats ?? false;
     const funcs = bytecode.funcs;
     const code = bytecode.code;
-    const n = bytecode.stateFields.length;
-    const k = bytecode.staticInputs.length;
+    const n = bytecode.dynamicFields.length;
+    const k = bytecode.usingInputs.length;
 
     // An instruction off the list is a fault in the compiler's output.
     for (const instr of code) {
@@ -1046,10 +1046,10 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     const leafCount = countLeaves(bytecode);
     const blockCount = bytecode.blocks.length;
     const layout: Layout = {
-        inWidth: bytecode.stateArity,
-        outOffset: 4 * bytecode.stateArity,
+        inWidth: bytecode.recordWidth,
+        outOffset: 4 * bytecode.recordWidth,
         outWidth: 4 * leafCount,
-        lastOffset: 4 * (bytecode.stateArity + leafCount),
+        lastOffset: 4 * (bytecode.recordWidth + leafCount),
         lastWidth: 4 * n,
         onOffset: 0,
         onWidth: 4 * blockCount,
@@ -1104,9 +1104,9 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
         encodeMath(MATH_LISTS[name], regionBase),
     );
 
-    // ── $init: the static inputs, once ───────────────────────────────────────
+    // ── $init: the using inputs, once ────────────────────────────────────────
     // The values arrive as parameters, in the table's order, and go into the slots after
-    // the state fields. `$init` is their only writer. It also drops every `on[]` flag,
+    // the dynamic inputs. `$init` is their only writer. It also drops every `on[]` flag,
     // so the next frame whose condition holds is a rising edge, and sets `$fresh`, so the
     // next `$fill` runs every leaf: no static slot needs a compare.
     const initBody = new Body(k);
@@ -1159,7 +1159,7 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     const reset: Emitted = finishEmitted(resetBody, 0);
 
     // ── $fill: the frame ─────────────────────────────────────────────────────
-    // 1  each state field: its change bit, then `in[i]` and the private copy `last[i]`;
+    // 1  each dynamic input: its change bit, then `in[i]` and the private copy `last[i]`;
     // 2  each delta block, in table order: the condition, the rising-edge copy with the
     //    change bit of each snapshot slot it writes, and `on[b]`;
     // 3  a fresh memo; each leaf whose reads did not change puts `out[k]` in its memo;
@@ -1170,7 +1170,7 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     const fillBody = new Body(n);
     const fw = fillBody.w;
     const snapBase = n + k;
-    const snapCount = bytecode.stateArity - snapBase;
+    const snapCount = bytecode.recordWidth - snapBase;
     // The f32 locals first, then the i32 ones (`Body` declares them in that order).
     const condLocal = fillBody.f32Locals(1);
     const stateBit = fillBody.i32Locals(n);
@@ -1227,7 +1227,7 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
         else localGet(snapBit + slot - snapBase);
     };
 
-    // 1  the state fields. The compare is on bits: `+0` and `-0` differ.
+    // 1  the dynamic inputs. The compare is on bits: `+0` and `-0` differ.
     for (let i = 0; i < n; i++) {
         fresh();
         localGet(i);
@@ -1744,7 +1744,7 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
                     pc++;
                     break;
 
-                case 'LoadState':
+                case 'LoadInput':
                     // The record lives in memory at byte 0, so any function reads any slot.
                     body.w.byte(0x41); // i32.const
                     body.w.s32(0);
@@ -2247,11 +2247,11 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
 /** What `loadWasm` returns: the `init` call a host makes once. */
 export interface WasmLoader {
     /**
-     * Bind the module to its static values. Every declared static input must appear as an
+     * Bind the module to its using values. Every declared using input must appear as an
      * own key; a missing one throws `InitError`, exactly as the interpreter's `init` does.
      * Each call makes its own instance, so two instances share no memory.
      */
-    init(statics: StaticValues): WasmInstance;
+    init(statics: UsingValues): WasmInstance;
 }
 
 /** The instance `loadWasm` gives: the interpreter's surface, with `stats()` on a debug build only. */
@@ -2268,7 +2268,7 @@ export interface WasmInstance extends Omit<Instance, 'stats'> {
 export function loadWasm(bytes: Uint8Array): WasmLoader {
     const module = new WebAssembly.Module(bytes);
     const table = readHostTable(module);
-    return { init: (statics: StaticValues): WasmInstance => initInstance(module, table, statics) };
+    return { init: (statics: UsingValues): WasmInstance => initInstance(module, table, statics) };
 }
 
 /** Find and decode the `moveby.host` section. */
@@ -2286,11 +2286,11 @@ function readHostTable(module: WebAssembly.Module): HostTable {
 function initInstance(
     module: WebAssembly.Module,
     table: HostTable,
-    statics: StaticValues,
+    statics: UsingValues,
 ): WasmInstance {
     // An own key only: `constructor` and `toString` sit on `Object.prototype`, and a read
     // through the chain would find them and hide the fault.
-    for (const name of table.static) {
+    for (const name of table.using) {
         if (!Object.hasOwn(statics, name)) throw new InitError(name);
     }
     const instance = new WebAssembly.Instance(module, {});
@@ -2302,10 +2302,10 @@ function initInstance(
         $fill: (...values: number[]) => void;
         $reset: () => void;
     };
-    exports.$init(...table.static.map((name) => f32(statics[name])));
+    exports.$init(...table.using.map((name) => f32(statics[name])));
 
-    const n = table.state.length;
-    const k = table.static.length;
+    const n = table.dynamic.length;
+    const k = table.using.length;
     const snapshotCount = table.blocks.reduce((s, b) => s + b.fields.length, 0);
     const recordWidth = n + k + snapshotCount;
 
@@ -2349,7 +2349,7 @@ function initInstance(
             const recordLength = given + k + snapshotCount;
             if (recordLength < recordWidth) {
                 throw new EvaluateError(
-                    `state record has ${recordLength} field(s), the program needs ${recordWidth}`,
+                    `input record has ${recordLength} value(s), the program needs ${recordWidth}`,
                 );
             }
             exports.$fill(...state.slice(0, n));

@@ -20,8 +20,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
     Examples:
       | program                        |
       |                                |
-      | state { s }                    |
-      | static input { k }             |
+      | dynamic { s }                    |
+      | using { k }             |
       | let g = 1                      |
       | /* only a comment */           |
       | import { f } from "./x.moveby" |
@@ -42,10 +42,10 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | good                                       | bad                                                          | message                                |
-      | state { a, b } out field y = 1             | state { a } state { b } out field y = 1                      | more than one `state` declaration      |
-      | static input { a, b } out field y = 1      | static input { a } static input { b } out field y = 1        | more than one `static input` declaration |
-      | state { a, b } out field y = 1             | state { a, a } out field y = 1                               | duplicate state field `a`              |
-      | static input { a, b } out field y = 1      | static input { a, a } out field y = 1                        | duplicate static input `a`             |
+      | dynamic { a, b } out field y = 1             | dynamic { a } dynamic { b } out field y = 1                      | more than one `dynamic` declaration      |
+      | using { a, b } out field y = 1      | using { a } using { b } out field y = 1        | more than one `using` declaration |
+      | dynamic { a, b } out field y = 1             | dynamic { a, a } out field y = 1                               | duplicate dynamic input `a`              |
+      | using { a, b } out field y = 1      | using { a, a } out field y = 1                        | duplicate using input `a`              |
       | out field a = 1 out field b = 1            | out field a = 1 out field a = 1                              | duplicate field output `a`             |
       | object o = text("o") { a = 1, b = 1 }      | object o = text("o") { a = 1, a = 1 }                        | duplicate property `a` in `o`          |
       | let a = 1 let b = 1 out field y = 1        | let a = 1 let a = 1 out field y = 1                          | duplicate function `a`                 |
@@ -63,33 +63,33 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | first              | second                  |
-      | state { n }        | static input { n } out field y = 1 |
-      | state { n }        | out field n = 1         |
-      | state { n }        | object n = text("n") { v = 1 } |
-      | state { n }        | let n = 1 out field y = 1 |
-      | static input { n } | out field n = 1         |
-      | static input { n } | object n = text("n") { v = 1 } |
-      | static input { n } | let n = 1 out field y = 1 |
+      | dynamic { n }        | using { n } out field y = 1 |
+      | dynamic { n }        | out field n = 1         |
+      | dynamic { n }        | object n = text("n") { v = 1 } |
+      | dynamic { n }        | let n = 1 out field y = 1 |
+      | using { n } | out field n = 1         |
+      | using { n } | object n = text("n") { v = 1 } |
+      | using { n } | let n = 1 out field y = 1 |
       | out field n = 1    | object n = text("n") { v = 1 } |
       | out field n = 1    | let n = 1               |
       | object n = text("n") { v = 1 } | let n = 1   |
       | object n = text("n") { v = 1 } | object n = text("n") { v = 1 } |
 
   @DIAG-04
-  Scenario Outline: a bare kind names a declared static input
+  Scenario Outline: a bare kind names a declared using input
     Given the program:
       """
       <declaration>
       object o = k { v = 1 }
       """
     When the program is compiled
-    Then compilation fails with "`k` is not a declared static input"
-    And compilation fails with "A bare kind names a static input"
+    Then compilation fails with "`k` is not a declared using input"
+    And compilation fails with "A bare kind names a using input"
 
     Examples:
       | declaration |
       |             |
-      | state { k } |
+      | dynamic { k } |
       | let k = 1   |
       | out field k2 = 1 |
 
@@ -97,13 +97,13 @@ Feature: Diagnostics — a bad program is refused, and the message says why
   Scenario Outline: a call-kind argument is a literal, and the list is not empty
     Given the program:
       """
-      state { s }
+      dynamic { s }
       object o = cell(1, "a", 'b') { v = 1 }
       """
     When the program is compiled
     Given the program:
       """
-      state { s }
+      dynamic { s }
       object o = cell(<arguments>) { v = 1 }
       """
     When the program is compiled
@@ -191,197 +191,183 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | slot              | good                                                         | bad                                                          |
-      | a state field     | state { ok } out field y = 1                                 | state { state } out field y = 1                              |
-      | a static input    | static input { ok } out field y = 1                          | static input { state } out field y = 1                       |
-      | a field           | out field ok = 1                                             | out field state = 1                                          |
-      | a function        | let ok = 1 out field y = 1                                   | let state = 1 out field y = 1                                |
-      | a parameter       | let g ok = 1 out field y = 1                                 | let g state = 1 out field y = 1                              |
-      | a binding         | out field y = let ok = 1 in 1                                | out field y = let state = 1 in 1                             |
-      | an object         | object ok = text("o") { v = 1 }                              | object state = text("o") { v = 1 }                           |
-      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { state = 1 }                           |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = state { v = 1 }                |
-      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = state(1) { v = 1 }                                |
-      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { state = 2 }                         |
-      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.state         |
-      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = state()                             |
-      | an import         | import { ok } from "x" out field y = 1                       | import { state } from "x" out field y = 1                    |
-      | a state field     | state { ok } out field y = 1                                 | state { static } out field y = 1                             |
-      | a static input    | static input { ok } out field y = 1                          | static input { static } out field y = 1                      |
-      | a field           | out field ok = 1                                             | out field static = 1                                         |
-      | a function        | let ok = 1 out field y = 1                                   | let static = 1 out field y = 1                               |
-      | a parameter       | let g ok = 1 out field y = 1                                 | let g static = 1 out field y = 1                             |
-      | a binding         | out field y = let ok = 1 in 1                                | out field y = let static = 1 in 1                            |
-      | an object         | object ok = text("o") { v = 1 }                              | object static = text("o") { v = 1 }                          |
-      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { static = 1 }                          |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = static { v = 1 }               |
-      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = static(1) { v = 1 }                               |
-      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { static = 2 }                        |
-      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.static        |
-      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = static()                            |
-      | an import         | import { ok } from "x" out field y = 1                       | import { static } from "x" out field y = 1                   |
-      | a state field     | state { ok } out field y = 1                                 | state { input } out field y = 1                              |
-      | a static input    | static input { ok } out field y = 1                          | static input { input } out field y = 1                       |
-      | a field           | out field ok = 1                                             | out field input = 1                                          |
-      | a function        | let ok = 1 out field y = 1                                   | let input = 1 out field y = 1                                |
-      | a parameter       | let g ok = 1 out field y = 1                                 | let g input = 1 out field y = 1                              |
-      | a binding         | out field y = let ok = 1 in 1                                | out field y = let input = 1 in 1                             |
-      | an object         | object ok = text("o") { v = 1 }                              | object input = text("o") { v = 1 }                           |
-      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { input = 1 }                           |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = input { v = 1 }                |
-      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = input(1) { v = 1 }                                |
-      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { input = 2 }                         |
-      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.input         |
-      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = input()                             |
-      | an import         | import { ok } from "x" out field y = 1                       | import { input } from "x" out field y = 1                    |
-      | a state field     | state { ok } out field y = 1                                 | state { out } out field y = 1                                |
-      | a static input    | static input { ok } out field y = 1                          | static input { out } out field y = 1                         |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { dynamic } out field y = 1                            |
+      | a using input     | using { ok } out field y = 1                          | using { dynamic } out field y = 1                     |
+      | a field           | out field ok = 1                                             | out field dynamic = 1                                         |
+      | a function        | let ok = 1 out field y = 1                                   | let dynamic = 1 out field y = 1                               |
+      | a parameter       | let g ok = 1 out field y = 1                                 | let g dynamic = 1 out field y = 1                             |
+      | a binding         | out field y = let ok = 1 in 1                                | out field y = let dynamic = 1 in 1                            |
+      | an object         | object ok = text("o") { v = 1 }                              | object dynamic = text("o") { v = 1 }                          |
+      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { dynamic = 1 }                          |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = dynamic { v = 1 }                |
+      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = dynamic(1) { v = 1 }                               |
+      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { dynamic = 2 }                        |
+      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.dynamic        |
+      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = dynamic()                            |
+      | an import         | import { ok } from "x" out field y = 1                       | import { dynamic } from "x" out field y = 1                   |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { using } out field y = 1                              |
+      | a using input     | using { ok } out field y = 1                          | using { using } out field y = 1                       |
+      | a field           | out field ok = 1                                             | out field using = 1                                          |
+      | a function        | let ok = 1 out field y = 1                                   | let using = 1 out field y = 1                                |
+      | a parameter       | let g ok = 1 out field y = 1                                 | let g using = 1 out field y = 1                              |
+      | a binding         | out field y = let ok = 1 in 1                                | out field y = let using = 1 in 1                             |
+      | an object         | object ok = text("o") { v = 1 }                              | object using = text("o") { v = 1 }                           |
+      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { using = 1 }                           |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = using { v = 1 }                |
+      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = using(1) { v = 1 }                                |
+      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { using = 2 }                         |
+      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.using         |
+      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = using()                             |
+      | an import         | import { ok } from "x" out field y = 1                       | import { using } from "x" out field y = 1                    |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { out } out field y = 1                                |
+      | a using input     | using { ok } out field y = 1                          | using { out } out field y = 1                         |
       | a field           | out field ok = 1                                             | out field out = 1                                            |
       | a function        | let ok = 1 out field y = 1                                   | let out = 1 out field y = 1                                  |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g out = 1 out field y = 1                                |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let out = 1 in 1                               |
       | an object         | object ok = text("o") { v = 1 }                              | object out = text("o") { v = 1 }                             |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { out = 1 }                             |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = out { v = 1 }                  |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = out { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = out(1) { v = 1 }                                  |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { out = 2 }                           |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.out           |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = out()                               |
       | an import         | import { ok } from "x" out field y = 1                       | import { out } from "x" out field y = 1                      |
-      | a state field     | state { ok } out field y = 1                                 | state { field } out field y = 1                              |
-      | a static input    | static input { ok } out field y = 1                          | static input { field } out field y = 1                       |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { field } out field y = 1                              |
+      | a using input     | using { ok } out field y = 1                          | using { field } out field y = 1                       |
       | a field           | out field ok = 1                                             | out field field = 1                                          |
       | a function        | let ok = 1 out field y = 1                                   | let field = 1 out field y = 1                                |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g field = 1 out field y = 1                              |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let field = 1 in 1                             |
       | an object         | object ok = text("o") { v = 1 }                              | object field = text("o") { v = 1 }                           |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { field = 1 }                           |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = field { v = 1 }                |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = field { v = 1 }                |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = field(1) { v = 1 }                                |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { field = 2 }                         |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.field         |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = field()                             |
       | an import         | import { ok } from "x" out field y = 1                       | import { field } from "x" out field y = 1                    |
-      | a state field     | state { ok } out field y = 1                                 | state { object } out field y = 1                             |
-      | a static input    | static input { ok } out field y = 1                          | static input { object } out field y = 1                      |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { object } out field y = 1                             |
+      | a using input     | using { ok } out field y = 1                          | using { object } out field y = 1                      |
       | a field           | out field ok = 1                                             | out field object = 1                                         |
       | a function        | let ok = 1 out field y = 1                                   | let object = 1 out field y = 1                               |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g object = 1 out field y = 1                             |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let object = 1 in 1                            |
       | an object         | object ok = text("o") { v = 1 }                              | object object = text("o") { v = 1 }                          |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { object = 1 }                          |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = object { v = 1 }               |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = object { v = 1 }               |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = object(1) { v = 1 }                               |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { object = 2 }                        |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.object        |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = object()                            |
       | an import         | import { ok } from "x" out field y = 1                       | import { object } from "x" out field y = 1                   |
-      | a state field     | state { ok } out field y = 1                                 | state { WHEN } out field y = 1                               |
-      | a static input    | static input { ok } out field y = 1                          | static input { WHEN } out field y = 1                        |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { WHEN } out field y = 1                               |
+      | a using input     | using { ok } out field y = 1                          | using { WHEN } out field y = 1                        |
       | a field           | out field ok = 1                                             | out field WHEN = 1                                           |
       | a function        | let ok = 1 out field y = 1                                   | let WHEN = 1 out field y = 1                                 |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g WHEN = 1 out field y = 1                               |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let WHEN = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object WHEN = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { WHEN = 1 }                            |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = WHEN { v = 1 }                 |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = WHEN { v = 1 }                 |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = WHEN(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { WHEN = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.WHEN          |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = WHEN()                              |
       | an import         | import { ok } from "x" out field y = 1                       | import { WHEN } from "x" out field y = 1                     |
-      | a state field     | state { ok } out field y = 1                                 | state { let } out field y = 1                                |
-      | a static input    | static input { ok } out field y = 1                          | static input { let } out field y = 1                         |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { let } out field y = 1                                |
+      | a using input     | using { ok } out field y = 1                          | using { let } out field y = 1                         |
       | a field           | out field ok = 1                                             | out field let = 1                                            |
       | a function        | let ok = 1 out field y = 1                                   | let let = 1 out field y = 1                                  |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g let = 1 out field y = 1                                |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let let = 1 in 1                               |
       | an object         | object ok = text("o") { v = 1 }                              | object let = text("o") { v = 1 }                             |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { let = 1 }                             |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = let { v = 1 }                  |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = let { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = let(1) { v = 1 }                                  |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { let = 2 }                           |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.let           |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = let()                               |
       | an import         | import { ok } from "x" out field y = 1                       | import { let } from "x" out field y = 1                      |
-      | a state field     | state { ok } out field y = 1                                 | state { in } out field y = 1                                 |
-      | a static input    | static input { ok } out field y = 1                          | static input { in } out field y = 1                          |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { in } out field y = 1                                 |
+      | a using input     | using { ok } out field y = 1                          | using { in } out field y = 1                          |
       | a field           | out field ok = 1                                             | out field in = 1                                             |
       | a function        | let ok = 1 out field y = 1                                   | let in = 1 out field y = 1                                   |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g in = 1 out field y = 1                                 |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let in = 1 in 1                                |
       | an object         | object ok = text("o") { v = 1 }                              | object in = text("o") { v = 1 }                              |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { in = 1 }                              |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = in { v = 1 }                   |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = in { v = 1 }                   |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = in(1) { v = 1 }                                   |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { in = 2 }                            |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.in            |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = in()                                |
       | an import         | import { ok } from "x" out field y = 1                       | import { in } from "x" out field y = 1                       |
-      | a state field     | state { ok } out field y = 1                                 | state { if } out field y = 1                                 |
-      | a static input    | static input { ok } out field y = 1                          | static input { if } out field y = 1                          |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { if } out field y = 1                                 |
+      | a using input     | using { ok } out field y = 1                          | using { if } out field y = 1                          |
       | a field           | out field ok = 1                                             | out field if = 1                                             |
       | a function        | let ok = 1 out field y = 1                                   | let if = 1 out field y = 1                                   |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g if = 1 out field y = 1                                 |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let if = 1 in 1                                |
       | an object         | object ok = text("o") { v = 1 }                              | object if = text("o") { v = 1 }                              |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { if = 1 }                              |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = if { v = 1 }                   |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = if { v = 1 }                   |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = if(1) { v = 1 }                                   |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { if = 2 }                            |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.if            |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = if()                                |
       | an import         | import { ok } from "x" out field y = 1                       | import { if } from "x" out field y = 1                       |
-      | a state field     | state { ok } out field y = 1                                 | state { then } out field y = 1                               |
-      | a static input    | static input { ok } out field y = 1                          | static input { then } out field y = 1                        |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { then } out field y = 1                               |
+      | a using input     | using { ok } out field y = 1                          | using { then } out field y = 1                        |
       | a field           | out field ok = 1                                             | out field then = 1                                           |
       | a function        | let ok = 1 out field y = 1                                   | let then = 1 out field y = 1                                 |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g then = 1 out field y = 1                               |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let then = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object then = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { then = 1 }                            |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = then { v = 1 }                 |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = then { v = 1 }                 |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = then(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { then = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.then          |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = then()                              |
       | an import         | import { ok } from "x" out field y = 1                       | import { then } from "x" out field y = 1                     |
-      | a state field     | state { ok } out field y = 1                                 | state { else } out field y = 1                               |
-      | a static input    | static input { ok } out field y = 1                          | static input { else } out field y = 1                        |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { else } out field y = 1                               |
+      | a using input     | using { ok } out field y = 1                          | using { else } out field y = 1                        |
       | a field           | out field ok = 1                                             | out field else = 1                                           |
       | a function        | let ok = 1 out field y = 1                                   | let else = 1 out field y = 1                                 |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g else = 1 out field y = 1                               |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let else = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object else = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { else = 1 }                            |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = else { v = 1 }                 |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = else { v = 1 }                 |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = else(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { else = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.else          |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = else()                              |
       | an import         | import { ok } from "x" out field y = 1                       | import { else } from "x" out field y = 1                     |
-      | a state field     | state { ok } out field y = 1                                 | state { import } out field y = 1                             |
-      | a static input    | static input { ok } out field y = 1                          | static input { import } out field y = 1                      |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { import } out field y = 1                             |
+      | a using input     | using { ok } out field y = 1                          | using { import } out field y = 1                      |
       | a field           | out field ok = 1                                             | out field import = 1                                         |
       | a function        | let ok = 1 out field y = 1                                   | let import = 1 out field y = 1                               |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g import = 1 out field y = 1                             |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let import = 1 in 1                            |
       | an object         | object ok = text("o") { v = 1 }                              | object import = text("o") { v = 1 }                          |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { import = 1 }                          |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = import { v = 1 }               |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = import { v = 1 }               |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = import(1) { v = 1 }                               |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { import = 2 }                        |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.import        |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = import()                            |
       | an import         | import { ok } from "x" out field y = 1                       | import { import } from "x" out field y = 1                   |
-      | a state field     | state { ok } out field y = 1                                 | state { from } out field y = 1                               |
-      | a static input    | static input { ok } out field y = 1                          | static input { from } out field y = 1                        |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { from } out field y = 1                               |
+      | a using input     | using { ok } out field y = 1                          | using { from } out field y = 1                        |
       | a field           | out field ok = 1                                             | out field from = 1                                           |
       | a function        | let ok = 1 out field y = 1                                   | let from = 1 out field y = 1                                 |
       | a parameter       | let g ok = 1 out field y = 1                                 | let g from = 1 out field y = 1                               |
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let from = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object from = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { from = 1 }                            |
-      | a bare kind       | static input { ok } object o = ok { v = 1 }                  | static input { k } object o = from { v = 1 }                 |
+      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = from { v = 1 }                 |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = from(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { from = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.from          |
@@ -405,8 +391,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
     Examples:
       | slot            | good                                         | bad                                          | message              |
       | a field         | out field ok = 1                             | out field é = 1                              | unexpected character |
-      | a state field   | state { ok } out field y = 1                 | state { é } out field y = 1                  | unexpected character |
-      | a static input  | static input { ok } out field y = 1          | static input { é } out field y = 1           | unexpected character |
+      | a dynamic input  | dynamic { ok } out field y = 1                 | dynamic { é } out field y = 1                  | unexpected character |
+      | a using input  | using { ok } out field y = 1          | using { é } out field y = 1           | unexpected character |
       | a function      | let ok = 1 out field y = 1                   | let é = 1 out field y = 1                    | unexpected character |
       | a parameter     | let g ok = 1 out field y = 1                 | let g é = 1 out field y = 1                  | unexpected character |
       | a binding       | out field y = let ok = 1 in 1                | out field y = let é = 1 in 1                 | unexpected character |
@@ -414,8 +400,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a property      | object o = text("o") { ok = 1 }              | object o = text("o") { é = 1 }               | unexpected character |
       | a WHEN target   | out field ok = 1 WHEN 1 { ok = 2 }           | out field y = 1 WHEN 1 { é = 2 }             | unexpected character |
       | a field         | out field ok = 1                             | out field $a = 1                             | unexpected character |
-      | a state field   | state { ok } out field y = 1                 | state { $a } out field y = 1                 | unexpected character |
-      | a static input  | static input { ok } out field y = 1          | static input { $a } out field y = 1          | unexpected character |
+      | a dynamic input  | dynamic { ok } out field y = 1                 | dynamic { $a } out field y = 1                 | unexpected character |
+      | a using input  | using { ok } out field y = 1          | using { $a } out field y = 1          | unexpected character |
       | a function      | let ok = 1 out field y = 1                   | let $a = 1 out field y = 1                   | unexpected character |
       | a parameter     | let g ok = 1 out field y = 1                 | let g $a = 1 out field y = 1                 | unexpected character |
       | a binding       | out field y = let ok = 1 in 1                | out field y = let $a = 1 in 1                | unexpected character |
@@ -423,8 +409,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a property      | object o = text("o") { ok = 1 }              | object o = text("o") { $a = 1 }              | unexpected character |
       | a WHEN target   | out field ok = 1 WHEN 1 { ok = 2 }           | out field y = 1 WHEN 1 { $a = 2 }            | unexpected character |
       | a field         | out field ok = 1                             | out field a$b = 1                            | unexpected character |
-      | a state field   | state { ok } out field y = 1                 | state { a$b } out field y = 1                | unexpected character |
-      | a static input  | static input { ok } out field y = 1          | static input { a$b } out field y = 1         | unexpected character |
+      | a dynamic input  | dynamic { ok } out field y = 1                 | dynamic { a$b } out field y = 1                | unexpected character |
+      | a using input  | using { ok } out field y = 1          | using { a$b } out field y = 1         | unexpected character |
       | a function      | let ok = 1 out field y = 1                   | let a$b = 1 out field y = 1                  | unexpected character |
       | a parameter     | let g ok = 1 out field y = 1                 | let g a$b = 1 out field y = 1                | unexpected character |
       | a binding       | out field y = let ok = 1 in 1                | out field y = let a$b = 1 in 1               | unexpected character |
@@ -432,8 +418,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a property      | object o = text("o") { ok = 1 }              | object o = text("o") { a$b = 1 }             | unexpected character |
       | a WHEN target   | out field ok = 1 WHEN 1 { ok = 2 }           | out field y = 1 WHEN 1 { a$b = 2 }           | unexpected character |
       | a field         | out field ok = 1                             | out field 2a = 1                             | Expecting            |
-      | a state field   | state { ok } out field y = 1                 | state { 2a } out field y = 1                 | Expecting            |
-      | a static input  | static input { ok } out field y = 1          | static input { 2a } out field y = 1          | Expecting            |
+      | a dynamic input  | dynamic { ok } out field y = 1                 | dynamic { 2a } out field y = 1                 | Expecting            |
+      | a using input  | using { ok } out field y = 1          | using { 2a } out field y = 1          | Expecting            |
       | a function      | let ok = 1 out field y = 1                   | let 2a = 1 out field y = 1                   | Expecting            |
       | a parameter     | let g ok = 1 out field y = 1                 | let g 2a = 1 out field y = 1                 | Expecting            |
       | a binding       | out field y = let ok = 1 in 1                | out field y = let 2a = 1 in 1                | Expecting            |
@@ -441,8 +427,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a property      | object o = text("o") { ok = 1 }              | object o = text("o") { 2a = 1 }              | Expecting            |
       | a WHEN target   | out field ok = 1 WHEN 1 { ok = 2 }           | out field y = 1 WHEN 1 { 2a = 2 }            | Expecting            |
       | a field         | out field ok = 1                             | out field a-b = 1                            | Expecting            |
-      | a state field   | state { ok } out field y = 1                 | state { a-b } out field y = 1                | Expecting            |
-      | a static input  | static input { ok } out field y = 1          | static input { a-b } out field y = 1         | Expecting            |
+      | a dynamic input  | dynamic { ok } out field y = 1                 | dynamic { a-b } out field y = 1                | Expecting            |
+      | a using input  | using { ok } out field y = 1          | using { a-b } out field y = 1         | Expecting            |
       | a function      | let ok = 1 out field y = 1                   | let a-b = 1 out field y = 1                  | Expecting            |
       | a parameter     | let g ok = 1 out field y = 1                 | let g a-b = 1 out field y = 1                | Expecting            |
       | a binding       | out field y = let ok = 1 in 1                | out field y = let a-b = 1 in 1               | Expecting            |
@@ -450,8 +436,8 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a property      | object o = text("o") { ok = 1 }              | object o = text("o") { a-b = 1 }             | Expecting            |
       | a WHEN target   | out field ok = 1 WHEN 1 { ok = 2 }           | out field y = 1 WHEN 1 { a-b = 2 }           | Expecting            |
       | a field         | out field ok = 1                             | out field a.b = 1                            | Expecting            |
-      | a state field   | state { ok } out field y = 1                 | state { a.b } out field y = 1                | Expecting            |
-      | a static input  | static input { ok } out field y = 1          | static input { a.b } out field y = 1         | Expecting            |
+      | a dynamic input  | dynamic { ok } out field y = 1                 | dynamic { a.b } out field y = 1                | Expecting            |
+      | a using input  | using { ok } out field y = 1          | using { a.b } out field y = 1         | Expecting            |
       | a function      | let ok = 1 out field y = 1                   | let a.b = 1 out field y = 1                  | Expecting            |
       | a parameter     | let g ok = 1 out field y = 1                 | let g a.b = 1 out field y = 1                | Expecting            |
       | a binding       | out field y = let ok = 1 in 1                | out field y = let a.b = 1 in 1               | Expecting            |
@@ -491,14 +477,14 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | out field y = nope                                       | unknown name `nope`           |
       | let g = nope out field y = 1                             | unknown name `nope`           |
       | out field y = if 0 then nope else 1                      | unknown name `nope`           |
-      | state { s } out field y = S                              | unknown name `S`              |
+      | dynamic { s } out field y = S                              | unknown name `S`              |
       | object o = text("o") { v = 1 } out field y = o.nope      | `o` has no property `nope`    |
       | out field y = nope.v                                     | `nope` is not a declared object |
       | out field a = 1 out field y = a.v                        | `a` is not a declared object  |
-      | state { s } out field y = s.v                            | `s` is not a declared object  |
+      | dynamic { s } out field y = s.v                            | `s` is not a declared object  |
       | object o = text("o") { v = 1 } out field y = o           | `o` is an object, so it cannot be used as a value |
       | object o = text("o") { v = 1 } object p = text("p") { w = v } | unknown name `v`         |
-      | static input { k } out field y = k.v                     | `k` is not a declared object  |
+      | using { k } out field y = k.v                     | `k` is not a declared object  |
       | let g = 1 out field y = g.v                              | `g` is not a declared object  |
       | let g a = a out field y = g.v                            | `g` is not a declared object  |
       | object o = text("o") { v = 1 } out field y = v           | unknown name `v`              |
@@ -537,7 +523,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | object o = text("o") { a = b, b = a }                       | `o.a` is recursive (o.a → o.b → o.a) |
       | object a = text("a") { x = b.x } object b = text("b") { x = a.x } | `a.x` is recursive (a.x → b.x → a.x) |
       | let f = y out field y = f                                   | is recursive                  |
-      | static input { s } object o = s { s = s }                   | `o.s` is recursive (o.s → o.s) |
+      | using { s } object o = s { s = s }                   | `o.s` is recursive (o.s → o.s) |
       | let f a = a out field y = f(y)                              | `y` is recursive (y → y)      |
       | out field y = if 0 then y else 1                            | `y` is recursive (y → y)      |
 
@@ -559,11 +545,11 @@ Feature: Diagnostics — a bad program is refused, and the message says why
   Scenario: a duplicate is reported before the names are resolved
     Given the program:
       """
-      state { a, a }
+      dynamic { a, a }
       out field y = nope
       """
     When the program is compiled
-    Then compilation fails with "duplicate state field `a`"
+    Then compilation fails with "duplicate dynamic input `a`"
 
   @DIAG-16
   Scenario: an imported name is unknown, because the compiler does not follow an import
@@ -682,12 +668,12 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | program                                     | message              |
-      | state { a, a } out field y = 1 +            | Expecting            |
+      | dynamic { a, a } out field y = 1 +            | Expecting            |
       | out field y = y +                           | Expecting            |
       | out field y = nope +                        | Expecting            |
-      | static input { k } object o = q { v = }     | Expecting            |
-      | state { s } out field y = 1 $               | unexpected character |
-      | state { s } let                             | Expecting            |
+      | using { k } object o = q { v = }     | Expecting            |
+      | dynamic { s } out field y = 1 $               | unexpected character |
+      | dynamic { s } let                             | Expecting            |
 
   @DIAG-22
   Scenario: a lexer error and a parse error report together
@@ -712,9 +698,9 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | program                                          | message                          |
-      | state { a, a } out field y = y                   | duplicate state field `a`        |
+      | dynamic { a, a } out field y = y                   | duplicate dynamic input `a`        |
       | let f = f let f = 1 out field y = 1              | duplicate function `f`           |
-      | object o = k { v = o.v }                         | `k` is not a declared static input |
+      | object o = k { v = o.v }                         | `k` is not a declared using input |
       | out field y = nope WHEN 1 { z = 1 }              | `z` names no output              |
       | out field y = y + nope                           | `y` is recursive (y → y)         |
       | out field y = y + max(1)                         | `y` is recursive (y → y)         |
@@ -733,9 +719,9 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | program                                                 | first                       | second                         |
-      | state { a, a } out field y = 1 WHEN 1 { z = 1 }         | duplicate state field `a`   | `z` names no output            |
-      | state { a, a }                                          | duplicate state field `a`   | a program declares no output   |
-      | object o = k { v = 1 } object o = k { v = 2 }           | `k` is not a declared static input | `o` is declared more than once |
+      | dynamic { a, a } out field y = 1 WHEN 1 { z = 1 }         | duplicate dynamic input `a`   | `z` names no output            |
+      | dynamic { a, a }                                          | duplicate dynamic input `a`   | a program declares no output   |
+      | object o = k { v = 1 } object o = k { v = 2 }           | `k` is not a declared using input | `o` is declared more than once |
       | out field y = nope + max(1)                             | unknown name `nope`         | `max` takes 2 argument(s), got 1 |
       | let g a = a out field y = g + nope                      | `g` is a function           | unknown name `nope`            |
       | let g a b = a out field y = max(1) + g(1)               | `max` takes 2 argument(s), got 1 | `g` takes 2 argument(s), got 1 |
@@ -757,9 +743,9 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | program                            |
-      | state { pi } out field y = 1       |
-      | state { tau } out field y = 1      |
-      | static input { pi } out field y = 1 |
+      | dynamic { pi } out field y = 1       |
+      | dynamic { tau } out field y = 1      |
+      | using { pi } out field y = 1 |
       | out field pi = 1                   |
       | out field tau = 1                  |
       | object pi = text("P") { x = 0 }    |
@@ -768,7 +754,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | let pi = 1 out field y = 1         |
       | let f tau = tau out field y = f(1) |
       | out field y = let pi = 1 in pi     |
-      | state { pi, pi } out field y = 1   |
+      | dynamic { pi, pi } out field y = 1   |
 
   # A call names a function, and a constant is not one: the same first-order rule that
   # refuses `s(1)` (FN-05). The good twin is CONST-01.

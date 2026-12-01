@@ -548,13 +548,13 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
     },
     {
       "$type": "ParserRule",
-      "name": "StateDecl",
+      "name": "DynamicDecl",
       "definition": {
         "$type": "Group",
         "elements": [
           {
             "$type": "Keyword",
-            "value": "state"
+            "value": "dynamic"
           },
           {
             "$type": "Keyword",
@@ -606,7 +606,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
     },
     {
       "$type": "ParserRule",
-      "name": "StateField",
+      "name": "DynamicField",
       "definition": {
         "$type": "Assignment",
         "feature": "name",
@@ -625,17 +625,13 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
     },
     {
       "$type": "ParserRule",
-      "name": "StaticDecl",
+      "name": "UsingDecl",
       "definition": {
         "$type": "Group",
         "elements": [
           {
             "$type": "Keyword",
-            "value": "static"
-          },
-          {
-            "$type": "Keyword",
-            "value": "input"
+            "value": "using"
           },
           {
             "$type": "Keyword",
@@ -687,7 +683,7 @@ export const MovebyLangGrammar = (): Grammar => loadedMovebyLangGrammar ?? (load
     },
     {
       "$type": "ParserRule",
-      "name": "StaticField",
+      "name": "UsingField",
       "definition": {
         "$type": "Assignment",
         "feature": "name",

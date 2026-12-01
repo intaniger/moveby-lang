@@ -10,8 +10,8 @@ use moveby_lang_runtime::{
     Block, EvalError, Func, Op, OutputId, Program, Snapshots, Verified, VerifyError, MAX_FUNCS,
 };
 
-/// A single-function program over `state_arity` fields, with that function as its only output.
-fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {
+/// A single-function program over `record_width` fields, with that function as its only output.
+fn one(code: Vec<Op>, record_width: u8, frame: u8) -> Program {
     let len = code.len() as u32;
     Program {
         code,
@@ -22,7 +22,7 @@ fn one(code: Vec<Op>, state_arity: u8, frame: u8) -> Program {
             frame,
         }],
         blocks: vec![],        outputs: vec![0],
-        state_arity,
+        record_width,
     }
 }
 
@@ -154,7 +154,7 @@ fn the_other_builtins_keep_their_published_meaning() {
 fn reads_named_state_fields() {
     // state { a, b, c } ⊢ c - a
     let got = eval(
-        vec![Op::LoadState(2), Op::LoadState(0), Op::Sub, Op::Ret],
+        vec![Op::LoadInput(2), Op::LoadInput(0), Op::Sub, Op::Ret],
         &[10.0, 20.0, 35.0],
     );
     assert_eq!(got, 25.0);
@@ -224,7 +224,7 @@ fn the_other_three_comparisons_yield_one_or_zero() {
 fn branches_take_exactly_one_arm() {
     // if s < 10 then 1 else 2
     let code = vec![
-        Op::LoadState(0),
+        Op::LoadInput(0),
         Op::Push(10.0),
         Op::Lt,
         Op::JumpIfFalse(6),
@@ -241,7 +241,7 @@ fn branches_take_exactly_one_arm() {
 fn local_binding_is_computed_once_and_read_twice() {
     // let u = s / 2 in u * u        (frame slot 0 holds u)
     let code = vec![
-        Op::LoadState(0),
+        Op::LoadInput(0),
         Op::Push(2.0),
         Op::Div,
         Op::StoreLocal(0),
@@ -294,7 +294,7 @@ fn direct_call_passes_arguments_through_the_frame() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     let v = Verified::new(program).expect("should verify");
     assert_eq!(v.eval(first(&v), &[]).unwrap(), 42.0);
@@ -347,7 +347,7 @@ fn a_caller_reads_its_own_locals_after_a_call() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     let v = Verified::new(program).expect("should verify");
     assert_eq!(v.eval(first(&v), &[]).unwrap(), 15.0);
@@ -424,7 +424,7 @@ fn the_frame_bound_and_the_call_bound_can_come_from_different_paths() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     let v = Verified::new(program).expect("should verify");
     // a(1) = 1, b(1) = c(1) = 2
@@ -443,31 +443,31 @@ fn four_arm_piecewise_function() {
     //   else if s < 570 then s + 5 - cos(0.6133*s - 220.788)
     //   else                 1.2933*s - 161.181
     let code = vec![
-        Op::LoadState(0),       //  0
+        Op::LoadInput(0),       //  0
         Op::Push(345.0),        //  1
         Op::Lt,                 //  2
         Op::JumpIfFalse(6),     //  3
         Op::Push(350.1),        //  4
         Op::Jump(36),           //  5
-        Op::LoadState(0),       //  6
+        Op::LoadInput(0),       //  6
         Op::Push(360.0),        //  7
         Op::Lt,                 //  8
         Op::JumpIfFalse(16),    //  9
         Op::Push(0.9267),       // 10
-        Op::LoadState(0),       // 11
+        Op::LoadInput(0),       // 11
         Op::Mul,                // 12
         Op::Push(30.3885),      // 13
         Op::Add,                // 14
         Op::Jump(36),           // 15
-        Op::LoadState(0),       // 16
+        Op::LoadInput(0),       // 16
         Op::Push(570.0),        // 17
         Op::Lt,                 // 18
         Op::JumpIfFalse(31),    // 19
-        Op::LoadState(0),       // 20
+        Op::LoadInput(0),       // 20
         Op::Push(5.0),          // 21
         Op::Add,                // 22
         Op::Push(0.6133),       // 23
-        Op::LoadState(0),       // 24
+        Op::LoadInput(0),       // 24
         Op::Mul,                // 25
         Op::Push(220.788),      // 26
         Op::Sub,                // 27
@@ -475,7 +475,7 @@ fn four_arm_piecewise_function() {
         Op::Sub,                // 29
         Op::Jump(36),           // 30
         Op::Push(1.2933),       // 31
-        Op::LoadState(0),       // 32
+        Op::LoadInput(0),       // 32
         Op::Mul,                // 33
         Op::Push(161.181),      // 34
         Op::Sub,                // 35
@@ -519,11 +519,11 @@ fn a_branchless_blend_and_a_branch_agree_bit_for_bit() {
         eval(
             vec![
                 Op::Push(2.0),      // a
-                Op::LoadState(0),   // b = s * 3
+                Op::LoadInput(0),   // b = s * 3
                 Op::Push(3.0),
                 Op::Mul,
                 Op::Push(10.0),     // edge
-                Op::LoadState(0),   // x
+                Op::LoadInput(0),   // x
                 Op::Step,
                 Op::Mix,
                 Op::Ret,
@@ -534,13 +534,13 @@ fn a_branchless_blend_and_a_branch_agree_bit_for_bit() {
     let branched = |s: f32| {
         eval(
             vec![
-                Op::LoadState(0),
+                Op::LoadInput(0),
                 Op::Push(10.0),
                 Op::Lt,
                 Op::JumpIfFalse(6),
                 Op::Push(2.0),
                 Op::Jump(9),
-                Op::LoadState(0),
+                Op::LoadInput(0),
                 Op::Push(3.0),
                 Op::Mul,
                 Op::Ret,
@@ -629,7 +629,7 @@ fn rejects_a_jump_out_of_its_own_function() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     reject(program, VerifyError::BadJumpTarget);
 }
@@ -716,7 +716,7 @@ fn rejects_a_call_graph_cycle() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     reject(program, VerifyError::CallGraphCycle);
 }
@@ -740,7 +740,7 @@ fn rejects_self_recursion() {
             frame: 1,
         }],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     reject(program, VerifyError::CallGraphCycle);
 }
@@ -748,7 +748,7 @@ fn rejects_self_recursion() {
 #[test]
 fn rejects_reading_past_the_state_record() {
     reject(
-        one(vec![Op::LoadState(3), Op::Ret], 2, 0),
+        one(vec![Op::LoadInput(3), Op::Ret], 2, 0),
         VerifyError::BadStateIndex,
     );
 }
@@ -845,7 +845,7 @@ fn rejects_an_arity_mismatch() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     reject(program, VerifyError::ArityMismatch);
 }
@@ -883,7 +883,7 @@ fn rejects_a_call_whose_frame_delta_is_not_the_caller_frame() {
             },
         ],
         blocks: vec![],        outputs: vec![0],
-        state_arity: 0,
+        record_width: 0,
     };
     reject(program, VerifyError::FrameDeltaMismatch);
 }
@@ -907,7 +907,7 @@ fn rejects_an_empty_program() {
             code: vec![],
             funcs: vec![],
             blocks: vec![],            outputs: vec![],
-            state_arity: 0,
+            record_width: 0,
         },
         VerifyError::NoFunctions,
     );
@@ -958,8 +958,8 @@ fn every_error_has_a_distinct_code() {
 #[test]
 fn rejects_a_state_record_that_is_too_short() {
     // The only fault the proofs cannot catch, because it is a property of the call.
-    let v = Verified::new(one(vec![Op::LoadState(1), Op::Ret], 2, 0)).unwrap();
-    assert_eq!(v.eval(first(&v), &[1.0]), Err(EvalError::StateTooShort));
+    let v = Verified::new(one(vec![Op::LoadInput(1), Op::Ret], 2, 0)).unwrap();
+    assert_eq!(v.eval(first(&v), &[1.0]), Err(EvalError::InputTooShort));
     assert_eq!(v.eval(first(&v), &[1.0, 2.0]), Ok(2.0));
 }
 
@@ -1006,7 +1006,7 @@ mod outputs {
                 },
             ],
             blocks: vec![],            outputs: vec![0, 1],
-            state_arity: 0,
+            record_width: 0,
         };
         reject(p, VerifyError::OutputArity);
     }
@@ -1037,7 +1037,7 @@ mod outputs {
                 },
             ],
             blocks: vec![],            outputs: vec![1, 0],
-            state_arity: 0,
+            record_width: 0,
         };
         let v = Verified::new(p).expect("should verify");
         let ids: Vec<OutputId> = v.outputs().collect();
@@ -1051,15 +1051,15 @@ mod outputs {
         // The two codes of this phase, checked against each other; the full list is checked
         // by `every_error_has_a_distinct_code` above.
         assert_ne!(VerifyError::OutputOutOfRange.code(), VerifyError::OutputArity.code());
-        assert_ne!(VerifyError::OutputOutOfRange.code(), EvalError::StateTooShort.code());
-        assert_ne!(VerifyError::OutputArity.code(), EvalError::StateTooShort.code());
+        assert_ne!(VerifyError::OutputOutOfRange.code(), EvalError::InputTooShort.code());
+        assert_ne!(VerifyError::OutputArity.code(), EvalError::InputTooShort.code());
     }
 }
 
 // ── the read-set of an output leaf ──────────────────────────────────────────────
 //
 // `Verified::reads` derives, from the verified code alone, the slots an output leaf can read:
-// its own `LoadState`s, and those of every function it calls, in either arm of every branch.
+// its own `LoadInput`s, and those of every function it calls, in either arm of every branch.
 // A host that keeps a value per output uses it to skip a leaf whose inputs did not change.
 
 mod reads {
@@ -1070,11 +1070,11 @@ mod reads {
         Program {
             code: vec![
                 // a — entry 0. The call sits in the else arm.
-                Op::LoadState(0),
+                Op::LoadInput(0),
                 Op::Push(0.0),
                 Op::Gt,
                 Op::JumpIfFalse(6),
-                Op::LoadState(1),
+                Op::LoadInput(1),
                 Op::Jump(7),
                 Op::Call {
                     target: 8,
@@ -1083,7 +1083,7 @@ mod reads {
                 },
                 Op::Ret,
                 // b — entry 8
-                Op::LoadState(2),
+                Op::LoadInput(2),
                 Op::Push(2.0),
                 Op::Mul,
                 Op::Ret,
@@ -1104,7 +1104,7 @@ mod reads {
             ],
             blocks: vec![],
             outputs: vec![0, 1],
-            state_arity: 3,
+            record_width: 3,
         }
     }
 
@@ -1136,7 +1136,7 @@ mod reads {
     #[test]
     fn reads_reach_the_fourth_word_of_the_set() {
         // Slot 200 is bit 8 of the fourth word. A set that indexed one word would lose it.
-        let program = one(vec![Op::LoadState(200), Op::Ret], 201, 0);
+        let program = one(vec![Op::LoadInput(200), Op::Ret], 201, 0);
         let v = Verified::new(program).expect("should verify");
         let reads = v.reads(first(&v));
         assert_eq!(reads.slots().collect::<Vec<u8>>(), vec![200]);
@@ -1158,7 +1158,7 @@ mod reads {
 fn delta_one(cond: Vec<Op>) -> Program {
     let cond_len = cond.len() as u32;
     Program {
-        code: [vec![Op::LoadState(1), Op::Ret], cond].concat(),
+        code: [vec![Op::LoadInput(1), Op::Ret], cond].concat(),
         funcs: vec![
             Func {
                 entry: 0,
@@ -1178,7 +1178,7 @@ fn delta_one(cond: Vec<Op>) -> Program {
             pairs: vec![(0, 1)],
         }],
         outputs: vec![0],
-        state_arity: 2,
+        record_width: 2,
     }
 }
 
@@ -1187,7 +1187,7 @@ mod delta_step {
 
     /// The condition `time > 0`, over slot 0.
     fn cond_gt_zero() -> Vec<Op> {
-        vec![Op::LoadState(0), Op::Push(0.0), Op::Gt, Op::Ret]
+        vec![Op::LoadInput(0), Op::Push(0.0), Op::Gt, Op::Ret]
     }
 
     #[test]
@@ -1249,7 +1249,7 @@ mod delta_step {
     fn step_treats_nan_as_on_and_minus_zero_as_off() {
         // The condition returns the field itself, so `on` is the `JumpIfFalse` test the
         // branches use: `c != 0.0`. Only 0 and -0 are off; NaN is on.
-        let v = Verified::new(delta_one(vec![Op::LoadState(0), Op::Ret])).expect("should verify");
+        let v = Verified::new(delta_one(vec![Op::LoadInput(0), Op::Ret])).expect("should verify");
         let mut snaps = Snapshots::new();
         let mut record = vec![f32::NAN, 0.0];
         v.step(&mut record, &mut snaps).unwrap();
@@ -1274,13 +1274,13 @@ mod delta_step {
         // block must see the snapshot this frame took, not the stale 0.
         let p = Program {
             code: vec![
-                Op::LoadState(2), // output: reads block 1's snapshot
+                Op::LoadInput(2), // output: reads block 1's snapshot
                 Op::Ret,
-                Op::LoadState(0), // block 0: time > 1
+                Op::LoadInput(0), // block 0: time > 1
                 Op::Push(1.0),
                 Op::Gt,
                 Op::Ret,
-                Op::LoadState(1), // block 1: snap0 > 1
+                Op::LoadInput(1), // block 1: snap0 > 1
                 Op::Push(1.0),
                 Op::Gt,
                 Op::Ret,
@@ -1295,7 +1295,7 @@ mod delta_step {
                 Block { cond: 2, pairs: vec![(0, 2)] },
             ],
             outputs: vec![0],
-            state_arity: 3,
+            record_width: 3,
         };
         let v = Verified::new(p).expect("should verify");
         let mut snaps = Snapshots::new();
@@ -1317,7 +1317,7 @@ mod delta_step {
         let v = Verified::new(delta_one(cond_gt_zero())).expect("should verify");
         let mut snaps = Snapshots::new();
         let mut record = vec![1.0];
-        assert_eq!(v.step(&mut record, &mut snaps), Err(EvalError::StateTooShort));
+        assert_eq!(v.step(&mut record, &mut snaps), Err(EvalError::InputTooShort));
         assert!(!snaps.is_on(0));
 
         // Exactly the declared width runs.
@@ -1366,13 +1366,13 @@ mod delta_step {
 
         // a snapshot slot listed two times
         let mut p = delta_one(cond.clone());
-        p.state_arity = 3;
+        p.record_width = 3;
         p.blocks[0].pairs = vec![(0, 1), (0, 1)];
         reject_table(p, VerifyError::BlockSlot);
 
         // a field slot that is also a snapshot slot
         let mut p = delta_one(cond.clone());
-        p.state_arity = 3;
+        p.record_width = 3;
         p.blocks[0].pairs = vec![(0, 1), (1, 2)];
         reject_table(p, VerifyError::BlockSlot);
     }
@@ -1383,9 +1383,9 @@ mod delta_step {
         let cond_len = cond0.len() as u32;
         Program {
             code: [
-                vec![Op::LoadState(2), Op::Ret],
+                vec![Op::LoadInput(2), Op::Ret],
                 cond0,
-                vec![Op::LoadState(0), Op::Push(1.0), Op::Gt, Op::Ret],
+                vec![Op::LoadInput(0), Op::Push(1.0), Op::Gt, Op::Ret],
             ]
             .concat(),
             funcs: vec![
@@ -1398,7 +1398,7 @@ mod delta_step {
                 Block { cond: 2, pairs: vec![(0, 1)] },
             ],
             outputs: vec![0],
-            state_arity: 3,
+            record_width: 3,
         }
     }
 
@@ -1406,17 +1406,17 @@ mod delta_step {
     fn step_verify_rejects_a_read_of_a_later_snapshot() {
         // Block 0's condition reads slot 1, which block 1 owns. If it ran, it could read a
         // snapshot the block that owns it has not written yet.
-        let p = two_blocks(vec![Op::LoadState(1), Op::Push(1.0), Op::Gt, Op::Ret]);
+        let p = two_blocks(vec![Op::LoadInput(1), Op::Push(1.0), Op::Gt, Op::Ret]);
         reject_table(p, VerifyError::BlockOrder);
     }
 
     #[test]
     fn step_verify_rejects_a_read_of_a_later_snapshot_through_a_call() {
         // The same read, one call away. The check walks the call edges, so the callee's
-        // `LoadState` is covered too — both arms of every `if` with it.
+        // `LoadInput` is covered too — both arms of every `if` with it.
         let p = Program {
             code: vec![
-                Op::LoadState(2), // output          — funcs[0], entry 0
+                Op::LoadInput(2), // output          — funcs[0], entry 0
                 Op::Ret,
                 Op::Call {
                     target: 4,
@@ -1424,11 +1424,11 @@ mod delta_step {
                     fp_delta: 0,
                 }, // block 0's cond — funcs[1], entry 2
                 Op::Ret,
-                Op::LoadState(1), // the callee   — funcs[2], entry 4: reads the later snapshot
+                Op::LoadInput(1), // the callee   — funcs[2], entry 4: reads the later snapshot
                 Op::Push(1.0),
                 Op::Gt,
                 Op::Ret,
-                Op::LoadState(0), // block 1's cond — funcs[3], entry 8
+                Op::LoadInput(0), // block 1's cond — funcs[3], entry 8
                 Op::Push(1.0),
                 Op::Gt,
                 Op::Ret,
@@ -1444,7 +1444,7 @@ mod delta_step {
                 Block { cond: 3, pairs: vec![(0, 1)] },
             ],
             outputs: vec![0],
-            state_arity: 3,
+            record_width: 3,
         };
         reject_table(p, VerifyError::BlockOrder);
     }
@@ -1453,7 +1453,7 @@ mod delta_step {
     fn step_verify_rejects_a_read_of_its_own_snapshot() {
         // One block whose condition reads the slot it owns. Its own snapshot is never
         // earlier: the order has no first block to stand on.
-        let p = delta_one(vec![Op::LoadState(1), Op::Push(1.0), Op::Gt, Op::Ret]);
+        let p = delta_one(vec![Op::LoadInput(1), Op::Push(1.0), Op::Gt, Op::Ret]);
         reject_table(p, VerifyError::BlockOrder);
     }
 
@@ -1473,6 +1473,6 @@ mod delta_step {
                 assert_ne!(a.code(), b.code());
             }
         }
-        assert_ne!(VerifyError::BlockOrder.code(), EvalError::StateTooShort.code());
+        assert_ne!(VerifyError::BlockOrder.code(), EvalError::InputTooShort.code());
     }
 }

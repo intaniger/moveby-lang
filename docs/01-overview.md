@@ -29,7 +29,7 @@ of the system. It makes no claim that a later part does not prove.
 A `moveby-lang` program is a mathematical function. It takes a record of numbers and returns one number.
 
 ```moveby-lang
-state { s }                              // the record the host supplies
+dynamic { s }                              // the record the host supplies
 
 let phase x = 0.6133x - 220.788          // a named function
 
@@ -56,7 +56,7 @@ The project has two halves in two languages. One artifact passes between them: *
 flowchart LR
   SRC["source.moveby"]:::ts
   FE["front end<br/>TypeScript + Langium<br/>src/"]:::ts
-  BC(["bytecode<br/>code · funcs · state_arity"]):::seam
+  BC(["bytecode<br/>code · funcs · record_width"]):::seam
   RT["runtime<br/>Rust, no dependencies<br/>runtime/"]:::rs
   OUT(["one f32"]):::seam
   ST(["STATE record<br/>f32 per field"]):::seam

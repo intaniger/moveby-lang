@@ -3,7 +3,7 @@
 // One state field in, one named value out. Three ascending breakpoints, and a transcendental
 // that is only evaluated on the arm that needs it.
 
-state { s }
+dynamic { s }
 
 // Shared by more than one arm, so it is named once rather than written twice.
 let phase x = 0.6133x - 220.788

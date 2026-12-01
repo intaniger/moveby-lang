@@ -6,8 +6,8 @@ Feature: Harness — no check passes on nothing
   Background:
     Given the program:
       """
-      state { a }
-      static input { k }
+      dynamic { a }
+      using { k }
       out field y = a + k
       object o = text("o") { v = 1 }
       """
@@ -38,37 +38,37 @@ Feature: Harness — no check passes on nothing
 
   @HARN-02 @must-fail
   Scenario: a step after a failed init names the code
-    Fails with: initialisation failed: static_input_missing
+    Fails with: initialisation failed: using_missing
 
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
 
   @HARN-03 @must-fail
-  Scenario: a misspelled static input
-    Fails with: is not a declared static input
+  Scenario: a misspelled using input
+    Fails with: is not a declared using input
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | kk | 1 |
 
   @HARN-03 @must-fail
-  Scenario: a misspelled state field
-    Fails with: is not a declared state field
+  Scenario: a misspelled dynamic input
+    Fails with: is not a declared dynamic input
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | aa | 1 |
 
   @HARN-04 @must-fail
-  Scenario: a state table that leaves out a declared field
-    Fails with: leaves out the declared field
+  Scenario: a dynamic table that leaves out a declared input
+    Fails with: leaves out the declared input
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
     And frame "f" is drawn
 
@@ -77,9 +77,9 @@ Feature: Harness — no check passes on nothing
     Fails with: no frame "g" was drawn
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then in frame "g", y is 2
 
@@ -95,9 +95,9 @@ Feature: Harness — no check passes on nothing
     Fails with: initialisation did not fail
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    Then initialisation fails with code "static_input_missing"
+    Then initialisation fails with code "using_missing"
 
   @HARN-07 @must-fail
   Scenario: a compile failure that nothing checks
@@ -121,9 +121,9 @@ Feature: Harness — no check passes on nothing
     Fails with: names `a` twice
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
       | a | 2 |
 
@@ -151,9 +151,9 @@ Feature: Harness — no check passes on nothing
     Fails with: Use `is`
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | NaN |
     Then in frame "f", y is about NaN
 
@@ -162,11 +162,11 @@ Feature: Harness — no check passes on nothing
     Fails with: is already drawn
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 2 |
 
   @HARN-12 @must-fail
@@ -174,9 +174,9 @@ Feature: Harness — no check passes on nothing
     Fails with: proves nothing
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then frames "f" and "f" are equal
 
@@ -185,9 +185,9 @@ Feature: Harness — no check passes on nothing
     Fails with: no object `ob`
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then in frame "f", ob.v is absent
 
@@ -198,9 +198,9 @@ Feature: Harness — no check passes on nothing
     Fails with: y is 2, expected 3
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then in frame "f", y is 3
 
@@ -248,9 +248,9 @@ Feature: Harness — no check passes on nothing
     Fails with: has no constructor
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then in frame "f", constructor is 0
 
@@ -272,9 +272,9 @@ Feature: Harness — no check passes on nothing
     Fails with: o.v is present
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then in frame "f", o.v is absent
 
@@ -283,11 +283,11 @@ Feature: Harness — no check passes on nothing
     Fails with: "g" is
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
-    And frame "g" is drawn with state:
+    And frame "g" is drawn with dynamic:
       | a | 2 |
     Then frames "f" and "g" are equal
 
@@ -304,7 +304,7 @@ Feature: Harness — no check passes on nothing
 
   @HARN-19 @must-fail
   Scenario: an init failure with another code
-    Fails with: static_input_missing
+    Fails with: using_missing
 
     When the program is compiled
     And the program is initialised
@@ -318,9 +318,9 @@ Feature: Harness — no check passes on nothing
     Fails with: y has 1 runs, 0 skips and 0 calls, expected 2, 0 and 0
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then y has 2 runs, 0 skips and 0 calls
 
@@ -329,9 +329,9 @@ Feature: Harness — no check passes on nothing
     Fails with: y has 1 runs, 0 skips and 0 calls, expected 1, 1 and 0
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then y has 1 run, 1 skip and 0 calls
 
@@ -340,9 +340,9 @@ Feature: Harness — no check passes on nothing
     Fails with: y has 1 runs, 0 skips and 0 calls, expected 1, 0 and 1
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then y has 1 run, 0 skips and 1 call
 
@@ -353,9 +353,9 @@ Feature: Harness — no check passes on nothing
     Fails with: stats has no o.$kind
 
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 1 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | 1 |
     Then o.v has 1 run, 0 skips and 0 calls
     And o.$kind has 0 runs, 0 skips and 0 calls

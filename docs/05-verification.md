@@ -46,7 +46,7 @@ So the proofs are the guard. `runtime/src/verify.rs:108`
 | `top` stays inside `[0, MAX_STACK)` | Proof A |
 | `fp + i` stays inside `[0, MAX_FRAME)` | Proof B for `fp`, Proof A for `i` |
 | `rp` stays inside `[0, MAX_CALLS)` | Proof B |
-| `state[i]` is in range | Proof A checks `i < state_arity`; `Verified::eval` checks the record length |
+| `state[i]` is in range | Proof A checks `i < record_width`; `Verified::eval` checks the record length |
 | The loop ends | Forward-only jumps, plus an acyclic call graph |
 | `stack[0]` holds the result at the end | Proof A requires exactly one live value at every `Ret` |
 | `step`'s table indexes are in range | The block-table check (§05), after both proofs |
@@ -150,7 +150,7 @@ instruction.
 
 | Check | Line | Rejects |
 |-------|------|---------|
-| `LoadState(i)` needs `i < state_arity` | `runtime/src/verify.rs:233` | a read past the STATE record |
+| `LoadInput(i)` needs `i < record_width` | `runtime/src/verify.rs:233` | a read past the STATE record |
 | `LoadLocal(i)` / `StoreLocal(i)` need `i < frame` | `runtime/src/verify.rs:239` | a read or write past the frame window |
 | every pop needs enough live operands | `runtime/src/verify.rs:224` | an underflow, which would index below the stack |
 
@@ -303,7 +303,7 @@ and never as a formatted message, so a host can branch on one without parsing pr
 | `code_too_long` | `MAX_CODE` = 4096 | A program whose height table would be oversized |
 | `func_out_of_range` | A function's window lies inside `code` | An `entry` or `len` pointing past the array |
 | `missing_ret` | A function ends with `Ret` | A function that would run into the next one |
-| `bad_state_index` | `LoadState(i)` has `i < state_arity` | A read past the STATE record |
+| `bad_state_index` | `LoadInput(i)` has `i < record_width` | A read past the STATE record |
 | `bad_local_index` | A slot is inside the frame window | A read or write past the window; also `arity > frame` |
 | `bad_jump_target` | A target lies inside the same function | A jump into another function's body |
 | `backward_jump` | A target is strictly ahead | A loop. See §04. |
@@ -336,7 +336,7 @@ reason it checks the output table: bytecode can arrive without passing through t
 
 The bounds and the slots are direct. The **order** check reuses Proof B's call edges: for each
 block it visits the condition and every function it calls, directly or indirectly, and reads every
-instruction on the way — both arms of each `if` with them. Each `LoadState` of a snapshot slot
+instruction on the way — both arms of each `if` with them. Each `LoadInput` of a snapshot slot
 must belong to an earlier block. This is the same static relation that gives the compiler its
 order, checked a second time, as the recursion ban is.
 

@@ -19,13 +19,13 @@ Feature: the language's sin, cos, exp and ^
   Scenario Outline: sin and cos of a huge argument are reduced exactly
     Given the program:
       """
-      state { a }
+      dynamic { a }
       out field s = sin(a)
       out field c = cos(a)
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
     Then in frame "f", s is about <sin>
     And in frame "f", c is about <cos>
@@ -42,12 +42,12 @@ Feature: the language's sin, cos, exp and ^
   Scenario Outline: exp at the edges of the f32 range
     Given the program:
       """
-      state { a }
+      dynamic { a }
       out field y = exp(a)
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
     Then in frame "f", y is <check>
 
@@ -63,12 +63,12 @@ Feature: the language's sin, cos, exp and ^
   Scenario Outline: ^ off its exact cells, and at the edges of the f32 range
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = a ^ b
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
       | b | <b> |
     Then in frame "f", y is <check>

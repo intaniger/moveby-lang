@@ -173,7 +173,7 @@ function analyze(
             case 'Push':
                 s.stack.push(f32(instr.value));
                 break;
-            case 'LoadState':
+            case 'LoadInput':
                 s.stack.push(UNKNOWN);
                 break;
             case 'LoadLocal':
@@ -290,7 +290,7 @@ function rewrite(code: Op[], a: Analysis, call: (callee: number, args: number[])
                 pending.push(f32(instr.value));
                 break;
             // Rule 1: an unknown value goes onto the stack, and each pending constant goes first.
-            case 'LoadState':
+            case 'LoadInput':
                 // `1 * x`: the pending 1 is the left operand of the Mul after this push. It is
                 // dropped here, and that Mul with it. A stack machine cannot drop it later.
                 if (unitTimes(pc)) {

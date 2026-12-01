@@ -145,7 +145,7 @@ the boxes is the order to build them. `package.json:25`
 
 | Area | What works | Where |
 |------|-----------|-------|
-| Grammar | `state`, `let f a =`, `let … in`, `if/then/else`, 5 comparisons, implicit multiplication, comments | `src/moveby-lang.langium` |
+| Grammar | `dynamic`/`using`, `let f a =`, `let … in`, `if/then/else`, 5 comparisons, implicit multiplication, comments | `src/moveby-lang.langium` |
 | Compiler stages | collect, check, acyclic, emit, link | `src/compile.ts:120` |
 | Diagnostics | 14 distinct messages, 15 `errors.push` sites | `src/compile.ts` |
 | First-order rule | Two messages: a function used as a value, and a number called | `src/compile.ts:271` and `:360` |

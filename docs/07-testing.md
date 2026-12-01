@@ -155,7 +155,7 @@ This is the suite that protects the evaluator's unchecked indexing.
 | `rejects_arms_that_leave_different_heights` | one arm pushes two values, the other pushes one | `height_mismatch` |
 | `rejects_a_call_graph_cycle` | `f` calls `g`, `g` calls `f` | `call_graph_cycle` |
 | `rejects_self_recursion` | `f` calls `f` | `call_graph_cycle` |
-| `rejects_reading_past_the_state_record` | `LoadState(3)` with `state_arity` 2 | `bad_state_index` |
+| `rejects_reading_past_the_state_record` | `LoadInput(3)` with `record_width` 2 | `bad_state_index` |
 | `rejects_reading_past_the_frame_window` | `LoadLocal(2)` with `frame` 1 | `bad_local_index` |
 | `rejects_a_stack_underflow` | `Add` with an empty stack | `stack_underflow` |
 | `rejects_a_stack_overflow` | 33 values live at once, one past the ceiling | `stack_overflow` |

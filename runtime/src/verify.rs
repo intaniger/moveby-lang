@@ -36,7 +36,7 @@ pub const MAX_CALLS: usize = 16;
 /// Function-table ceiling. Bounds the verifier's own recursion over the call graph.
 pub const MAX_FUNCS: usize = 256;
 /// Snapshot-slot ceiling, and the width of `Snapshots::values`. A snapshot slot is a record
-/// index, `LoadState`'s index is one byte wide, so no record the wire can hold has more.
+/// index, `LoadInput`'s index is one byte wide, so no record the wire can hold has more.
 pub const MAX_SLOTS: usize = 256;
 
 /// Why a program was rejected.
@@ -202,7 +202,7 @@ fn verify_blocks(p: &Program, adj: &[Vec<usize>]) -> Result<(), VerifyError> {
             return Err(VerifyError::BlockArity);
         }
         for &(field, snap) in &block.pairs {
-            if field as usize >= p.state_arity as usize || snap as usize >= p.state_arity as usize
+            if field as usize >= p.record_width as usize || snap as usize >= p.record_width as usize
             {
                 return Err(VerifyError::BlockSlot);
             }
@@ -224,7 +224,7 @@ fn verify_blocks(p: &Program, adj: &[Vec<usize>]) -> Result<(), VerifyError> {
         let mut queue = vec![start];
         while let Some(fi) = queue.pop() {
             for pc in p.funcs[fi].entry as usize..p.funcs[fi].end() as usize {
-                if let Op::LoadState(ix) = p.code[pc] {
+                if let Op::LoadInput(ix) = p.code[pc] {
                     if let Some(bj) = owner[ix as usize] {
                         if bj >= bi {
                             return Err(VerifyError::BlockOrder);
@@ -330,8 +330,8 @@ fn verify_func(p: &Program, fi: usize) -> Result<usize, VerifyError> {
 
         match p.code[pc] {
             Op::Push(_) => cur += 1,
-            Op::LoadState(ix) => {
-                if ix >= p.state_arity {
+            Op::LoadInput(ix) => {
+                if ix >= p.record_width {
                     return Err(VerifyError::BadStateIndex);
                 }
                 cur += 1;

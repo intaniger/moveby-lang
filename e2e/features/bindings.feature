@@ -4,12 +4,12 @@ Feature: Bindings — let … in, named functions and the first-order rule
   Scenario Outline: a binding names a value for its body
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | 10 |
     Then in frame "f", y is <value>
 
@@ -31,12 +31,12 @@ Feature: Bindings — let … in, named functions and the first-order rule
   Scenario: a binding ends where its body ends
     Given the program:
       """
-      state { x }
+      dynamic { x }
       out field y = (let x = 1 in x) + x
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | x | 10 |
     Then in frame "f", y is 11
 
@@ -109,19 +109,19 @@ Feature: Bindings — let … in, named functions and the first-order rule
       | let k a = a let g b c = k(b) + c out field y = let d = 1 in g(d, 2) + d | 4     |
 
   @FN-02
-  Scenario: a parameter shadows a state field, a static input and a field
+  Scenario: a parameter shadows a dynamic input, a using input and a field
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       out field a = 100
       let g s k a = s + k + a
       out field y = g(1, 2, 3)
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 100 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 100 |
     Then in frame "f", y is 6
 
@@ -129,16 +129,16 @@ Feature: Bindings — let … in, named functions and the first-order rule
   Scenario: a function body reads the inputs and the outputs by name
     Given the program:
       """
-      state { s }
-      static input { k }
+      dynamic { s }
+      using { k }
       out field base = 1
       let g = s + k + base
       out field y = g
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 10 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 100 |
     Then in frame "f", y is 111
 
@@ -173,8 +173,8 @@ Feature: Bindings — let … in, named functions and the first-order rule
     Examples:
       | program                                                    | message                          |
       | out field y = q(1)                                         | unknown function `q`             |
-      | state { a } out field y = a(1)                             | `a` is a number, not a function  |
-      | static input { k } out field y = k(1)                      | `k` is a number, not a function  |
+      | dynamic { a } out field y = a(1)                             | `a` is a number, not a function  |
+      | using { k } out field y = k(1)                      | `k` is a number, not a function  |
       | let g a = a(1) out field y = g(1)                          | `a` is a number, not a function  |
       | out field y = let a = 1 in a(1)                            | `a` is a number, not a function  |
       | out field a = 1 out field y = a(1)                         | `a` is an output, not a function |

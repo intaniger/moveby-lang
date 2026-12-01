@@ -29,16 +29,16 @@ describes the surface only. Part 3 describes what the compiler does with it.
 
 ## 01 · A complete program
 
-A program declares its inputs and its results. The inputs are a `state` record, which the host
-supplies every frame, and a `static input` record, which the host supplies once, at init. The
+A program declares its inputs and its results. The inputs are a `dynamic` record, which the
+host supplies every frame, and a `using` record, which the host supplies once, at init. The
 results are **outputs**: numeric fields and object records. A top-level `WHEN` block overrides
 one output while its condition holds.
 
 ```moveby-lang
 // A scene: two kinds of output, and one override.
 
-state { position }
-static input { tree, road_width }
+dynamic { position }
+using { tree, road_width }
 
 let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
@@ -70,40 +70,40 @@ where both conditions hold.
 
 Seven forms appear at the top level. `src/moveby-lang.langium:44`
 
-### `state { … }`
+### `dynamic { … }`
 
 ```
-state { s, t, clock }
+dynamic { s, t, clock }
 ```
 
-The record the host supplies every frame. **Field order is the wire order.** The host writes
-the fields in this order, and the instruction `LoadState(i)` reads the i-th one.
+The record the host supplies every frame. **Input order is the wire order.** The host writes
+the inputs in this order, and the instruction `LoadInput(i)` reads the i-th one.
 `src/moveby-lang.langium:91`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
-| At most one `state` declaration | `src/compile.ts` (collect) | A second declaration, which would make the field order ambiguous |
-| No duplicate field name | `src/compile.ts` (collect) | `state { x, x }`, where `LoadState` could mean either slot |
+| At most one `dynamic` declaration | `src/compile.ts` (collect) | A second declaration, which would make the input order ambiguous |
+| No duplicate input name | `src/compile.ts` (collect) | `dynamic { x, x }`, where `LoadInput` could mean either slot |
 
-A program with no `state` declaration is legal.
+A program with no `dynamic` declaration is legal.
 
-### `static input { … }`
+### `using { … }`
 
 ```moveby-lang
-state { position }
-static input { tree, road_width }
+dynamic { position }
+using { tree, road_width }
 out field value = road_width / 2
 ```
 
 The values the host supplies once, at init. They are appended to the input record **after the
-state fields**, so a read costs the same `LoadState`. The host binds them with
-`init(bytecode, statics)`; a declared static input with no value throws `InitError` with the
-stable code `static_input_missing` and the name. `src/moveby-lang.langium:99`, `src/evaluate.ts:61`
+dynamic inputs**, so a read costs the same `LoadInput`. The host binds them with
+`init(bytecode, statics)`; a declared using input with no value throws `InitError` with the
+stable code `using_missing` and the name. `src/moveby-lang.langium:99`, `src/evaluate.ts:61`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
-| At most one `static input` declaration | `src/compile.ts` (collect) | A second declaration |
-| No duplicate static name | `src/compile.ts` (collect) | Two slots that could mean the same value |
+| At most one `using` declaration | `src/compile.ts` (collect) | A second declaration |
+| No duplicate using name | `src/compile.ts` (collect) | Two slots that could mean the same value |
 
 ### `out field <name> = <expr>`
 
@@ -121,7 +121,7 @@ A program that declares no output is rejected: nothing would be computed. `src/c
 ### `object <name> = <kind> { <prop> = <expr>, … }`
 
 ```moveby-lang
-static input { tree }
+using { tree }
 object tree_1 = tree { x = 1, y = 0 }
 ```
 
@@ -129,7 +129,7 @@ A named result that is a record of numeric properties. One leaf per property, an
 named `object.property` — `tree_1.x` above. The `ID` terminal cannot spell a dot, so no user
 name can ever collide with a leaf. `src/moveby-lang.langium:68`
 
-The **kind** says what the object is. A bare kind must be a declared static input; a call kind
+The **kind** says what the object is. A bare kind must be a declared using input; a call kind
 names its kind and carries literal arguments the language does not check.
 `src/moveby-lang.langium:75`, kind check at `src/compile.ts:429`
 
@@ -143,7 +143,7 @@ A call-kind argument is a literal only: a `NUMBER` or a `STRING`. `-1` is not a 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
 | No duplicate property in one object | `src/compile.ts:389` | `object t = tree { x = 1, x = 2 }` |
-| A bare kind is a declared static input | `src/compile.ts:429` | `object t = tree { … }` with no `static input { tree }` |
+| A bare kind is a declared using input | `src/compile.ts:429` | `object t = tree { … }` with no `using { tree }` |
 | One top-level namespace | `src/compile.ts:413` | An object and a `let` with one name |
 
 ### `let <name> <params…> = <expr>`
@@ -169,7 +169,7 @@ two spellings. Both cost a call.
 ### `WHEN <condition> { <target> = <expr>, … }`
 
 ```moveby-lang
-state { position }
+dynamic { position }
 out field camera_y = 2
 WHEN position > 50 { camera_y = 3 }
 ```
@@ -189,12 +189,12 @@ reads a top-level name, never the target's sibling — the sibling is written do
 ### `delta <field>` — in a `WHEN` block value
 
 ```moveby-lang
-state { time }
+dynamic { time }
 out field walked = 0
 WHEN time > 1 { walked = delta time }
 ```
 
-The change of a state field since the block turned on. `delta f` is the value of `f` now,
+The change of a dynamic input since the block turned on. `delta f` is the value of `f` now,
 minus its value at the **rising edge** of the enclosing block — the first frame whose
 condition holds after a frame on which it did not. On the rising edge itself, `delta f` is
 `0`. A falling edge drops the snapshot, and the next rising edge takes a new one.
@@ -212,7 +212,7 @@ The rules, and where each one is checked:
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
 | Only in a `WHEN` block value | `src/compile.ts` (resolve) | `delta` in a condition, a field, a property, or a function body |
-| Only on a state field | `src/compile.ts` (resolve) | `delta` of a static input, an output, a local, a dotted name, or an expression |
+| Only on a dynamic input | `src/compile.ts` (resolve) | `delta` of a using input, an output, a local, a dotted name, or an expression |
 | One snapshot per pair of block and field | the compiler (collect) | Two blocks never share a slot, so their clocks are independent |
 | Blocks step in dependency order | the compiler, and `verify` a second time | A condition that reads a `delta` output of a later block is sorted first; a loop between blocks is a recursion diagnostic |
 | A condition that reads the field its value measures | the compiler (warning) | Not an error: the block turns on when the field passes the condition, and the measurement restarts from exactly that frame |
@@ -234,7 +234,7 @@ The grammar accepts this form. `src/moveby-lang.langium:107`
 
 ### Reserved words
 
-`state`, `static`, `input`, `out`, `field`, `object`, `WHEN`, `let`, `in`, `if`, `then`,
+`dynamic`, `using`, `out`, `field`, `object`, `WHEN`, `let`, `in`, `if`, `then`,
 `else`, `import`, `from`, `interpolate`, `delta`. No program can use one of them as a name.
 `WHEN` keeps the owner's
 capital spelling; the other keywords are lowercase.
@@ -256,13 +256,13 @@ objects. Each object carries `$kind`, and an object with a call kind carries `$a
 }
 ```
 
-`$kind` is the static input's value for a bare kind, and the call name for a call kind. `$args`
+`$kind` is the using input's value for a bare kind, and the call name for a call kind. `$args`
 holds the call kind's literal arguments, with numbers rounded to `f32`. A bare kind has no
 `$args` key, so a page checks that the key exists before it reads it. No expression can read
 either key: the `ID` terminal has no `$`.
 
 The manifest beside the bytecode lists the same declarations for a host that validates the
-program against its own rules: `state`, `static`, one entry per output with its type, kind,
+program against its own rules: `dynamic`, `using`, one entry per output with its type, kind,
 property names and `file:line`, and one entry per `delta` block as `{ index, at }` in file
 order — the map from a `snapshots()` entry's `index` to the block's line. `src/compile.ts:623`
 
@@ -291,7 +291,7 @@ so a `let` body can hold anything and a `Primary` can hold a parenthesised `let`
 ### `let … in` — a local binding
 
 ```moveby-lang
-state { s }
+dynamic { s }
 out field value =
     let u = (s - 570) / 3 in
     2 + 25.7u - 4.9(u^2)
@@ -306,14 +306,14 @@ Two reasons to use it, and the first is the stronger one.
    still compiles.
 2. **It computes the value once.** That saving is small. Do not use it as the argument.
 
-A local shadows a state field, a static input and a sibling of the same name — inside its own
+A local shadows a dynamic input, a using input and a sibling of the same name — inside its own
 expression only. A binding never reaches another expression, which is what keeps a `WHEN`
 condition's `let` from leaking into a leaf's rest value.
 
 ### `if … then … else …`
 
 ```moveby-lang
-state { s }
+dynamic { s }
 let phase x = 0.6133x - 220.788
 out field value =
     if s < 345 then 350.1
@@ -331,14 +331,14 @@ nothing has a different height.
 ### `interpolate x: a..b -> c..d [curve]` — one range onto another
 
 ```moveby-lang
-state { position }
+dynamic { position }
 out field alpha = interpolate position: 20..35 -> 0..1
 out field lateral = interpolate position: 20..35 -> -13..-14 [gentle]
 ```
 
 As `x` moves from `a` to `b`, the value moves from `c` to `d`. The value is exactly `c` at and
 before `a`, and exactly `d` at and after `b`, for every curve. `x` and the four bounds are
-expressions, so a bound can read a state field, a sibling or `tree_1.z`.
+expressions, so a bound can read a dynamic input, a sibling or `tree_1.z`.
 `src/moveby-lang.langium:136`
 
 It lowers to instructions the language already has. All five operands run once each, before any
@@ -407,7 +407,7 @@ default `OVER` is 15 m.
 
 ```moveby-lang
 // 1.beat-i.beat:45 — lateral BY SPRING(to -14m) OVER 15m, rest -13, trigger 30 m before the sign
-state { position }
+dynamic { position }
 object cleverse = text("CLEVERSE") {
     s = 50,
     lateral = interpolate position: s - 30 .. s - 30 + 15 * 2.273 -> -13 .. -14 [gentle]
@@ -420,7 +420,7 @@ clock.
 ```moveby-lang
 // 10.languages-selection.beat:105 — EXPR(motion_projectile(16, 0, t)) OVER 32.2222975719m
 // RANGE 0..1.5649215929
-state { position }
+dynamic { position }
 let motion_projectile e0 v0 t = e0 + v0 t - 4.9(t^2)
 let start = 100    // a placeholder for this line's trigger position
 out field elevation =
@@ -442,7 +442,7 @@ names a function — a call never reads a sibling or an output.
 ### `object.property` — a dotted read
 
 ```moveby-lang
-static input { tree }
+using { tree }
 object tree_1 = tree { z = 20 }
 object hello = text("HELLO") { z = tree_1.z + 30 }
 ```
@@ -455,7 +455,7 @@ inside a frame.
 ### Implicit multiplication
 
 ```moveby-lang
-state { t }
+dynamic { t }
 out field value = 15exp(-1.2 t) + 4.9(t^2)
 ```
 
@@ -464,7 +464,7 @@ A term next to a term means multiplication. `src/moveby-lang.langium:167`
 ### `a % b` — the Euclidean remainder
 
 ```moveby-lang
-state { time }
+dynamic { time }
 out field u = (time - 3) % 4 / 4
 ```
 
@@ -495,7 +495,7 @@ With `%` an oscillator is an ordinary `let`, and it follows the engine's own ste
 `sin`:
 
 ```moveby-lang
-state { time }
+dynamic { time }
 let tri time amp period phase =
     let u = (time + phase) % period / period in
     amp * (1 - 4 * abs((u + 0.25) % 1 - 0.5))
@@ -523,7 +523,7 @@ out field turn = tau
 `2 * pi` and `tau` give the same bits, because a product by 2 is exact. A constant reads by
 its bare name and compiles to one `Push`, with no call. `2pi` is `2 * pi`, by juxtaposition.
 
-No declaration may take either name — not a state field, a static input, a field, an object, a
+No declaration may take either name — not a dynamic input, a using input, a field, an object, a
 property, a function, a parameter or a local binding — so nothing can shadow a constant, and
 `pi(1)` is a diagnostic. Names beside them — `pin`, `PI`, `tau_x` — stay ordinary names.
 
@@ -601,7 +601,7 @@ real branch evaluates one arm.
 
 ## 07 · Name resolution
 
-One namespace holds every top-level name: state fields, static inputs, `let` functions, fields
+One namespace holds every top-level name: dynamic inputs, using inputs, `let` functions, fields
 and objects. Two top-level declarations with one name are a compile error, and the message says
 so. `src/compile.ts:413`
 
@@ -610,7 +610,7 @@ A bare name resolves in this order. `src/compile.ts` (`resolveUnit`)
 1. **A local**: a parameter, or a `let … in` binding. It shadows everything else.
 2. **A sibling**, inside an object block only: a property of that object. The read is a call to
    that leaf.
-3. **The top-level namespace**: a state field or a static input reads its wire slot; a field
+3. **The top-level namespace**: a dynamic input or a using input reads its wire slot; a field
    and a zero-parameter `let` cost a call to their leaf; a `let` with parameters keeps the
    first-order error; an object is not a value, and the message names the dotted read.
 
@@ -618,9 +618,9 @@ The sibling rule has consequences worth stating:
 
 - A property that reads its own bare name is a cycle. `x = x + 1` does not read a top-level `x`.
 - A shadowed zero-parameter `let` stays reachable as `name()`. A call always names a function.
-- A shadowed state field, static input or field has no spelling inside that block.
+- A shadowed dynamic input, using input or field has no spelling inside that block.
 - A `let` function body never sees a sibling. The rule follows the position in the source.
-- The kind slot is not a read. It always names a static input or a call.
+- The kind slot is not a read. It always names a using input or a call.
 
 A **dotted** name `tree_1.z` always names the object's property, in every scope.
 

@@ -81,12 +81,12 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
   Scenario Outline: a NaN or an infinity goes through the arithmetic
     Given the program:
       """
-      state { a }
+      dynamic { a }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
     Then in frame "f", y is <value>
 
@@ -155,7 +155,7 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
   Scenario Outline: -0 and NaN pass unchanged through every read
     Given the program:
       """
-      state { n }
+      dynamic { n }
       let id a = a
       let z = n
       out field f = n
@@ -171,7 +171,7 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | n | <n> |
     Then in frame "f", viaField is <n>
     And in frame "f", viaParam is <n>
@@ -322,7 +322,7 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
   Scenario Outline: pi and tau read in every expression position
     Given the program:
       """
-      state { s }
+      dynamic { s }
       let twice x = x + pi
       object o = text("o") { p = tau }
       out field viaLet = let u = pi in u + u
@@ -332,7 +332,7 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | <s> |
     Then in frame "f", viaLet is 6.2831854820251465
     And in frame "f", viaArm is <arm>

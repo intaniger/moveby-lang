@@ -4,12 +4,12 @@ Feature: Branches — if, then, else
   Scenario Outline: only the value 0 takes the else arm
     Given the program:
       """
-      state { c }
+      dynamic { c }
       out field y = if c then 1 else 2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | c | <condition> |
     Then in frame "f", y is <value>
 
@@ -29,12 +29,12 @@ Feature: Branches — if, then, else
   Scenario Outline: a chain selects one arm by interval
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = if s < 10 then 1 else if s < 20 then 2 else if s < 30 then 3 else 4
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | <s> |
     Then in frame "f", y is <value>
 
@@ -60,13 +60,13 @@ Feature: Branches — if, then, else
   Scenario Outline: a branch can stand wherever an expression stands
     Given the program:
       """
-      state { s }
+      dynamic { s }
       let g a = a + 1
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 1 |
     Then in frame "f", y is <value>
 
@@ -86,14 +86,14 @@ Feature: Branches — if, then, else
   Scenario: the stack stays right when a branch sits between two operands
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = 100 - (if s then 1 else 2) - 10 (if s then 3 else 4)
       """
     When the program is compiled
     And the program is initialised
-    And frame "taken" is drawn with state:
+    And frame "taken" is drawn with dynamic:
       | s | 1 |
-    And frame "skipped" is drawn with state:
+    And frame "skipped" is drawn with dynamic:
       | s | 0 |
     Then in frame "taken", y is 69
     And in frame "skipped", y is 58

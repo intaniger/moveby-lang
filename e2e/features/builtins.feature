@@ -98,12 +98,12 @@ Feature: Builtins — the twelve functions of the language
   Scenario Outline: an argument outside the domain follows IEEE 754
     Given the program:
       """
-      state { a }
+      dynamic { a }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | a | <a> |
     Then in frame "f", y is <value>
 
@@ -134,12 +134,12 @@ Feature: Builtins — the twelve functions of the language
   Scenario Outline: NaN goes through max, min and clamp
     Given the program:
       """
-      state { n }
+      dynamic { n }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | n | NaN |
     Then in frame "f", y is NaN
 
@@ -158,12 +158,12 @@ Feature: Builtins — the twelve functions of the language
   Scenario Outline: a NaN comparison inside step and select is false
     Given the program:
       """
-      state { n }
+      dynamic { n }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | n | NaN |
     Then in frame "f", y is <value>
 
@@ -282,14 +282,14 @@ Feature: Builtins — the twelve functions of the language
   Scenario: a name of a builtin stays free for numbers
     Given the program:
       """
-      state { max }
-      static input { min }
+      dynamic { max }
+      using { min }
       object o = text("o") { sin = 1, y = sin(0) + sin + max + min + (let cos = 5 in cos) }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | min | 10 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | max | 100 |
     Then in frame "f", o.y is 116
 

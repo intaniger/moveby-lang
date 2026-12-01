@@ -30,7 +30,7 @@ export {
     type LeafStats,
     type ObjectRecord,
     type SnapshotEntry,
-    type StaticValues,
+    type UsingValues,
     type Stats,
 } from './evaluate.js';
 export {

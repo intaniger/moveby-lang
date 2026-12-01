@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { inspect } from 'node:util';
 import {
@@ -8,6 +9,7 @@ import {
     init,
     InitError,
     parse,
+    toWasm,
     type Bytecode,
     type Link,
     type Nullary,
@@ -85,36 +87,36 @@ function pooled(rand: () => number): number {
 // ── the shape of the language ───────────────────────────────────────────────────
 
 describe('numbers in, named values out', () => {
-    test('a program with no state is a constant function', async () => {
+    test('a program with no dynamic input is a constant function', async () => {
         const b = await build('out field value = 2 + 3 * 4');
         expect(run(b).value).toBe(14);
-        expect(b.stateArity).toBe(0);
+        expect(b.recordWidth).toBe(0);
     });
 
-    test('state fields are read by name and written in declaration order', async () => {
+    test('dynamic inputs are read by name and written in declaration order', async () => {
         const b = await build(`
-            state { a, b, c }
+            dynamic { a, b, c }
             out field value = c - a
         `);
-        expect(b.stateFields).toEqual(['a', 'b', 'c']);
+        expect(b.dynamicFields).toEqual(['a', 'b', 'c']);
         expect(run(b, [10, 20, 35]).value).toBe(25);
         // Read by index, in the declared order.
         expect(b.code).toEqual([
-            { op: 'LoadState', index: 2 },
-            { op: 'LoadState', index: 0 },
+            { op: 'LoadInput', index: 2 },
+            { op: 'LoadInput', index: 0 },
             { op: 'Sub' },
             { op: 'Ret' },
         ]);
     });
 
-    test('a state record that is too short is refused', async () => {
-        const b = await build('state { x, y }\nout field value = x + y');
+    test('a record that is too short is refused', async () => {
+        const b = await build('dynamic { x, y }\nout field value = x + y');
         expect(() => run(b, [1])).toThrow(/needs 2/);
     });
 
     test('the record length is checked before the first instruction, not at a read', async () => {
         // value never reads y, and the call is still refused: the length is a property of the call.
-        const b = await build('state { x, y }\nout field value = 7');
+        const b = await build('dynamic { x, y }\nout field value = 7');
         expect(() => run(b, [1])).toThrow(/needs 2/);
     });
 
@@ -161,7 +163,7 @@ describe('outputs: fields', () => {
     });
 
     test('a program with no output is rejected', async () => {
-        const errors = await errorsOf('state { s }\nlet f x = x');
+        const errors = await errorsOf('dynamic { s }\nlet f x = x');
         expect(errors.join(' ')).toMatch(/declares no output/);
         expect(errors.join(' ')).toMatch(/out field/);
     });
@@ -170,7 +172,7 @@ describe('outputs: fields', () => {
         // Both spellings are grammar keywords, so no declaration, field or read can use them.
         const asLet = await errorsOf('let out = 1\nout field value = out');
         expect(asLet.length).toBeGreaterThan(0);
-        const asStateField = await errorsOf('state { field }\nout field value = 1');
+        const asStateField = await errorsOf('dynamic { field }\nout field value = 1');
         expect(asStateField.length).toBeGreaterThan(0);
         const asOutputName = await errorsOf('out field field = 1');
         expect(asOutputName.length).toBeGreaterThan(0);
@@ -180,7 +182,7 @@ describe('outputs: fields', () => {
         // One top-level namespace: state fields, outputs and `let` functions share it.
         const errors = await errorsOf('let value = 1\nout field value = 2');
         expect(errors.join(' ')).toMatch(/`value` is declared more than once/);
-        const vsState = await errorsOf('state { x }\nout field x = 1');
+        const vsState = await errorsOf('dynamic { x }\nout field x = 1');
         expect(vsState.join(' ')).toMatch(/`x` is declared more than once/);
     });
 });
@@ -190,7 +192,7 @@ describe('outputs: fields', () => {
 describe('objects', () => {
     test('an object returns a record of its properties', async () => {
         const b = await build(`
-            static input { tree }
+            using { tree }
             object tree_1 = tree { x = 1, y = 2, scale = 3 }
             out field base = 0
         `);
@@ -227,17 +229,17 @@ describe('objects', () => {
 
     test('an object expression reads the input record like any expression', async () => {
         const b = await build(`
-            state { position }
-            static input { tree, road_width }
+            dynamic { position }
+            using { tree, road_width }
             object tree_1 = tree { x = road_width / 2, y = position + 1 }
         `);
         expect(run(b, [10, 1, 8]).tree_1).toEqual({ $kind: 1, x: 4, y: 11 });
     });
 
-    test('a bare kind must be a declared static input', async () => {
+    test('a bare kind must be a declared using input', async () => {
         const errors = await errorsOf('object t = tree { x = 1 }');
-        expect(errors[0]).toMatch(/`tree` is not a declared static input/);
-        expect(errors[0]).toMatch(/static input/);
+        expect(errors[0]).toMatch(/`tree` is not a declared using input/);
+        expect(errors[0]).toMatch(/using input/);
     });
 
     test('a call kind takes literal arguments and is not checked', async () => {
@@ -250,14 +252,14 @@ describe('objects', () => {
     });
 
     test('a duplicate property is rejected', async () => {
-        const errors = await errorsOf('static input { tree }\nobject t = tree { x = 1, x = 2 }');
+        const errors = await errorsOf('using { tree }\nobject t = tree { x = 1, x = 2 }');
         expect(errors).toContain('duplicate property `x` in `t`');
     });
 
     test('object is a reserved word', async () => {
         const asLet = await errorsOf('let object = 1\nout field value = 1');
         expect(asLet.length).toBeGreaterThan(0);
-        const asProperty = await errorsOf('static input { tree }\nobject t = tree { object = 1 }');
+        const asProperty = await errorsOf('using { tree }\nobject t = tree { object = 1 }');
         expect(asProperty.length).toBeGreaterThan(0);
     });
 
@@ -269,7 +271,7 @@ describe('objects', () => {
     test('a let named tree_1_z does not collide with the leaf of tree_1.z', async () => {
         // The ID terminal cannot spell a dot, so no user name can ever collide with a leaf.
         const source = `
-            static input { tree }
+            using { tree }
             let tree_1_z = 5
             object tree_1 = tree { z = tree_1_z() }
         `;
@@ -287,7 +289,7 @@ describe('objects', () => {
 describe('reads', () => {
     test('one object reads another object\'s property', async () => {
         const source = `
-            static input { tree }
+            using { tree }
             object tree_1 = tree { z = 20 }
             object hello = text("HELLO") { z = tree_1.z + 30 }
         `;
@@ -338,12 +340,12 @@ describe('reads', () => {
 
     test('a read of an unknown property names the object and the property', async () => {
         const unknownObject = await errorsOf(
-            'static input { tree }\nobject t = tree { z = tree_9.q + 1 }',
+            'using { tree }\nobject t = tree { z = tree_9.q + 1 }',
         );
         expect(unknownObject.join(' ')).toMatch(/`tree_9` is not a declared object/);
         expect(unknownObject.join(' ')).toMatch(/`q`/);
         const unknownProperty = await errorsOf(
-            'static input { tree }\nobject t = tree { z = t.q + 1 }',
+            'using { tree }\nobject t = tree { z = t.q + 1 }',
         );
         expect(unknownProperty.join(' ')).toMatch(/`t` has no property `q`/);
     });
@@ -360,14 +362,14 @@ describe('reads', () => {
 
     test('a property that reads its own bare name is a cycle', async () => {
         // `x = x + 1` does not read a top-level `x`: inside the block, `x` is the sibling.
-        const errors = await errorsOf('static input { tree }\nobject t = tree { x = x + 1 }');
+        const errors = await errorsOf('using { tree }\nobject t = tree { x = x + 1 }');
         expect(errors.join(' ')).toMatch(/`t\.x` is recursive \(t\.x → t\.x\)/);
     });
 
     test('a bare sibling name reads the sibling property', async () => {
         const b = await build(`
-            state { x }
-            static input { tree }
+            dynamic { x }
+            using { tree }
             object t = tree { x = 3, y = x + 1 }
         `);
         // `x` inside the block is the sibling, not the state field.
@@ -377,7 +379,7 @@ describe('reads', () => {
     test('a sibling shadows a top-level let of the same name', async () => {
         const b = await build(`
             let height = 10
-            static input { tree }
+            using { tree }
             object t = tree { height = 1, y = height, z = height() }
         `);
         // The bare read takes the sibling; the call still names the function.
@@ -387,7 +389,7 @@ describe('reads', () => {
     test('a local let binding shadows a sibling', async () => {
         // The name is read only inside the `let … in` body, so no binding can leak past it.
         const b = await build(`
-            static input { tree }
+            using { tree }
             object t = tree { x = 2, y = let x = 5 in x }
         `);
         expect(run(b, [1]).t).toEqual({ $kind: 1, x: 2, y: 5 });
@@ -396,17 +398,17 @@ describe('reads', () => {
 
 // ── static inputs ───────────────────────────────────────────────────────────────
 
-describe('static input', () => {
-    test('a static input is read like a state field', async () => {
+describe('using inputs', () => {
+    test('a using input is read like a dynamic input', async () => {
         const b = await build(`
-            state { position }
-            static input { road_width }
+            dynamic { position }
+            using { road_width }
             out field value = position + road_width
         `);
-        expect(b.stateFields).toEqual(['position']);
-        expect(b.staticInputs).toEqual(['road_width']);
+        expect(b.dynamicFields).toEqual(['position']);
+        expect(b.usingInputs).toEqual(['road_width']);
         // The width of the whole input record: state fields first, then static inputs.
-        expect(b.stateArity).toBe(2);
+        expect(b.recordWidth).toBe(2);
         expect(run(b, [3, 4]).value).toBe(7);
         // And through init, with the static bound once and the state supplied per call.
         const instance = init(b, { road_width: 4 });
@@ -414,28 +416,28 @@ describe('static input', () => {
         expect(instance.draw([10])).toEqual({ value: 14 });
     });
 
-    test('a static input takes the slot after the last state field', async () => {
+    test('a using input takes the slot after the last dynamic input', async () => {
         const b = await build(`
-            state { a, b }
-            static input { c, d }
+            dynamic { a, b }
+            using { c, d }
             out field value = a + b + c + d
         `);
         expect(b.code).toEqual([
-            { op: 'LoadState', index: 0 },
-            { op: 'LoadState', index: 1 },
+            { op: 'LoadInput', index: 0 },
+            { op: 'LoadInput', index: 1 },
             { op: 'Add' },
-            { op: 'LoadState', index: 2 },
+            { op: 'LoadInput', index: 2 },
             { op: 'Add' },
-            { op: 'LoadState', index: 3 },
+            { op: 'LoadInput', index: 3 },
             { op: 'Add' },
             { op: 'Ret' },
         ]);
-        expect(b.stateArity).toBe(4);
+        expect(b.recordWidth).toBe(4);
     });
 
-    test('init stops on a missing static input and names it', async () => {
+    test('init stops on a missing using input and names it', async () => {
         const b = await build(`
-            static input { tree, road_width }
+            using { tree, road_width }
             out field value = road_width
         `);
         expect(() => init(b, { tree: 1 })).toThrow(InitError);
@@ -444,39 +446,146 @@ describe('static input', () => {
             init(b, { tree: 1 });
         } catch (e) {
             const initError = e as InitError;
-            expect(initError.code).toBe('static_input_missing');
+            expect(initError.code).toBe('using_missing');
             expect(initError.name).toBe('road_width');
         }
     });
 
     test('init ignores a value the program does not declare', async () => {
         const b = await build(`
-            static input { road_width }
+            using { road_width }
             out field value = road_width * 2
         `);
         const instance = init(b, { road_width: 5, nope: 99 });
         expect(instance.draw([]).value).toBe(10);
     });
 
-    test('a static input is rounded to f32 at init', async () => {
+    test('a using value is rounded to f32 at init', async () => {
         const f32 = Math.fround;
-        const b = await build('static input { r }\nout field value = r');
+        const b = await build('using { r }\nout field value = r');
         const instance = init(b, { r: 0.1 });
         expect(instance.draw([]).value).toBe(f32(0.1));
     });
 
-    test('a static input and a state field with one name are rejected', async () => {
-        const errors = await errorsOf('state { x }\nstatic input { x }\nout field value = 1');
+    test('a using input and a dynamic input with one name are rejected', async () => {
+        const errors = await errorsOf('dynamic { x }\nusing { x }\nout field value = 1');
         expect(errors.join(' ')).toMatch(/`x` is declared more than once/);
     });
+});
 
-    test('static and input are reserved words', async () => {
-        const asLet = await errorsOf('let static = 1\nout field value = 1');
-        expect(asLet.length).toBeGreaterThan(0);
-        const asName = await errorsOf('let input = 1\nout field value = 1');
-        expect(asName.length).toBeGreaterThan(0);
-        const asOutput = await errorsOf('out field input = 1');
-        expect(asOutput.length).toBeGreaterThan(0);
+// ── the rename of the input kinds (inputs-rename.md) ────────────────────────────
+
+describe('rename: keywords', () => {
+    test('dynamic and using declare the two input kinds', async () => {
+        const b = await build(`
+            dynamic { position }
+            using { road_width }
+            out field value = position + road_width
+        `);
+        expect(run(b, [3, 4]).value).toBe(7);
+        const instance = init(b, { road_width: 4 });
+        expect(instance.draw([3])).toEqual({ value: 7 });
+    });
+
+    test('state { x } is a parse diagnostic', async () => {
+        const errors = await errorsOf('state { x }\nout field y = x');
+        expect(errors.join(' ')).toMatch(/Expecting token of type 'EOF'/);
+        // The good twin: the new spelling declares the same record.
+        const b = await build('dynamic { x }\nout field y = x');
+        expect(run(b, [2]).y).toBe(2);
+    });
+
+    test('static input { x } is a parse diagnostic', async () => {
+        const errors = await errorsOf('static input { x }\nout field y = x');
+        expect(errors.join(' ')).toMatch(/Expecting token of type 'EOF'/);
+        const b = await build('using { x }\nout field y = x');
+        expect(init(b, { x: 4 }).draw([]).y).toBe(4);
+    });
+
+    test('state, static and input are ordinary names', async () => {
+        const b = await build(`
+            dynamic { state }
+            using { input }
+            let static a = a * 2
+            out field y = static(state) + input
+        `);
+        expect(run(b, [3, 4])).toEqual({ y: 10 });
+    });
+
+    test('every example gives the same module bytes as before the rename', async () => {
+        // The digests were recorded at 6fc695d, before any edit of this plan. The rename
+        // changes no value and no byte: the host table stores no field name of the
+        // TypeScript object, and the format version does not move (plan, Architecture).
+        const digests = JSON.parse(
+            await readFile(new URL('./fixtures/example-module-digests.json', import.meta.url), 'utf8'),
+        ) as Record<string, string>;
+        for (const file of await exampleFiles()) {
+            const source = await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8');
+            const result = await compileSource(source);
+            if (!result.ok) throw new Error(`${file}: ${result.errors.map((e) => e.message).join('; ')}`);
+            const bytes = toWasm(result.bytecode);
+            if (!bytes.ok) throw new Error(`${file}: ${bytes.diagnostic.message}`);
+            const digest = createHash('sha256').update(bytes.bytes).digest('hex');
+            expect(digest, `${file}: the module bytes changed`).toBe(digests[file]);
+        }
+    });
+});
+
+// ── the API names of the rename (inputs-rename.md, phase 2) ─────────────────────
+
+describe('rename: api', () => {
+    test('a missing using input throws the new stable code', async () => {
+        const b = await build('using { tree }\nout field value = tree');
+        try {
+            init(b, {});
+            expect.unreachable('init must throw');
+        } catch (e) {
+            const initError = e as InitError;
+            expect(initError.code).toBe('using_missing');
+            expect(initError.name).toBe('tree');
+        }
+    });
+
+    test('a short record gives the new message', async () => {
+        const b = await build('dynamic { x, y }\nout field value = x + y');
+        expect(() => run(b, [1])).toThrow(
+            'input record has 1 value(s), the program needs 2',
+        );
+        // And the low-level evaluate, which takes the whole record, says the same.
+        expect(() => evaluate(b, [])).toThrow(/input record has 0 value\(s\)/);
+    });
+
+    test('the manifest and the bytecode carry the new names', async () => {
+        const result = await compileSource(`
+            dynamic { position, time }
+            using { tree }
+            out field value = position + tree
+        `);
+        if (!result.ok) throw new Error(result.errors.map((e) => e.message).join('; '));
+        const { bytecode, manifest } = result;
+        expect(manifest.dynamic).toEqual(['position', 'time']);
+        expect(manifest.using).toEqual(['tree']);
+        expect(bytecode.dynamicFields).toEqual(['position', 'time']);
+        expect(bytecode.usingInputs).toEqual(['tree']);
+        // The width of the whole record: the two dynamic inputs, the using input, no blocks.
+        expect(bytecode.recordWidth).toBe(3);
+        // A read of `position` is a `LoadInput` of slot 0.
+        expect(bytecode.code[0]).toEqual({ op: 'LoadInput', index: 0 });
+    });
+
+    test('every example gives the same module bytes as before the rename', async () => {
+        const digests = JSON.parse(
+            await readFile(new URL('./fixtures/example-module-digests.json', import.meta.url), 'utf8'),
+        ) as Record<string, string>;
+        for (const file of await exampleFiles()) {
+            const source = await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8');
+            const result = await compileSource(source);
+            if (!result.ok) throw new Error(`${file}: ${result.errors.map((e) => e.message).join('; ')}`);
+            const bytes = toWasm(result.bytecode);
+            if (!bytes.ok) throw new Error(`${file}: ${bytes.diagnostic.message}`);
+            const digest = createHash('sha256').update(bytes.bytes).digest('hex');
+            expect(digest, `${file}: the module bytes changed`).toBe(digests[file]);
+        }
     });
 });
 
@@ -485,7 +594,7 @@ describe('static input', () => {
 describe('when', () => {
     test('a WHEN sets a property while its condition holds', async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             object hello = text("HELLO") { alpha = 0 }
             WHEN position > 20 { hello.alpha = 1 }
         `);
@@ -495,7 +604,7 @@ describe('when', () => {
 
     test('the rest value applies when the condition is false', async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             object hello = text("HELLO") { alpha = 0 }
             WHEN position > 20 { hello.alpha = 1 }
         `);
@@ -505,7 +614,7 @@ describe('when', () => {
     test('a NaN condition counts as true', async () => {
         // JumpIfFalse jumps on 0.0 only. NaN is not 0.0, so the override applies.
         const b = await build(`
-            state { position }
+            dynamic { position }
             object hello = text("HELLO") { alpha = 0 }
             WHEN 0 / position { hello.alpha = 1 }
         `);
@@ -514,7 +623,7 @@ describe('when', () => {
 
     test('the later of two WHEN blocks wins where both hold', async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             out field camera_y = 2
             WHEN position > 20 { camera_y = 3 }
             WHEN position > 30 { camera_y = 4 }
@@ -529,7 +638,7 @@ describe('when', () => {
 
     test('a WHEN sets a field', async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             out field camera_y = 2
             WHEN position > 50 { camera_y = 3 }
         `);
@@ -539,14 +648,14 @@ describe('when', () => {
 
     test('a WHEN on an unknown target is rejected', async () => {
         const unknownObject = await errorsOf(
-            'state { p }\nWHEN p > 1 { tree_9.q = 1 }',
+            'dynamic { p }\nWHEN p > 1 { tree_9.q = 1 }',
         );
         expect(unknownObject.join(' ')).toMatch(/`tree_9` is not a declared object/);
         const unknownProperty = await errorsOf(
-            'state { p }\nobject t = text("T") { x = 1 }\nWHEN p > 1 { t.q = 1 }',
+            'dynamic { p }\nobject t = text("T") { x = 1 }\nWHEN p > 1 { t.q = 1 }',
         );
         expect(unknownProperty.join(' ')).toMatch(/`t` has no property `q`/);
-        const notAnOutput = await errorsOf('state { p }\nWHEN p > 1 { p = 1 }');
+        const notAnOutput = await errorsOf('dynamic { p }\nWHEN p > 1 { p = 1 }');
         expect(notAnOutput.join(' ')).toMatch(/names no output this WHEN could set/);
     });
 
@@ -569,7 +678,7 @@ describe('when', () => {
         // The block sits outside every object block: `height` is the top-level `height`.
         const b = await build(`
             let height = 10
-            static input { tree }
+            using { tree }
             object t = tree { height = 1, y = 0 }
             WHEN 1 { t.y = height }
         `);
@@ -577,7 +686,7 @@ describe('when', () => {
         // The sibling would be written dotted.
         const dotted = await build(`
             let height = 10
-            static input { tree }
+            using { tree }
             object t = tree { height = 1, y = 0 }
             WHEN 1 { t.y = t.height }
         `);
@@ -587,7 +696,7 @@ describe('when', () => {
     test('in the same leaf, the rest value still reads the sibling', async () => {
         const b = await build(`
             let height = 10
-            static input { tree }
+            using { tree }
             object t = tree { height = 1, y = height }
             WHEN 0 { t.y = height }
         `);
@@ -601,14 +710,14 @@ describe('when', () => {
         // program. It compiles, and each read takes its own target.
         const b = await build(`
             let height = 10
-            static input { tree }
+            using { tree }
             object t = tree { height = 1, y = height }
             WHEN 0 { t.y = height }
         `);
         expect(run(b, [1]).t.y).toBe(1);
         const flipped = await build(`
             let height = 10
-            static input { tree }
+            using { tree }
             object t = tree { height = 1, y = height }
             WHEN 1 { t.y = height }
         `);
@@ -619,7 +728,7 @@ describe('when', () => {
         // `u` is a binding of the condition's own scope. If it leaked into the leaf's other
         // expression, the rest value would read it — instead it is an unknown name.
         const errors = await errorsOf(`
-            static input { tree }
+            using { tree }
             object t = tree { y = u }
             WHEN let u = 1 in u { t.y = 2 }
         `);
@@ -644,18 +753,18 @@ describe('manifest', () => {
 
     test('the manifest lists both inputs in declaration order', async () => {
         const m = await manifestOf(`
-            state { position, time }
-            static input { tree, road_width }
+            dynamic { position, time }
+            using { tree, road_width }
             out field value = 1
         `);
-        expect(m.state).toEqual(['position', 'time']);
-        expect(m.static).toEqual(['tree', 'road_width']);
+        expect(m.dynamic).toEqual(['position', 'time']);
+        expect(m.using).toEqual(['tree', 'road_width']);
     });
 
     test('each output has its type, kind, properties and line', async () => {
         const m = await manifestOf(`
-            state { position }
-            static input { tree }
+            dynamic { position }
+            using { tree }
             out field camera_y = 2
             object tree_1 = tree { x = 0, y = 0 }
         `);
@@ -710,8 +819,8 @@ describe('manifest', () => {
 describe('kind entry', () => {
     test('a name kind\'s $kind is its static input\'s value in every frame', async () => {
         const b = await build(`
-            state { position }
-            static input { kind_id }
+            dynamic { position }
+            using { kind_id }
             object t = kind_id { x = 1 }
         `);
         expect(run(b, [0, 17]).t.$kind).toBe(17);
@@ -739,19 +848,19 @@ describe('kind entry', () => {
 
     test('a name kind has no $args', async () => {
         const b = await build(`
-            static input { tree }
+            using { tree }
             object t = tree { x = 1 }
         `);
         expect('$args' in run(b, [1]).t).toBe(false);
     });
 
     test('$kind as a property name is a parse error', async () => {
-        const errors = await errorsOf('static input { tree }\nobject t = tree { $kind = 1 }');
+        const errors = await errorsOf('using { tree }\nobject t = tree { $kind = 1 }');
         expect(errors.length).toBeGreaterThan(0);
     });
 
     test('$args as a property name is a parse error', async () => {
-        const errors = await errorsOf('static input { tree }\nobject t = tree { $args = 1 }');
+        const errors = await errorsOf('using { tree }\nobject t = tree { $args = 1 }');
         expect(errors.length).toBeGreaterThan(0);
     });
 });
@@ -844,7 +953,7 @@ describe('operators: remainder', () => {
         return '0x' + buf.getUint32(0).toString(16).padStart(8, '0');
     };
     const rem = async (a: number, b: number): Promise<number> =>
-        run(await build('state { a, b }\nout field value = a % b'), [a, b]).value;
+        run(await build('dynamic { a, b }\nout field value = a % b'), [a, b]).value;
 
     test('% is the Euclidean remainder for each sign of a and b', async () => {
         // The result is always in [0, |b|): a truncated `%` would give -1 below zero.
@@ -865,7 +974,7 @@ describe('operators: remainder', () => {
         // Left to right within the level: (17 % 10) % 4 = 3, not 17 % (10 % 4) = 1.
         expect(run(await build('out field value = 17 % 10 % 4')).value).toBe(3);
         // Juxtaposition binds tighter, as for *: (2x) % 3 = 2 at x = 4.
-        expect(run(await build('state { x }\nout field value = 2x % 3'), [4]).value).toBe(2);
+        expect(run(await build('dynamic { x }\nout field value = 2x % 3'), [4]).value).toBe(2);
         // Power binds tighter still: (2^3) % 5 = 3.
         expect(run(await build('out field value = 2^3 % 5')).value).toBe(3);
     });
@@ -907,9 +1016,9 @@ describe('operators: remainder', () => {
 
     test('% emits Mod', async () => {
         // Unsimplified, as written (commitment 7): x % 1 is not folded away either.
-        const b = await build('state { a, b }\nout field value = a % 1');
+        const b = await build('dynamic { a, b }\nout field value = a % 1');
         expect(b.code).toEqual([
-            { op: 'LoadState', index: 0 },
+            { op: 'LoadInput', index: 0 },
             { op: 'Push', value: 1 },
             { op: 'Mod' },
             { op: 'Ret' },
@@ -966,9 +1075,9 @@ describe('constants', () => {
     test('pi or tau cannot name a state field, a static input, a field, an object, a property, a function, a parameter or a local', async () => {
         const rule = /is a constant, so it cannot name/;
         // Each site is its own program, so exactly one diagnostic comes back per site.
-        expect((await errorsOf('state { pi }\nout field value = 1')).join(' ')).toMatch(rule);
-        expect((await errorsOf('state { tau }\nout field value = 1')).join(' ')).toMatch(rule);
-        expect((await errorsOf('static input { pi }\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('dynamic { pi }\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('dynamic { tau }\nout field value = 1')).join(' ')).toMatch(rule);
+        expect((await errorsOf('using { pi }\nout field value = 1')).join(' ')).toMatch(rule);
         expect((await errorsOf('out field pi = 1')).join(' ')).toMatch(rule);
         expect((await errorsOf('out field tau = 1')).join(' ')).toMatch(rule);
         expect((await errorsOf('object pi = text("P") { x = 0 }')).join(' ')).toMatch(rule);
@@ -978,7 +1087,7 @@ describe('constants', () => {
         expect((await errorsOf('let f tau = tau\nout field value = f(1)')).join(' ')).toMatch(rule);
         expect((await errorsOf('out field value = let pi = 1 in pi')).join(' ')).toMatch(rule);
         // The message names the slot as well as the rule.
-        expect((await errorsOf('state { pi }\nout field value = 1')).join(' ')).toMatch(/cannot name a state field/);
+        expect((await errorsOf('dynamic { pi }\nout field value = 1')).join(' ')).toMatch(/cannot name a dynamic input/);
         expect((await errorsOf('let f tau = tau\nout field value = f(1)')).join(' ')).toMatch(/cannot name a parameter/);
         expect((await errorsOf('out field value = let pi = 1 in pi')).join(' ')).toMatch(/cannot name a local binding/);
     });
@@ -1017,22 +1126,22 @@ describe('implicit multiplication', () => {
     });
 
     test('a number next to a name reads the way it was written down', async () => {
-        const juxtaposed = await build('state { x }\nout field value = 0.6133x - 220.788');
-        const explicit = await build('state { x }\nout field value = 0.6133 * x - 220.788');
+        const juxtaposed = await build('dynamic { x }\nout field value = 0.6133x - 220.788');
+        const explicit = await build('dynamic { x }\nout field value = 0.6133 * x - 220.788');
         expect(juxtaposed.code).toEqual(explicit.code);
         expect(run(juxtaposed, [400]).value).toBe(run(explicit, [400]).value);
     });
 
     test('a juxtaposed pair is one operand of a power', async () => {
         // (2x)^2 = 36 at x = 3, not 2(x^2) = 18
-        expect(run(await build('state { x }\nout field value = 2x^2'), [3]).value).toBe(36);
+        expect(run(await build('dynamic { x }\nout field value = 2x^2'), [3]).value).toBe(36);
     });
 
     test('unary minus applies to the whole product', async () => {
         // -(2x), so the Neg comes after the Mul. Both groupings give -6, so read the code.
-        expect((await build('state { x }\nout field value = -2x')).code).toEqual([
+        expect((await build('dynamic { x }\nout field value = -2x')).code).toEqual([
             { op: 'Push', value: 2 },
-            { op: 'LoadState', index: 0 },
+            { op: 'LoadInput', index: 0 },
             { op: 'Mul' },
             { op: 'Neg' },
             { op: 'Ret' },
@@ -1090,7 +1199,7 @@ describe('builtins', () => {
 describe('if / then / else', () => {
     test('takes exactly one arm', async () => {
         const b = await build(`
-            state { s }
+            dynamic { s }
             out field value = if s < 10 then 1 else 2
         `);
         expect(run(b, [3]).value).toBe(1);
@@ -1098,9 +1207,9 @@ describe('if / then / else', () => {
     });
 
     test('emits a forward JumpIfFalse over the first arm and a Jump over the second', async () => {
-        const b = await build('state { s }\nout field value = if s < 10 then 1 else 2');
+        const b = await build('dynamic { s }\nout field value = if s < 10 then 1 else 2');
         expect(b.code).toEqual([
-            { op: 'LoadState', index: 0 },
+            { op: 'LoadInput', index: 0 },
             { op: 'Push', value: 10 },
             { op: 'Lt' },
             { op: 'JumpIfFalse', target: 6 },
@@ -1119,7 +1228,7 @@ describe('if / then / else', () => {
 
     test('a chain of branches selects by interval', async () => {
         const b = await build(`
-            state { s }
+            dynamic { s }
             out field value =
                 if s < 10 then 1
                 else if s < 20 then 2
@@ -1153,12 +1262,12 @@ describe('if / then / else', () => {
 describe('let … in', () => {
     test('computes the value once and reads it from a frame slot', async () => {
         const b = await build(`
-            state { s }
+            dynamic { s }
             out field value = let u = s / 2 in u * u
         `);
         expect(run(b, [6]).value).toBe(9);
         expect(b.code).toEqual([
-            { op: 'LoadState', index: 0 },
+            { op: 'LoadInput', index: 0 },
             { op: 'Push', value: 2 },
             { op: 'Div' },
             { op: 'StoreLocal', index: 0 },
@@ -1173,7 +1282,7 @@ describe('let … in', () => {
 
     test('a binding inside a branch arm widens the frame but is only evaluated on that path', async () => {
         const b = await build(`
-            state { s }
+            dynamic { s }
             out field value =
                 if s < 0 then 0
                 else let u = (s - 570) / 3 in 2 + 25.7u - 4.9(u^2)
@@ -1187,7 +1296,7 @@ describe('let … in', () => {
 
     test('a local shadows a state field of the same name', async () => {
         const b = await build(`
-            state { x }
+            dynamic { x }
             out field value = let x = 100 in x
         `);
         expect(run(b, [7]).value).toBe(100);
@@ -1254,7 +1363,7 @@ describe('functions', () => {
 
     test('a parameter shadows a state field', async () => {
         const b = await build(`
-            state { s }
+            dynamic { s }
             let f s = s * 2
             out field value = f(10)
         `);
@@ -1328,7 +1437,7 @@ describe('first-order: a function is never a value', () => {
 
     test('calling a state field is refused', async () => {
         const errors = await errorsOf(`
-            state { s }
+            dynamic { s }
             out field value = s(1)
         `);
         expect(errors[0]).toMatch(/`s` is a number, not a function/);
@@ -1429,9 +1538,9 @@ describe('diagnostics', () => {
         expect(await errorsOf('out field value = (nope + 1) * 2')).toEqual(['unknown name `nope`']);
     });
 
-    test('a duplicate state field', async () => {
-        const errors = await errorsOf('state { x, x }\nout field value = x');
-        expect(errors).toContain('duplicate state field `x`');
+    test('a duplicate dynamic input', async () => {
+        const errors = await errorsOf('dynamic { x, x }\nout field value = x');
+        expect(errors).toContain('duplicate dynamic input `x`');
     });
 
     test('a duplicate function', async () => {
@@ -1457,7 +1566,7 @@ const yAt = (b: Bytecode, input: number): number => run(b, [input]).y;
 
 /** A program whose one output is `y = <expression>`, over one state field. */
 const overPosition = (expression: string): Promise<Bytecode> =>
-    build(`state { position } out field y = ${expression}`);
+    build(`dynamic { position } out field y = ${expression}`);
 
 describe('interpolate: linear', () => {
     // Every number below is exact in `f32`: the ranges are chosen so no step rounds.
@@ -1483,7 +1592,7 @@ describe('interpolate: linear', () => {
 
     test("a bound reads a sibling property and another object's property", async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             object tree_1 = tree(1) { z = 20 }
             object sign = text("S") {
                 near = 30,
@@ -1504,7 +1613,7 @@ describe('interpolate: linear', () => {
         const tight = await overPosition('interpolate position:0..10->0..20');
         expect(yAt(tight, 5)).toBe(10);
         const dotted = await build(`
-            state { position }
+            dynamic { position }
             object tree_1 = tree(1) { z = 10 }
             out field y = interpolate position: tree_1.z .. tree_1.z + 5 -> 0..10
         `);
@@ -1535,7 +1644,7 @@ describe('interpolate: linear', () => {
 
     test('interpolate is legal in a field, a property, a let body and a WHEN value', async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             let half t = interpolate t: 0..10 -> 0..5
             let local = let k = interpolate position: 0..10 -> 0..1 in k
             out field f = interpolate position: 0..10 -> 0..1
@@ -1552,7 +1661,7 @@ describe('interpolate: linear', () => {
     test('interpolate is a reserved word', async () => {
         for (const source of [
             'let interpolate = 1 out field y = 2',
-            'state { interpolate } out field y = 2',
+            'dynamic { interpolate } out field y = 2',
         ]) {
             expect((await errorsOf(source)).join(' ')).toContain('interpolate');
         }
@@ -1636,7 +1745,7 @@ describe('interpolate: curves', () => {
 
     test('a curve clause closes the form: [gentle] + 5 is a parse error', async () => {
         const errors = await errorsOf(
-            'state { position } out field y = interpolate position: 0..1 -> 0..1 [gentle] + 5',
+            'dynamic { position } out field y = interpolate position: 0..1 -> 0..1 [gentle] + 5',
         );
         expect(errors.join(' ')).toContain('+');
         const grouped = await overPosition('(interpolate position: 0..1 -> 0..1 [gentle]) + 5');
@@ -1647,7 +1756,7 @@ describe('interpolate: curves', () => {
         // The last two sit on `Object.prototype`: a plain lookup would find them.
         for (const curve of ['wobly', 'constructor', 'toString', '__proto__']) {
             const errors = await errorsOf(
-                `state { position } out field y = interpolate position: 0..1 -> 0..1 [${curve}]`,
+                `dynamic { position } out field y = interpolate position: 0..1 -> 0..1 [${curve}]`,
             );
             expect(errors, curve).toHaveLength(1);
             expect(errors[0]).toContain(`unknown curve \`${curve}\``);
@@ -1666,7 +1775,7 @@ describe('interpolate: curves', () => {
 
     test('two uses of one curve emit one helper', async () => {
         const b = await build(`
-            state { position }
+            dynamic { position }
             out field y = interpolate position: 0..1 -> 0..1 [stiff]
             out field z = (interpolate position: 0..1 -> 0..2 [stiff])
                           + (interpolate position: 0..1 -> 0..3 [gentle])
@@ -1677,7 +1786,7 @@ describe('interpolate: curves', () => {
 
     test('a curve helper is absent from the result and the manifest', async () => {
         const result = await compileSource(
-            'state { position } out field y = interpolate position: 0..1 -> 0..1 [wobbly]',
+            'dynamic { position } out field y = interpolate position: 0..1 -> 0..1 [wobbly]',
         );
         if (!result.ok) throw new Error('expected a clean compile');
         expect(helpersOf(result.bytecode)).toEqual(['$spring_wobbly']);
@@ -1700,7 +1809,7 @@ describe('delta: one block', () => {
 
     test('delta is 0 on the rising edge and the difference after it', async () => {
         const { b, instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field y = 0
             WHEN time > 1 { y = delta time }
         `);
@@ -1708,7 +1817,7 @@ describe('delta: one block', () => {
         expect(b.blocks).toHaveLength(1);
         expect(b.funcs[b.blocks[0].cond].name).toBe('$when_0');
         expect(b.blocks[0].fields).toEqual([{ name: 'time', slot: 0, snap: 1 }]);
-        expect(b.stateArity).toBe(2);
+        expect(b.recordWidth).toBe(2);
         expect(instance.draw([0]).y).toBe(0);
         expect(instance.draw([2]).y).toBe(0); // rising edge: the snapshot is time = 2
         expect(instance.draw([3]).y).toBe(1);
@@ -1717,7 +1826,7 @@ describe('delta: one block', () => {
 
     test('a falling edge drops the snapshot', async () => {
         const { instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field y = 0
             WHEN time > 1 { y = delta time }
         `);
@@ -1731,7 +1840,7 @@ describe('delta: one block', () => {
 
     test('a NaN condition is on, and -0 is off', async () => {
         const { instance } = await bound(`
-            state { c, t }
+            dynamic { c, t }
             out field y = 0
             WHEN c { y = delta t }
         `);
@@ -1744,7 +1853,7 @@ describe('delta: one block', () => {
 
     test('delta inside a let … in of a block value is legal', async () => {
         const { instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field y = 0
             WHEN time > 1 { y = let d = delta time in d * 2 }
         `);
@@ -1755,7 +1864,7 @@ describe('delta: one block', () => {
 
     test('1.5 * delta time and 2delta time are products', async () => {
         const { instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field a = 0
             out field b = 0
             WHEN time > 1 { a = 1.5 * delta time, b = 2delta time }
@@ -1771,13 +1880,13 @@ describe('delta: one block', () => {
             WHEN 1 { o.v = delta o.v }
         `);
         // The rule text is the compiler's, so the form parsed and the check rejected it.
-        expect(errors.join(' ')).toMatch(/`delta` takes a bare state-field name/);
+        expect(errors.join(' ')).toMatch(/`delta` takes a bare dynamic-input name/);
         expect(errors.join(' ')).not.toMatch(/Expecting/);
     });
 
     test('two blocks keep separate snapshots', async () => {
         const { b, instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field a = 0
             out field b = 0
             WHEN time > 1 { a = delta time }
@@ -1786,7 +1895,7 @@ describe('delta: one block', () => {
         expect(b.blocks).toHaveLength(2);
         // One slot per pair of block and field; two blocks never share a slot.
         expect(b.blocks[0].fields[0].snap).not.toBe(b.blocks[1].fields[0].snap);
-        expect(b.stateArity).toBe(3);
+        expect(b.recordWidth).toBe(3);
         expect(instance.draw([0])).toEqual({ a: 0, b: 0 });
         expect(instance.draw([2])).toEqual({ a: 0, b: 0 }); // block a rises
         expect(instance.draw([3])).toEqual({ a: 1, b: 0 }); // block b rises
@@ -1795,36 +1904,36 @@ describe('delta: one block', () => {
 
     test('delta outside a WHEN value is a diagnostic', async () => {
         const placement = /`delta` is only legal in the value of a WHEN block/;
-        const asField = await errorsOf('state { t }\nout field y = delta t');
+        const asField = await errorsOf('dynamic { t }\nout field y = delta t');
         expect(asField.join(' ')).toMatch(placement);
-        const asCondition = await errorsOf('state { t }\nout field y = 0\nWHEN delta t > 1 { y = 2 }');
+        const asCondition = await errorsOf('dynamic { t }\nout field y = 0\nWHEN delta t > 1 { y = 2 }');
         expect(asCondition.join(' ')).toMatch(placement);
         const asProperty = await errorsOf(
-            'state { t }\nobject o = text("o") { v = delta t }',
+            'dynamic { t }\nobject o = text("o") { v = delta t }',
         );
         expect(asProperty.join(' ')).toMatch(placement);
-        const asFunctionBody = await errorsOf('state { t }\nlet f = delta t\nout field y = f');
+        const asFunctionBody = await errorsOf('dynamic { t }\nlet f = delta t\nout field y = f');
         expect(asFunctionBody.join(' ')).toMatch(placement);
     });
 
-    test('delta of a static input, an output or a local is a diagnostic', async () => {
-        const rule = /must name a state field/;
+    test('delta of a using input, an output or a local is a diagnostic', async () => {
+        const rule = /must name a dynamic input/;
         const asStatic = await errorsOf(
-            'state { t }\nstatic input { k }\nout field y = 0\nWHEN 1 { y = delta k }',
+            'dynamic { t }\nusing { k }\nout field y = 0\nWHEN 1 { y = delta k }',
         );
         expect(asStatic.join(' ')).toMatch(rule);
-        expect(asStatic.join(' ')).toMatch(/is a static input/);
+        expect(asStatic.join(' ')).toMatch(/is a using input/);
         const asOutput = await errorsOf('out field y = 0\nWHEN 1 { y = delta y }');
         expect(asOutput.join(' ')).toMatch(rule);
         const asLocal = await errorsOf(
-            'state { t }\nout field y = 0\nWHEN 1 { y = let u = 5 in delta u }',
+            'dynamic { t }\nout field y = 0\nWHEN 1 { y = let u = 5 in delta u }',
         );
         expect(asLocal.join(' ')).toMatch(rule);
     });
 
     test('a let takes delta as an argument', async () => {
         const { instance } = await bound(`
-            state { time }
+            dynamic { time }
             let walk d = d * 2
             out field y = 0
             WHEN time > 1 { y = walk(delta time) }
@@ -1841,13 +1950,13 @@ describe('delta: one block', () => {
         // Each slot reports the token it expected instead of the keyword.
         for (const [source, message] of [
             ['let delta = 1\nout field y = 2', /Expecting token of type 'ID' but found `delta`/],
-            ['state { delta }\nout field y = 1', /Expecting token of type 'ID' but found `delta`/],
-            ['static input { delta }\nout field y = 1', /Expecting token of type 'ID' but found `delta`/],
+            ['dynamic { delta }\nout field y = 1', /Expecting token of type 'ID' but found `delta`/],
+            ['using { delta }\nout field y = 1', /Expecting token of type 'ID' but found `delta`/],
             ['out field delta = 1', /Expecting token of type 'ID' but found `delta`/],
             ['object delta = text("o") { v = 1 }', /Expecting token of type 'ID' but found `delta`/],
             ['object o = text("o") { delta = 1 }', /Expecting token of type 'ID' but found `delta`/],
             ['let f delta = 1\nout field y = f(2)', /Expecting token of type '=' but found `delta`/],
-            ['state { t }\nout field y = let delta = 1 in 2', /Expecting token of type 'ID' but found `delta`/],
+            ['dynamic { t }\nout field y = let delta = 1 in 2', /Expecting token of type 'ID' but found `delta`/],
         ] as const) {
             const errors = await errorsOf(source);
             expect(errors.join(' ')).toMatch(message);
@@ -1861,8 +1970,8 @@ describe('delta: one block', () => {
         // array, so one element too many moved every static slot.
         const { instance } = await bound(
             `
-            state { s }
-            static input { k }
+            dynamic { s }
+            using { k }
             out field y = k
             out field d = 0
             WHEN s > 0 { d = delta s }
@@ -1876,13 +1985,13 @@ describe('delta: one block', () => {
 
     test('a program with no delta keeps its bytecode and its record width', async () => {
         const b = await build(`
-            state { s }
-            static input { k }
+            dynamic { s }
+            using { k }
             out field y = if s > k then 1 else 2
             WHEN s > 2 { y = 3 }
         `);
         expect(b.blocks).toEqual([]);
-        expect(b.stateArity).toBe(2);
+        expect(b.recordWidth).toBe(2);
         expect(b.funcs.every((f) => !f.name.startsWith('$when_'))).toBe(true);
         expect(run(b, [3, 1])).toEqual({ y: 3 });
     });
@@ -1900,7 +2009,7 @@ describe('delta: order', () => {
         // dependency runs from the first block to the second, so the second steps first,
         // and the read sees this frame's clock, not last frame's.
         const { b, instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field clock = 0
             out field walk = 0
             WHEN clock > 1 { walk = delta time }
@@ -1920,7 +2029,7 @@ describe('delta: order', () => {
         // offset covers the 0 that every `delta` gives on its own rising edge. The table
         // must step c, then b, then a — the reverse of the file order.
         const { b, instance } = await bound(`
-            state { time }
+            dynamic { time }
             out field a = 0
             out field b = 0
             out field c = 0
@@ -1943,7 +2052,7 @@ describe('delta: order', () => {
         // Each block's condition reads the other's target. The dependencies then form a
         // cycle, and because each dependency is also a call edge, stage 3 names it.
         const errors = await errorsOf(`
-            state { time }
+            dynamic { time }
             out field clock = 0
             out field walk = 0
             WHEN clock > 1 { walk = delta time }
@@ -1965,7 +2074,7 @@ describe('delta: warning', () => {
 
     test('delta of a field the condition reads gives a warning and compiles', async () => {
         const r = await full(`
-            state { position }
+            dynamic { position }
             out field y = 0
             WHEN position > 50 { y = delta position }
         `);
@@ -1984,7 +2093,7 @@ describe('delta: warning', () => {
 
     test('a read through a let and through an output gives the warning', async () => {
         const throughLet = await full(`
-            state { position }
+            dynamic { position }
             out field y = 0
             WHEN let p = position in p > 50 { y = delta position }
         `);
@@ -1993,7 +2102,7 @@ describe('delta: warning', () => {
 
         // The condition reads `z`; `z` reads `position`; the read reaches.
         const throughOutput = await full(`
-            state { position }
+            dynamic { position }
             out field y = 0
             out field z = position + 1
             WHEN z > 51 { y = delta position }
@@ -2005,7 +2114,7 @@ describe('delta: warning', () => {
 
     test('delta of another field gives no warning', async () => {
         const r = await full(`
-            state { time, other }
+            dynamic { time, other }
             out field y = 0
             WHEN time > 50 { y = delta other }
         `);
@@ -2020,7 +2129,7 @@ describe('delta: warning', () => {
     test('a failed compile also carries the warning', async () => {
         // The name fault is reported, and the warning the walk already found rides with it.
         const r = await full(`
-            state { position }
+            dynamic { position }
             out field y = 0
             WHEN position > 50 { y = delta position }
             out field bad = q
@@ -2034,7 +2143,7 @@ describe('delta: warning', () => {
         // The condition reads its own target, so the graph the walk climbs is cyclic. The
         // in-progress guard stops it, the recursion is reported, and the warning rides too.
         const r = await full(`
-            state { position }
+            dynamic { position }
             out field y = 0
             WHEN y > 5 { y = delta position }
         `);
@@ -2056,7 +2165,7 @@ describe('delta: warning', () => {
 describe('delta: host', () => {
     test('after reset, the next true frame is a rising edge', async () => {
         const b = await build(`
-            state { time }
+            dynamic { time }
             out field y = 0
             WHEN time > 1 { y = delta time }
         `);
@@ -2072,7 +2181,7 @@ describe('delta: host', () => {
         // The first block in the file depends on the second, so the table runs the second
         // first. The report follows the file, not the table.
         const b = await build(`
-            state { time }
+            dynamic { time }
             out field clock = 0
             out field walk = 0
             WHEN clock > 1 { walk = delta time }
@@ -2097,7 +2206,7 @@ describe('delta: host', () => {
 
     test('snapshots is empty before the first draw and after reset', async () => {
         const b = await build(`
-            state { time }
+            dynamic { time }
             out field y = 0
             WHEN time > 1 { y = delta time }
         `);
@@ -2111,7 +2220,7 @@ describe('delta: host', () => {
 
     test('a write to the returned copy does not change a snapshot', async () => {
         const b = await build(`
-            state { time }
+            dynamic { time }
             out field y = 0
             WHEN time > 1 { y = delta time }
         `);
@@ -2130,7 +2239,7 @@ describe('delta: host', () => {
 
     test('two blocks on one line give two entries', async () => {
         const b = await build(
-            'state { time }\nout field a = 0\nout field b = 0\nWHEN time > 1 { a = delta time } WHEN time > 2 { b = delta time }',
+            'dynamic { time }\nout field a = 0\nout field b = 0\nWHEN time > 1 { a = delta time } WHEN time > 2 { b = delta time }',
         );
         expect(b.blocks[0].at).toBe(b.blocks[1].at);
         const instance = init(b, {});
@@ -2147,7 +2256,7 @@ describe('delta: host', () => {
 
     test('a field named __proto__ is an own key in values', async () => {
         const b = await build(`
-            state { __proto__, other }
+            dynamic { __proto__, other }
             out field y = 0
             WHEN other > 0 { y = delta __proto__ }
         `);
@@ -2176,7 +2285,7 @@ describe('leaf reads', () => {
 
     test('a field reads the slots of every function it calls', async () => {
         const b = await build(`
-            state { a, b }
+            dynamic { a, b }
             let g = a * 2
             let f x = x + a
             out field p = g()
@@ -2189,7 +2298,7 @@ describe('leaf reads', () => {
 
     test('a WHEN condition adds its slots to the target leaf', async () => {
         const b = await build(`
-            state { a, b }
+            dynamic { a, b }
             out field y = a
             WHEN b > 0 { y = a + 100 }
         `);
@@ -2199,7 +2308,7 @@ describe('leaf reads', () => {
 
     test('a slot read only in an untaken arm is in the set', async () => {
         const b = await build(`
-            state { a, b }
+            dynamic { a, b }
             out field y = if a > 0 then 1 else b
         `);
         // At this state the run reads no `b`. The set is a fact of the code, not of the run.
@@ -2208,24 +2317,24 @@ describe('leaf reads', () => {
     });
 
     test('a leaf that reads no input has an empty set', async () => {
-        const b = await build('state { s }\nout field y = 2 + 3 * 4');
+        const b = await build('dynamic { s }\nout field y = 2 + 3 * 4');
         expect(readsOf(b)).toEqual([[]]);
     });
 
     test('a static input is a slot like a state field', async () => {
-        const b = await build('state { s }\nstatic input { k, m }\nout field y = m + s');
+        const b = await build('dynamic { s }\nusing { k, m }\nout field y = m + s');
         // The static inputs sit in the slots after the state fields, in declaration order.
         expect(readsOf(b)).toEqual([[0, 2]]);
     });
 
     test('a spring helper adds no slot', async () => {
-        const b = await build('state { x }\nout field y = interpolate x: 0..1 -> 0..100 [wobbly]');
+        const b = await build('dynamic { x }\nout field y = interpolate x: 0..1 -> 0..100 [wobbly]');
         // The helper reads its own parameter, and the record not at all.
         expect(readsOf(b)).toEqual([[0]]);
     });
 
     test('the slots are in ascending order, each once', async () => {
-        const b = await build('state { a, b, c }\nout field y = c + a + c');
+        const b = await build('dynamic { a, b, c }\nout field y = c + a + c');
         expect(readsOf(b)).toEqual([[0, 2]]);
     });
 });
@@ -2234,7 +2343,7 @@ describe('leaf reads', () => {
 
 describe('draw skips unchanged leaves', () => {
     test('the first frame runs every leaf', async () => {
-        const b = await build('state { a, b }\nout field x = a\nout field y = b');
+        const b = await build('dynamic { a, b }\nout field x = a\nout field y = b');
         const instance = init(b, {});
         instance.draw([1, 2]);
         expect(instance.stats()).toEqual({
@@ -2245,8 +2354,8 @@ describe('draw skips unchanged leaves', () => {
 
     test('a frame with the same input runs no leaf and gives the same record', async () => {
         const b = await build(`
-            state { a, b }
-            static input { k }
+            dynamic { a, b }
+            using { k }
             out field x = a + k
             object o = text("o") { v = b }
         `);
@@ -2263,7 +2372,7 @@ describe('draw skips unchanged leaves', () => {
     test('a change in one slot runs only the leaves that read it', async () => {
         // The leaves read no other leaf, so the test is about the slots alone.
         const b = await build(`
-            state { a, b }
+            dynamic { a, b }
             out field x = a * 10
             out field y = b * 10
             out field z = a + b
@@ -2279,7 +2388,7 @@ describe('draw skips unchanged leaves', () => {
     });
 
     test('a host that mutates one state array in place between draws gets the new value', async () => {
-        const b = await build('state { a }\nout field x = a');
+        const b = await build('dynamic { a }\nout field x = a');
         const instance = init(b, {});
         const state = [1];
         instance.draw(state);
@@ -2289,7 +2398,7 @@ describe('draw skips unchanged leaves', () => {
     });
 
     test('+0 to -0 is a change; NaN to NaN is not', async () => {
-        const b = await build('state { s }\nout field inv = 1 / s');
+        const b = await build('dynamic { s }\nout field inv = 1 / s');
         const instance = init(b, {});
         expect(instance.draw([0]).inv).toBe(Infinity);
         expect(instance.draw([-0]).inv).toBe(-Infinity);
@@ -2299,7 +2408,7 @@ describe('draw skips unchanged leaves', () => {
     });
 
     test('a short state still throws, also after a cached frame, and changes no count', async () => {
-        const b = await build('state { a, b }\nout field y = a + b');
+        const b = await build('dynamic { a, b }\nout field y = a + b');
         const instance = init(b, {});
         expect(() => instance.draw([1])).toThrow(/needs 2/);
         expect(instance.stats().y).toEqual({ runs: 0, skips: 0, calls: 0 });
@@ -2313,7 +2422,7 @@ describe('draw skips unchanged leaves', () => {
     });
 
     test('stats gives a fresh copy that a later draw does not change', async () => {
-        const b = await build('state { a }\nout field x = a');
+        const b = await build('dynamic { a }\nout field x = a');
         const instance = init(b, {});
         instance.draw([1]);
         const before = instance.stats();
@@ -2324,7 +2433,7 @@ describe('draw skips unchanged leaves', () => {
     });
 
     test('a call from another leaf adds to calls, not to runs', async () => {
-        const b = await build('state { s }\nout field a = s\nout field b = a + 1');
+        const b = await build('dynamic { s }\nout field a = s\nout field b = a + 1');
         const instance = init(b, {});
         expect(instance.draw([1])).toEqual({ a: 1, b: 2 });
         // `draw` ran `a` once. `b` then read it through a `Call` that found nothing in the
@@ -2336,7 +2445,7 @@ describe('draw skips unchanged leaves', () => {
     });
 
     test('each frame is a fresh record; mutating one changes no later frame', async () => {
-        const b = await build('state { s }\nobject o = text("o") { v = s }');
+        const b = await build('dynamic { s }\nobject o = text("o") { v = s }');
         const instance = init(b, {});
         const first: any = instance.draw([1]);
         first.o.v = 99;
@@ -2349,7 +2458,7 @@ describe('draw skips unchanged leaves', () => {
     test('a host value that differs only below f32 precision runs the leaf again', async () => {
         // The change test reads the record as the host wrote it. Two values with one `f32`
         // look changed, so the leaf runs again and gives the same value. Safe, never stale.
-        const b = await build('state { s }\nout field y = s');
+        const b = await build('dynamic { s }\nout field y = s');
         const instance = init(b, {});
         const first = Math.fround(0.1);
         instance.draw([first]);
@@ -2359,7 +2468,7 @@ describe('draw skips unchanged leaves', () => {
 
     test('an extra state value that changes runs nothing', async () => {
         // `draw` takes exactly the declared fields (D8), so a value beyond them is not compared.
-        const b = await build('state { a }\nout field x = a');
+        const b = await build('dynamic { a }\nout field x = a');
         const instance = init(b, {});
         instance.draw([1, 9]);
         expect(instance.draw([1, 7]).x).toBe(1);
@@ -2370,7 +2479,7 @@ describe('draw skips unchanged leaves', () => {
         // Defect D18. The step's write used to grow a short record to full width, so the frame
         // was not refused, and it stored a wrong snapshot. The length is now checked first.
         const b = await build(`
-            state { time, a }
+            dynamic { time, a }
             out field y = 0
             WHEN time > 1 { y = delta a }
         `);
@@ -2385,7 +2494,7 @@ describe('draw skips unchanged leaves', () => {
     test('after reset, each frame equals the frame of a fresh instance', async () => {
         // The cache stays across `reset()`. It is keyed on the record, so it stays right: the
         // step rewrites the snapshot slots, and a leaf that reads one runs again.
-        const b = await build('state { time }\nout field y = 0\nWHEN time > 1 { y = delta time }');
+        const b = await build('dynamic { time }\nout field y = 0\nWHEN time > 1 { y = delta time }');
         const instance = init(b, {});
         instance.draw([2]);
         instance.draw([5]);
@@ -2410,7 +2519,7 @@ describe('draw skips unchanged leaves', () => {
          * output. `memory` is the caller's, one per instance.
          */
         const step = (b: Bytecode, memory: { snaps: number[]; on: boolean[] }, record: number[]) => {
-            const base = b.stateFields.length + b.staticInputs.length;
+            const base = b.dynamicFields.length + b.usingInputs.length;
             record.push(...memory.snaps);
             b.blocks.forEach((block, i) => {
                 const condition: Bytecode = {
@@ -2431,15 +2540,15 @@ describe('draw skips unchanged leaves', () => {
         for (const file of files) {
             const b = await build(await readFile(new URL(`../examples/${file}`, import.meta.url), 'utf8'));
             const rand = seeded(20261130);
-            const statics = Object.fromEntries(b.staticInputs.map((name) => [name, pooled(rand)]));
-            const tail = b.staticInputs.map((name) => Math.fround(statics[name]));
+            const statics = Object.fromEntries(b.usingInputs.map((name) => [name, pooled(rand)]));
+            const tail = b.usingInputs.map((name) => Math.fround(statics[name]));
             const instance = init(b, statics);
             const memory = {
-                snaps: new Array<number>(b.stateArity - b.stateFields.length - tail.length).fill(0),
+                snaps: new Array<number>(b.recordWidth - b.dynamicFields.length - tail.length).fill(0),
                 on: new Array<boolean>(b.blocks.length).fill(false),
             };
 
-            let state = Array.from({ length: b.stateFields.length }, () => pooled(rand));
+            let state = Array.from({ length: b.dynamicFields.length }, () => pooled(rand));
             let skips = 0;
             for (let frame = 0; frame < 200; frame++) {
                 // Each frame changes a random subset of the slots, and some change none.
@@ -2466,7 +2575,7 @@ describe('draw skips unchanged leaves', () => {
 
 describe('draw reads stored leaves', () => {
     test('a changed field that reads an unchanged field does not run it', async () => {
-        const b = await build('state { s, t }\nout field a = s\nout field b = a + t');
+        const b = await build('dynamic { s, t }\nout field a = s\nout field b = a + t');
         const instance = init(b, {});
         instance.draw([1, 1]);
         expect(instance.draw([1, 5])).toEqual({ a: 1, b: 6 });
@@ -2479,7 +2588,7 @@ describe('draw reads stored leaves', () => {
     });
 
     test('a changed property that reads an unchanged sibling does not run it', async () => {
-        const b = await build('state { s, t }\nobject o = text("o") { a = s, b = a + t }');
+        const b = await build('dynamic { s, t }\nobject o = text("o") { a = s, b = a + t }');
         const instance = init(b, {});
         instance.draw([1, 1]);
         expect(instance.draw([1, 5])).toEqual({ o: { $kind: 'text', $args: ['o'], a: 1, b: 6 } });
@@ -2493,7 +2602,7 @@ describe('draw reads stored leaves', () => {
         // A diamond of reads: `d` reads `b` and `c`, and both read `a`, which reads `s`. The
         // sweep over every example (above) runs the same `draw`, with the seed in place.
         const b = await build(`
-            state { s, t }
+            dynamic { s, t }
             out field a = s * 2
             out field b = a + t
             out field c = a - t
@@ -2584,7 +2693,7 @@ describe('a four-arm piecewise function', () => {
     // The shape this language exists to express: a piecewise function of one state field,
     // with three ascending breakpoints and a transcendental in only one arm.
     const source = `
-        state { s }
+        dynamic { s }
 
         // Shared by more than one arm, so it is a named function rather than a repeated term.
         let phase x = 0.6133x - 220.788
@@ -2647,7 +2756,7 @@ async function unfolded(source: string): Promise<Bytecode> {
 }
 
 const push = (value: number): Op => ({ op: 'Push', value });
-const load = (index: number): Op => ({ op: 'LoadState', index });
+const load = (index: number): Op => ({ op: 'LoadInput', index });
 const RET: Op = { op: 'Ret' };
 
 /** Every example in `examples/`, by name, sorted. */
@@ -2666,14 +2775,14 @@ describe('fold: constants', () => {
 
     test('a constant on the left of an input is pushed first: (2 + 3) + x', async () => {
         // Rule 1. A stack machine has no swap, so the 5 must go onto the stack before `x`.
-        const b = await build('state { x } out field value = (2 + 3) + x');
+        const b = await build('dynamic { x } out field value = (2 + 3) + x');
         expect(b.code).toEqual([push(5), load(0), { op: 'Add' }, RET]);
         expect(run(b, [1]).value).toBe(6);
     });
 
     test('a constant above an input folds: x + 2 * 3', async () => {
         // Rule 3. The operation runs, with its one pending operand pushed.
-        const b = await build('state { x } out field value = x + 2 * 3');
+        const b = await build('dynamic { x } out field value = x + 2 * 3');
         expect(b.code).toEqual([load(0), push(6), { op: 'Add' }, RET]);
         expect(run(b, [1]).value).toBe(7);
     });
@@ -2752,9 +2861,9 @@ describe('fold: constants', () => {
             const b: Bytecode = {
                 code,
                 funcs: [{ name: 'v', entry: 0, len: code.length, arity: 0, frame: 0 }],
-                stateArity: 0,
-                stateFields: [],
-                staticInputs: [],
+                recordWidth: 0,
+                dynamicFields: [],
+                usingInputs: [],
                 blocks: [],
                 outputs: [{ name: 'v', type: 'field', func: 0, reads: [] }],
             };
@@ -2789,7 +2898,7 @@ describe('fold: constants', () => {
     });
 
     test('a jump keeps a forward target: if x > 0 then 1 else 2', async () => {
-        const b = await build('state { x } out field value = if x > 0 then 1 else 2');
+        const b = await build('dynamic { x } out field value = if x > 0 then 1 else 2');
         expect(b.code).toEqual([
             load(0),
             push(0),
@@ -2810,7 +2919,7 @@ describe('fold: constants', () => {
 
     test('two arms reach one join at the same height: (2 + 3) * (if x > 0 then 1 else 2)', async () => {
         // Rule 7. Each arm pushes its own constant, so Proof A sees one height on each path.
-        const b = await build('state { x } out field y = (2 + 3) * (if x > 0 then 1 else 2)');
+        const b = await build('dynamic { x } out field y = (2 + 3) * (if x > 0 then 1 else 2)');
         expect(b.code).toEqual([
             push(5),
             load(0),
@@ -2835,10 +2944,10 @@ describe('fold: constants', () => {
             const folded = await build(source);
             const plain = await unfolded(source);
             const rand = seeded(20261130);
-            const statics = Object.fromEntries(folded.staticInputs.map((name) => [name, pooled(rand)]));
+            const statics = Object.fromEntries(folded.usingInputs.map((name) => [name, pooled(rand)]));
             const a = init(folded, statics);
             const b = init(plain, statics);
-            let state = Array.from({ length: folded.stateFields.length }, () => pooled(rand));
+            let state = Array.from({ length: folded.dynamicFields.length }, () => pooled(rand));
             for (let frame = 0; frame < 200; frame++) {
                 state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
                 expect(same(a.draw(state), b.draw(state))).toBe(true);
@@ -2887,7 +2996,7 @@ describe('fold: bindings', () => {
     });
 
     test('a let of an input stays: let k = position * 2 in k + 1', async () => {
-        const b = await build('state { position } out field y = let k = position * 2 in k + 1');
+        const b = await build('dynamic { position } out field y = let k = position * 2 in k + 1');
         expect(b.code).toEqual([
             load(0),
             push(2),
@@ -2903,7 +3012,7 @@ describe('fold: bindings', () => {
 
     test('a constant condition keeps one arm: if 1 > 0 then position else 0', async () => {
         // Rule 6. The comparison folds, the JumpIfFalse and the arm with 0 leave the code.
-        const b = await build('state { position } out field y = if 1 > 0 then position else 0');
+        const b = await build('dynamic { position } out field y = if 1 > 0 then position else 0');
         expect(b.code).toEqual([load(0), RET]);
         expect(run(b, [7]).y).toBe(7);
     });
@@ -2911,26 +3020,26 @@ describe('fold: bindings', () => {
     test('a dead arm is not in the code: if 0 > 1 then 1 / 0 else position', async () => {
         // Proof A rejects an instruction that nothing reaches, so the arm leaves. It held a
         // division by zero, which is a value here and not an error, so nothing else changes.
-        const b = await build('state { position } out field y = if 0 > 1 then 1 / 0 else position');
+        const b = await build('dynamic { position } out field y = if 0 > 1 then 1 / 0 else position');
         expect(b.code).toEqual([load(0), RET]);
         expect(run(b, [7]).y).toBe(7);
     });
 
     test('a constant condition folds through nesting and arithmetic', async () => {
         // The join of the inner if has one path, so its constant stays pending across it.
-        const b = await build('state { x } out field y = (2 + 3) * (if 1 > 0 then 1 else x)');
+        const b = await build('dynamic { x } out field y = (2 + 3) * (if 1 > 0 then 1 else x)');
         expect(b.code).toEqual([push(5), RET]);
-        const nested = await build('state { x } out field y = if 1 > 0 then (if 0 > 1 then 1 else x) else 9');
+        const nested = await build('dynamic { x } out field y = if 1 > 0 then (if 0 > 1 then 1 else x) else 9');
         expect(nested.code).toEqual([load(0), RET]);
         expect(run(nested, [4]).y).toBe(4);
     });
 
     test('a WHEN that always holds: WHEN 1 > 0 { y = 5 }', async () => {
-        const on = await build('state { x } WHEN 1 > 0 { y = 5 } out field y = x');
+        const on = await build('dynamic { x } WHEN 1 > 0 { y = 5 } out field y = x');
         expect(on.code).toEqual([push(5), RET]);
         expect(run(on, [7]).y).toBe(5);
         // A WHEN that never holds leaves the value of its target as it was.
-        const off = await build('state { x } WHEN 0 > 1 { y = 5 } out field y = x');
+        const off = await build('dynamic { x } WHEN 0 > 1 { y = 5 } out field y = x');
         expect(off.code).toEqual([load(0), RET]);
         expect(run(off, [7]).y).toBe(7);
     });
@@ -2948,7 +3057,7 @@ describe('fold: bindings', () => {
         // leave. The `x == a` test stays: it compares the input with a constant. The two progress
         // tests read `u`, which reads `x`: they stay too. 56 instructions without the fold. The
         // `x - a` of the progress is `x - 0`, an identity, so it is one load.
-        const b = await build('state { x } out field y = interpolate x: 0..10 -> 0..100');
+        const b = await build('dynamic { x } out field y = interpolate x: 0..10 -> 0..100');
         expect(b.code).toHaveLength(30);
         expect(b.code.filter((o) => o.op === 'Eq')).toHaveLength(1);
         expect(b.code.filter((o) => o.op === 'JumpIfFalse')).toHaveLength(3);
@@ -2963,7 +3072,7 @@ describe('fold: bindings', () => {
     test('a dead arm that uses delta changes no snapshot', async () => {
         // The arm with `delta s` never ran, before the fold or after. The block still turns on
         // at its rising edge, and still reports its snapshot.
-        const b = await build('state { s } out field y = 0 WHEN s > 5 { y = if 0 > 1 then delta s else s }');
+        const b = await build('dynamic { s } out field y = 0 WHEN s > 5 { y = if 0 > 1 then delta s else s }');
         const leaf = b.funcs.find((f) => f.name === 'y')!;
         expect(b.code.slice(leaf.entry, leaf.entry + leaf.len)).toEqual([
             load(0),
@@ -2984,7 +3093,7 @@ describe('fold: bindings', () => {
     });
 
     test('a WHEN condition that always holds is one Push, and the block still steps', async () => {
-        const b = await build('state { s } out field y = 0 WHEN 1 > 0 { y = delta s }');
+        const b = await build('dynamic { s } out field y = 0 WHEN 1 > 0 { y = delta s }');
         const cond = b.funcs[b.blocks[0].cond];
         expect(b.code.slice(cond.entry, cond.entry + cond.len)).toEqual([push(1), RET]);
         const instance = init(b, {});
@@ -3033,26 +3142,26 @@ describe('fold: calls', () => {
     });
 
     test('a call with an input argument stays: f(position)', async () => {
-        const b = await build('state { position }\nlet f x = x * 2\nout field value = f(position)');
+        const b = await build('dynamic { position }\nlet f x = x * 2\nout field value = f(position)');
         expect(codeOf(b, 'value')).toEqual([load(0), theCall(b, 'value', 'f', 1), RET]);
         expect(run(b, [5]).value).toBe(10);
     });
 
     test('a function that reads an input never folds: let f x = x + position, then f(3)', async () => {
         // The callee's run meets a LoadState, so its result is unknown and the call stays.
-        const b = await build('state { position }\nlet f x = x + position\nout field value = f(3)');
+        const b = await build('dynamic { position }\nlet f x = x + position\nout field value = f(3)');
         expect(codeOf(b, 'value')).toEqual([push(3), theCall(b, 'value', 'f', 1), RET]);
         expect(run(b, [10]).value).toBe(13);
     });
 
     test('a call with one unknown argument stays: f(3, x)', async () => {
-        const b = await build('state { x }\nlet f a b = a * b\nout field value = f(3, x)');
+        const b = await build('dynamic { x }\nlet f a b = a * b\nout field value = f(3, x)');
         expect(codeOf(b, 'value')).toEqual([push(3), load(0), theCall(b, 'value', 'f', 2), RET]);
         expect(run(b, [2]).value).toBe(6);
     });
 
     test('the same function folds at one site and stays at another: f(3) + f(x)', async () => {
-        const b = await build('state { x }\nlet f x = x * 2\nout field value = f(3) + f(x)');
+        const b = await build('dynamic { x }\nlet f x = x * 2\nout field value = f(3) + f(x)');
         expect(codeOf(b, 'value')).toEqual([push(6), load(0), theCall(b, 'value', 'f', 1), { op: 'Add' }, RET]);
         expect(run(b, [1]).value).toBe(8);
     });
@@ -3088,14 +3197,14 @@ describe('fold: calls', () => {
     });
 
     test('an output that reads an input is not folded into a reader', async () => {
-        const b = await build('state { x }\nout field k = x + 1\nout field y = k * 2');
+        const b = await build('dynamic { x }\nout field k = x + 1\nout field y = k * 2');
         expect(codeOf(b, 'y')).toEqual([theCall(b, 'y', 'k', 0), push(2), { op: 'Mul' }, RET]);
         expect(run(b, [3])).toEqual({ k: 4, y: 8 });
     });
 
     test('a WHEN on an output stops the fold into a reader', async () => {
         // The two arms of the WHEN give different constants, so the join is unknown.
-        const b = await build('state { x }\nout field k = 4\nWHEN x > 0 { k = 5 }\nout field y = k + 1');
+        const b = await build('dynamic { x }\nout field k = 4\nWHEN x > 0 { k = 5 }\nout field y = k + 1');
         expect(codeOf(b, 'y')).toEqual([theCall(b, 'y', 'k', 0), push(1), { op: 'Add' }, RET]);
         expect(run(b, [1])).toEqual({ k: 5, y: 6 });
         expect(run(b, [-1])).toEqual({ k: 4, y: 5 });
@@ -3136,7 +3245,7 @@ describe('fold: identities', () => {
     // Each identity is exact by IEEE 754, on both evaluators. Measured 2026-11-30 on
     // 1,000,020 TypeScript values and 1,000,016 Rust values: 0 mismatches for the five, and
     // `x + 0` differs at one value, `-0`.
-    const state = 'state { x } out field v = ';
+    const state = 'dynamic { x } out field v = ';
     const at = (b: Bytecode, x: number): number => run(b, [x]).v;
     // Exact `f32` values: the evaluator rounds a state value through `f32`, so a value that is
     // not one already would differ from itself before any identity applies.
@@ -3204,7 +3313,7 @@ describe('fold: identities', () => {
 
     test('1 * x with a compound x stays: the 1 cannot be dropped under several instructions', async () => {
         // The look-ahead of `1 * x` reaches one push. A sum is more, so the Mul runs.
-        const b = await build('state { x, y } out field v = 1 * (x + y)');
+        const b = await build('dynamic { x, y } out field v = 1 * (x + y)');
         expect(codeOf(b, 'v')).toEqual([push(1), load(0), load(1), { op: 'Add' }, { op: 'Mul' }, RET]);
         expect(run(b, [1, 2]).v).toBe(3);
         const neg = await build(state + '1 * -x');
@@ -3249,7 +3358,7 @@ describe('fold: dead functions', () => {
     test('a let that one reader still calls stays, and so does the let it calls', async () => {
         // `f` is called with an input by `b`, and `f` calls `g`. The call to `f` from `a` folded.
         const b = await build(
-            'state { x }\nlet g x = x + 1\nlet f x = g(x) * 2\nout field a = f(3)\nout field b = f(x)',
+            'dynamic { x }\nlet g x = x + 1\nlet f x = g(x) * 2\nout field a = f(3)\nout field b = f(x)',
         );
         expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b', 'g', 'f']);
         expect(codeOf(b, 'a')).toEqual([push(8), RET]);
@@ -3266,7 +3375,7 @@ describe('fold: dead functions', () => {
 
     test('a block condition stays, even when it folds to a constant', async () => {
         // The instance runs each block condition once per frame, by its index in the table.
-        const b = await build('state { s } out field y = 0 WHEN 1 > 0 { y = delta s }');
+        const b = await build('dynamic { s } out field y = 0 WHEN 1 > 0 { y = delta s }');
         expect(b.funcs.map((f) => f.name)).toEqual(['y', '$when_0']);
         expect(b.blocks.map((x) => x.cond)).toEqual([1]);
         expect(codeOf(b, '$when_0')).toEqual([push(1), RET]);
@@ -3276,7 +3385,7 @@ describe('fold: dead functions', () => {
 
     test('two spring helpers, one in a dead arm: one stays, and the other call still resolves', async () => {
         const b = await build(
-            'state { x }\nout field a = interpolate 15: 0..10 -> 0..100 [gentle]\nout field b = interpolate x: 0..10 -> 0..100 [stiff]',
+            'dynamic { x }\nout field a = interpolate 15: 0..10 -> 0..100 [gentle]\nout field b = interpolate x: 0..10 -> 0..100 [stiff]',
         );
         expect(b.funcs.map((f) => f.name)).toEqual(['a', 'b', '$spring_stiff']);
         expect(codeOf(b, 'b').filter((o) => o.op === 'Call')).toEqual([theCall(b, 'b', '$spring_stiff', 1)]);
@@ -3309,8 +3418,8 @@ describe('links', () => {
 
     test('every resolved name in one program links its read to its declaration', async () => {
         const src = [
-            'state { time, k }',
-            'static input { bias }',
+            'dynamic { time, k }',
+            'using { bias }',
             'let wave a = a + bias',
             'out field y = wave(1) + sin(time) + pi',
             'object bird = text("b") { x = 2, y = x + time }',
@@ -3323,31 +3432,31 @@ describe('links', () => {
         expect(await linksOf(src)).toEqual([
             { ref: at(3, 14, 18), kind: 'func', path: 'wave', target: at(2, 4, 8) },
             { ref: at(3, 24, 27), kind: 'builtin', path: 'sin', target: null },
-            { ref: at(3, 28, 32), kind: 'input', path: 'time', target: at(0, 8, 12) },
+            { ref: at(3, 28, 32), kind: 'input', path: 'time', target: at(0, 10, 14) },
             { ref: at(3, 36, 38), kind: 'constant', path: 'pi', target: null },
             { ref: at(4, 37, 38), kind: 'leaf', path: 'bird.x', target: at(4, 26, 27) },
-            { ref: at(4, 41, 45), kind: 'input', path: 'time', target: at(0, 8, 12) },
-            { ref: at(5, 5, 9), kind: 'input', path: 'time', target: at(0, 8, 12) },
+            { ref: at(4, 41, 45), kind: 'input', path: 'time', target: at(0, 10, 14) },
+            { ref: at(5, 5, 9), kind: 'input', path: 'time', target: at(0, 10, 14) },
             { ref: at(5, 25, 29), kind: 'object', path: 'bird', target: at(4, 7, 11) },
             { ref: at(5, 30, 31), kind: 'leaf', path: 'bird.x', target: at(4, 26, 27) },
-            { ref: at(5, 39, 40), kind: 'input', path: 'k', target: at(0, 14, 15) },
+            { ref: at(5, 39, 40), kind: 'input', path: 'k', target: at(0, 16, 17) },
             { ref: at(5, 34, 38), kind: 'func', path: 'wave', target: at(2, 4, 8) },
             { ref: at(2, 13, 14), kind: 'local', path: 'a', target: at(2, 9, 10) },
-            { ref: at(2, 17, 21), kind: 'input', path: 'bias', target: at(1, 15, 19) },
+            { ref: at(2, 17, 21), kind: 'input', path: 'bias', target: at(1, 8, 12) },
         ]);
     });
 
     test('one unknown name fails the program, and the names that resolved still link', async () => {
-        const result = await compileSource('state { time }\nout field y = time + nope');
+        const result = await compileSource('dynamic { time }\nout field y = time + nope');
         expect(result.ok).toBe(false);
         expect(result.links).toEqual([
-            { ref: at(1, 14, 18), kind: 'input', path: 'time', target: at(0, 8, 12) },
+            { ref: at(1, 14, 18), kind: 'input', path: 'time', target: at(0, 10, 14) },
         ]);
     });
 
     test('a fault before the resolve stage links nothing', async () => {
-        expect(await linksOf('state { time }')).toEqual([]);
-        expect(await linksOf('state { t } state { t }')).toEqual([]);
+        expect(await linksOf('dynamic { time }')).toEqual([]);
+        expect(await linksOf('dynamic { t } dynamic { t }')).toEqual([]);
     });
 
     test('a parse error links nothing', async () => {
@@ -3380,9 +3489,9 @@ describe('links', () => {
         ]);
     });
 
-    test('a delta operand links its state field, a spring links its curve, an unknown curve links nothing', async () => {
+    test('a delta operand links its dynamic input, a spring links its curve, an unknown curve links nothing', async () => {
         const src = [
-            'state { s }',
+            'dynamic { s }',
             'out field d = 0',
             'WHEN s > 0 { d = delta s }',
             'out field u = interpolate s: 0..1 -> 0..10 [wobbly]',
@@ -3393,24 +3502,24 @@ describe('links', () => {
         // The condition resolves twice: as the piece of `d`, and as the block's own
         // `$when_0`, which the instance runs once per frame.
         expect(result.links).toEqual([
-            { ref: at(2, 5, 6), kind: 'input', path: 's', target: at(0, 8, 9) },
-            { ref: at(2, 23, 24), kind: 'input', path: 's', target: at(0, 8, 9) },
-            { ref: at(3, 26, 27), kind: 'input', path: 's', target: at(0, 8, 9) },
+            { ref: at(2, 5, 6), kind: 'input', path: 's', target: at(0, 10, 11) },
+            { ref: at(2, 23, 24), kind: 'input', path: 's', target: at(0, 10, 11) },
+            { ref: at(3, 26, 27), kind: 'input', path: 's', target: at(0, 10, 11) },
             { ref: at(3, 44, 50), kind: 'curve', path: 'wobbly', target: null },
-            { ref: at(4, 26, 27), kind: 'input', path: 's', target: at(0, 8, 9) },
-            { ref: at(2, 5, 6), kind: 'input', path: 's', target: at(0, 8, 9) },
+            { ref: at(4, 26, 27), kind: 'input', path: 's', target: at(0, 10, 11) },
+            { ref: at(2, 5, 6), kind: 'input', path: 's', target: at(0, 10, 11) },
         ]);
     });
-    test('a sibling beats a state field of the same spelling, and each links its own declaration', async () => {
-        const src = 'state { v }\nobject o = text("o") { v = 5, w = v + 1 }\nout field y = v';
+    test('a sibling beats a dynamic input of the same spelling, and each links its own declaration', async () => {
+        const src = 'dynamic { v }\nobject o = text("o") { v = 5, w = v + 1 }\nout field y = v';
         expect(await linksOf(src)).toEqual([
             { ref: at(1, 34, 35), kind: 'leaf', path: 'o.v', target: at(1, 23, 24) },
-            { ref: at(2, 14, 15), kind: 'input', path: 'v', target: at(0, 8, 9) },
+            { ref: at(2, 14, 15), kind: 'input', path: 'v', target: at(0, 10, 11) },
         ]);
     });
 
-    test('a local beats a state field of the same spelling, and links its binding', async () => {
-        const src = 'state { t }\nout field y = let t = 2 in t + t';
+    test('a local beats a dynamic input of the same spelling, and links its binding', async () => {
+        const src = 'dynamic { t }\nout field y = let t = 2 in t + t';
         expect(await linksOf(src)).toEqual([
             { ref: at(1, 27, 28), kind: 'local', path: 't', target: at(1, 18, 19) },
             { ref: at(1, 31, 32), kind: 'local', path: 't', target: at(1, 18, 19) },

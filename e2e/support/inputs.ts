@@ -12,7 +12,7 @@ import { parseF32 } from './grammar.js';
 export function readInputs(
     table: DataTable | undefined,
     declared: readonly string[],
-    what: 'state field' | 'static input',
+    what: 'dynamic input' | 'using input',
 ): Map<string, number> {
     const values = new Map<string, number>();
     for (const row of table?.raw() ?? []) {
@@ -28,7 +28,7 @@ export function readInputs(
     return values;
 }
 
-/** The record `draw` takes: every declared state field, in wire order. */
+/** The record `draw` takes: every declared dynamic input, in wire order. */
 export function toStateRecord(
     values: ReadonlyMap<string, number>,
     declared: readonly string[],
@@ -36,7 +36,7 @@ export function toStateRecord(
     return declared.map((name) => {
         const value = values.get(name);
         if (value === undefined) {
-            throw new Error(`the state table leaves out the declared field \`${name}\``);
+            throw new Error(`the dynamic table leaves out the declared input \`${name}\``);
         }
         return value;
     });

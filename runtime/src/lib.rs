@@ -9,7 +9,7 @@
 //! // out field gate = if s < 10.0 then 1.0 else 2.0        (s is input field 0)
 //! let program = Program {
 //!     code: vec![
-//!         Op::LoadState(0),
+//!         Op::LoadInput(0),
 //!         Op::Push(10.0),
 //!         Op::Lt,
 //!         Op::JumpIfFalse(6),
@@ -21,7 +21,7 @@
 //!     funcs: vec![Func { entry: 0, len: 8, arity: 0, frame: 0 }],
 //!     blocks: vec![],
 //!     outputs: vec![0],
-//!     state_arity: 1,
+//!     record_width: 1,
 //! };
 //!
 //! let v = Verified::new(program).expect("both proofs pass");

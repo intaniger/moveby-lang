@@ -21,8 +21,8 @@ pub enum Op {
     // ── operands ────────────────────────────────────────────────────────────
     /// Push a literal.
     Push(f32),
-    /// Push `state[i]` — one field of the record the host writes once per call.
-    LoadState(u8),
+    /// Push `state[i]` — one slot of the record the host writes once per call.
+    LoadInput(u8),
     /// Push `frame[fp + i]` — a parameter or a local binding of the running function.
     LoadLocal(u8),
     /// Pop into `frame[fp + i]`. This is what `let x = e in ...` emits.
@@ -107,13 +107,13 @@ impl Func {
 }
 
 /// One `WHEN` block that uses `delta`: what `Verified::step` runs once per frame, in table
-/// order. The compiler emits one entry per block whose value names a state field with
+/// order. The compiler emits one entry per block whose value names a dynamic input with
 /// `delta`, ordered so every condition reads only snapshot slots of earlier entries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
     /// Index into `funcs` of the block's condition function, named `$when_<n>`.
     pub cond: u32,
-    /// One `(field slot, snapshot slot)` pair per distinct state field the block names with
+    /// One `(field slot, snapshot slot)` pair per distinct dynamic input the block names with
     /// `delta`. Two blocks never share a snapshot slot, and no snapshot slot is a field slot.
     pub pairs: Vec<(u8, u8)>,
 }
@@ -123,8 +123,8 @@ pub struct Block {
 ///
 /// There is no single entry point. `outputs` names one leaf function per output value, in
 /// output order; the host evaluates one output per call, and a leaf can call another. For a
-/// program that uses `delta`, `state_arity` is the width of the whole record: state fields,
-/// static inputs, then the snapshot slots the host keeps between frames.
+/// program that uses `delta`, `record_width` is the width of the whole record: dynamic
+/// inputs, using inputs, then the snapshot slots the host keeps between frames.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub code: Vec<Op>,
@@ -133,6 +133,6 @@ pub struct Program {
     pub blocks: Vec<Block>,
     /// Indices into `funcs`, one per output value.
     pub outputs: Vec<u32>,
-    /// Field count of the input record. `LoadState(i)` is in range when `i < state_arity`.
-    pub state_arity: u8,
+    /// Field count of the input record. `LoadInput(i)` is in range when `i < record_width`.
+    pub record_width: u8,
 }

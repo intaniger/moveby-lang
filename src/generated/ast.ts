@@ -41,20 +41,19 @@ export type MovebyLangKeywordNames =
     | "]"
     | "^"
     | "delta"
+    | "dynamic"
     | "else"
     | "field"
     | "from"
     | "if"
     | "import"
     | "in"
-    | "input"
     | "interpolate"
     | "let"
     | "object"
     | "out"
-    | "state"
-    | "static"
     | "then"
+    | "using"
     | "{"
     | "}";
 
@@ -113,7 +112,7 @@ export function isCallKind(item: unknown): item is CallKind {
     return reflection.isInstance(item, CallKind.$type);
 }
 
-export type Declaration = FieldDecl | FunDecl | ImportDecl | ObjectDecl | StateDecl | StaticDecl | WhenDecl;
+export type Declaration = DynamicDecl | FieldDecl | FunDecl | ImportDecl | ObjectDecl | UsingDecl | WhenDecl;
 
 export const Declaration = {
     $type: 'Declaration'
@@ -136,6 +135,36 @@ export const Delta = {
 
 export function isDelta(item: unknown): item is Delta {
     return reflection.isInstance(item, Delta.$type);
+}
+
+export interface DynamicDecl extends langium.AstNode {
+    readonly $container: Program;
+    readonly $type: 'DynamicDecl';
+    fields: Array<DynamicField>;
+}
+
+export const DynamicDecl = {
+    $type: 'DynamicDecl',
+    fields: 'fields'
+} as const;
+
+export function isDynamicDecl(item: unknown): item is DynamicDecl {
+    return reflection.isInstance(item, DynamicDecl.$type);
+}
+
+export interface DynamicField extends langium.AstNode {
+    readonly $container: DynamicDecl;
+    readonly $type: 'DynamicField';
+    name: string;
+}
+
+export const DynamicField = {
+    $type: 'DynamicField',
+    name: 'name'
+} as const;
+
+export function isDynamicField(item: unknown): item is DynamicField {
+    return reflection.isInstance(item, DynamicField.$type);
 }
 
 export type Expression = Binary | Call | Delta | IfElse | ImplicitMul | Interpolate | LetIn | Negate | NumberLiteral | Ref;
@@ -433,64 +462,34 @@ export function isRef(item: unknown): item is Ref {
     return reflection.isInstance(item, Ref.$type);
 }
 
-export interface StateDecl extends langium.AstNode {
+export interface UsingDecl extends langium.AstNode {
     readonly $container: Program;
-    readonly $type: 'StateDecl';
-    fields: Array<StateField>;
+    readonly $type: 'UsingDecl';
+    fields: Array<UsingField>;
 }
 
-export const StateDecl = {
-    $type: 'StateDecl',
+export const UsingDecl = {
+    $type: 'UsingDecl',
     fields: 'fields'
 } as const;
 
-export function isStateDecl(item: unknown): item is StateDecl {
-    return reflection.isInstance(item, StateDecl.$type);
+export function isUsingDecl(item: unknown): item is UsingDecl {
+    return reflection.isInstance(item, UsingDecl.$type);
 }
 
-export interface StateField extends langium.AstNode {
-    readonly $container: StateDecl;
-    readonly $type: 'StateField';
+export interface UsingField extends langium.AstNode {
+    readonly $container: UsingDecl;
+    readonly $type: 'UsingField';
     name: string;
 }
 
-export const StateField = {
-    $type: 'StateField',
+export const UsingField = {
+    $type: 'UsingField',
     name: 'name'
 } as const;
 
-export function isStateField(item: unknown): item is StateField {
-    return reflection.isInstance(item, StateField.$type);
-}
-
-export interface StaticDecl extends langium.AstNode {
-    readonly $container: Program;
-    readonly $type: 'StaticDecl';
-    fields: Array<StaticField>;
-}
-
-export const StaticDecl = {
-    $type: 'StaticDecl',
-    fields: 'fields'
-} as const;
-
-export function isStaticDecl(item: unknown): item is StaticDecl {
-    return reflection.isInstance(item, StaticDecl.$type);
-}
-
-export interface StaticField extends langium.AstNode {
-    readonly $container: StaticDecl;
-    readonly $type: 'StaticField';
-    name: string;
-}
-
-export const StaticField = {
-    $type: 'StaticField',
-    name: 'name'
-} as const;
-
-export function isStaticField(item: unknown): item is StaticField {
-    return reflection.isInstance(item, StaticField.$type);
+export function isUsingField(item: unknown): item is UsingField {
+    return reflection.isInstance(item, UsingField.$type);
 }
 
 export interface WhenDecl extends langium.AstNode {
@@ -535,6 +534,8 @@ export type MovebyLangAstType = {
     CallKind: CallKind
     Declaration: Declaration
     Delta: Delta
+    DynamicDecl: DynamicDecl
+    DynamicField: DynamicField
     Expression: Expression
     FieldDecl: FieldDecl
     FunDecl: FunDecl
@@ -553,10 +554,8 @@ export type MovebyLangAstType = {
     Param: Param
     Program: Program
     Ref: Ref
-    StateDecl: StateDecl
-    StateField: StateField
-    StaticDecl: StaticDecl
-    StaticField: StaticField
+    UsingDecl: UsingDecl
+    UsingField: UsingField
     WhenDecl: WhenDecl
     WhenTarget: WhenTarget
 }
@@ -619,6 +618,25 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [Expression.$type]
+        },
+        DynamicDecl: {
+            name: DynamicDecl.$type,
+            properties: {
+                fields: {
+                    name: DynamicDecl.fields,
+                    defaultValue: []
+                }
+            },
+            superTypes: [Declaration.$type]
+        },
+        DynamicField: {
+            name: DynamicField.$type,
+            properties: {
+                name: {
+                    name: DynamicField.name
+                }
+            },
+            superTypes: []
         },
         Expression: {
             name: Expression.$type,
@@ -838,40 +856,21 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             },
             superTypes: [Expression.$type]
         },
-        StateDecl: {
-            name: StateDecl.$type,
+        UsingDecl: {
+            name: UsingDecl.$type,
             properties: {
                 fields: {
-                    name: StateDecl.fields,
+                    name: UsingDecl.fields,
                     defaultValue: []
                 }
             },
             superTypes: [Declaration.$type]
         },
-        StateField: {
-            name: StateField.$type,
+        UsingField: {
+            name: UsingField.$type,
             properties: {
                 name: {
-                    name: StateField.name
-                }
-            },
-            superTypes: []
-        },
-        StaticDecl: {
-            name: StaticDecl.$type,
-            properties: {
-                fields: {
-                    name: StaticDecl.fields,
-                    defaultValue: []
-                }
-            },
-            superTypes: [Declaration.$type]
-        },
-        StaticField: {
-            name: StaticField.$type,
-            properties: {
-                name: {
-                    name: StaticField.name
+                    name: UsingField.name
                 }
             },
             superTypes: []

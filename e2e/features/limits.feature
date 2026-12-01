@@ -130,7 +130,7 @@ Feature: Limits — a legal program of a large shape still runs
   Scenario: a call fan-out through a function with an argument
     Given the program:
       """
-      state { s }
+      dynamic { s }
       let f0 a = a
       let f1 a = f0(a) + f0(a) + f0(a) + f0(a)
       let f2 a = f1(a) + f1(a) + f1(a) + f1(a)
@@ -145,7 +145,7 @@ Feature: Limits — a legal program of a large shape still runs
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 1 |
     Then in frame "f", y is 262144
 
@@ -156,12 +156,12 @@ Feature: Limits — a legal program of a large shape still runs
   Scenario Outline: a right-nested form two hundred deep
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = <expression>
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 0 |
     Then in frame "f", y is <value>
     Given the program:
@@ -184,13 +184,13 @@ Feature: Limits — a legal program of a large shape still runs
   Scenario: a WHEN condition two hundred parentheses deep
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = 1
       WHEN ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((s == 0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) { y = 2 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 0 |
     Then in frame "f", y is 2
 
@@ -217,7 +217,7 @@ Feature: Limits — a legal program of a large shape still runs
   Scenario: a hundred fields, a hundred properties and a hundred WHEN blocks on one target
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field f0 = 0
       out field f1 = 1
       out field f2 = 2
@@ -423,7 +423,7 @@ Feature: Limits — a legal program of a large shape still runs
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | 50 |
     Then in frame "f", f0 is 0
     And in frame "f", f99 is 99

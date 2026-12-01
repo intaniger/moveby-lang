@@ -115,7 +115,7 @@ columns are what the name is declared as.
 | a `let … in` body | | | | | | | | | | |
 
 Add a second table for a name with two declarations that compete: a sibling and a field with one
-spelling, a local and a state field, and the rest. Then repeat both tables for the call form
+spelling, a local and a dynamic input, and the rest. Then repeat both tables for the call form
 `name(…)` and for the dotted form `object.property`. Section 07 of the handbook gives the rules.
 
 ---
@@ -152,7 +152,7 @@ Every place that declares or reads a name gets these classes:
 
 **The inherited names are the class that finds the most defects here.** The compiler and the
 evaluator keep their tables in plain JavaScript objects and maps. Probe every table that a name
-reaches: outputs, properties, static inputs, state fields, functions, builtins and frame keys.
+reaches: outputs, properties, using inputs, dynamic inputs, functions, builtins and frame keys.
 A defect found in one table is probed in all the others, and each one is a separate row.
 
 ### 3.3 Syntax shape
@@ -160,7 +160,7 @@ A defect found in one table is probed in all the others, and each one is a separ
 For each form, start from one valid program. Then break it one way at a time:
 
 - a missing part (no `else`, no value, no closing brace);
-- an empty list where the grammar needs one item (`state { }`, `text()`);
+- an empty list where the grammar needs one item (`dynamic { }`, `text()`);
 - a trailing separator, and a missing separator;
 - a token of the wrong class in a slot (an expression where a literal must stand);
 - an unterminated string and an unterminated block comment;

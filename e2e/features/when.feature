@@ -3,7 +3,7 @@ Feature: WHEN — an override applies while its condition holds
   Background:
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field camera = 2
       object hello = text("HELLO") { alpha = 0, height = 7 }
       WHEN position > 20 { hello.alpha = 1 }
@@ -14,7 +14,7 @@ Feature: WHEN — an override applies while its condition holds
 
   @WHEN-01
   Scenario Outline: a property follows the condition on each side of its edge
-    When frame "f" is drawn with state:
+    When frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", hello.alpha is <alpha>
     And in frame "f", camera is <camera>
@@ -36,11 +36,11 @@ Feature: WHEN — an override applies while its condition holds
 
   @WHEN-02
   Scenario: the value resets when the condition turns false again
-    When frame "before" is drawn with state:
+    When frame "before" is drawn with dynamic:
       | position | 0 |
-    And frame "during" is drawn with state:
+    And frame "during" is drawn with dynamic:
       | position | 40 |
-    And frame "after" is drawn with state:
+    And frame "after" is drawn with dynamic:
       | position | 0 |
     Then in frame "during", hello.alpha is 0.5
     And frames "before" and "after" are equal
@@ -49,13 +49,13 @@ Feature: WHEN — an override applies while its condition holds
   Scenario Outline: only the value 0 is false
     Given the program:
       """
-      state { c }
+      dynamic { c }
       out field y = 1
       WHEN c { y = 2 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | c | <condition> |
     Then in frame "f", y is <value>
 
@@ -134,14 +134,14 @@ Feature: WHEN — an override applies while its condition holds
   Scenario: a reader of an overridden output sees the override
     Given the program:
       """
-      state { c }
+      dynamic { c }
       out field a = 1
       out field b = a * 10
       WHEN c { a = 2 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | c | 1 |
     Then in frame "f", a is 2
     And in frame "f", b is 20
@@ -162,12 +162,12 @@ Feature: WHEN — an override applies while its condition holds
   Scenario: a WHEN sets a property of an object with a name kind and leaves $kind alone
     Given the program:
       """
-      static input { tree }
+      using { tree }
       object o = tree { v = 1 }
       WHEN 1 { o.v = 2 }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | tree | 9 |
     And frame "f" is drawn
     Then in frame "f", o.v is 2
@@ -177,9 +177,9 @@ Feature: WHEN — an override applies while its condition holds
   Scenario Outline: a target must name an output that exists
     Given the program:
       """
-      state { s }
+      dynamic { s }
       let g = 1
-      static input { k }
+      using { k }
       out field y = 1
       object o = text("o") { v = 1 }
       WHEN 1 { <target> = 2 }
@@ -269,7 +269,7 @@ Feature: WHEN — an override applies while its condition holds
   Scenario: readers before and after an overridden output both see the override
     Given the program:
       """
-      state { c }
+      dynamic { c }
       out field before = a + 1
       out field a = 1
       out field after = a * 10
@@ -277,9 +277,9 @@ Feature: WHEN — an override applies while its condition holds
       """
     When the program is compiled
     And the program is initialised
-    And frame "on" is drawn with state:
+    And frame "on" is drawn with dynamic:
       | c | 1 |
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | c | 0 |
     Then in frame "on", before is 3
     And in frame "on", after is 20
@@ -289,17 +289,17 @@ Feature: WHEN — an override applies while its condition holds
   # Handbook §02: a WHEN condition and value resolve outside every object block. Each top-level
   # name reads as it reads anywhere else.
   @WHEN-15
-  Scenario Outline: a WHEN condition and value read a static input, a field and another object
+  Scenario Outline: a WHEN condition and value read a using input, a field and another object
     Given the program:
       """
-      static input { k }
+      using { k }
       out field a = 4
       object p = text("p") { v = 6 }
       out field y = 1
       WHEN <condition> { y = <value> }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | k | 3 |
     And frame "f" is drawn
     Then in frame "f", y is <result>

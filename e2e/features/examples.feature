@@ -9,7 +9,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "ramp"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | <s> |
     Then in frame "f", ramp is <value>
 
@@ -27,7 +27,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "ramp"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | s | <s> |
     Then in frame "f", ramp is about <value>
 
@@ -43,7 +43,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "projectile"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | t | <t> |
     Then in frame "f", height is 2
 
@@ -59,7 +59,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "projectile"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | t | <t> |
     Then in frame "f", height is about <height>
 
@@ -74,7 +74,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "scene"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | t | <t> |
     Then in frame "f", sun.$kind is "text"
     And in frame "f", sun.$args is ["SUN"]
@@ -98,7 +98,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "interpolate"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", lift is <lift>
     And in frame "f", drop is about <drop>
@@ -122,7 +122,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "oscillate"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | time | <time> |
     Then in frame "f", bobber.y is <y>
 
@@ -144,7 +144,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "oscillate"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | time | <time> |
     Then in frame "f", floater.y is <y>
 
@@ -158,7 +158,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "oscillate"
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | time | <time> |
     Then in frame "f", floater.y is about <y>
 
@@ -181,15 +181,15 @@ Feature: Examples — each program in `examples/` gives the values its source st
     Given the example "delta"
     When the program is compiled
     And the program is initialised
-    And frame "f0" is drawn with state:
+    And frame "f0" is drawn with dynamic:
       | time | 0 |
-    And frame "f2" is drawn with state:
+    And frame "f2" is drawn with dynamic:
       | time | 2 |
-    And frame "f3" is drawn with state:
+    And frame "f3" is drawn with dynamic:
       | time | 3 |
-    And frame "f4" is drawn with state:
+    And frame "f4" is drawn with dynamic:
       | time | 4 |
-    And frame "f5" is drawn with state:
+    And frame "f5" is drawn with dynamic:
       | time | 5 |
     Then in frame "f0", clock is 0
     And in frame "f0", walk is 0

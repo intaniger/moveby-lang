@@ -2,7 +2,7 @@
 //
 // Seven stages. Each one names what it rejects, because every error in this language is a
 // compile-time error — the runtime's only run-time faults are an input record that is too short
-// and a static value missing at init.
+// and a using value missing at init.
 //
 //   1. collect    gather the input record, the outputs, and the functions
 //   2. resolve    give every name one target, per expression, with its scope
@@ -19,20 +19,21 @@
 // shape that runs; `.claude/tasks/fold.md` states the rules, and `src/fold.ts` applies them.
 
 import type {
+    DynamicDecl,
     Expression,
     FieldDecl,
     FunDecl,
     Interpolate,
     ObjectDecl,
     Program as AstProgram,
-    StateDecl,
-    StaticDecl,
+    UsingDecl,
     WhenDecl,
 } from './generated/ast.js';
 import {
     isBinary,
     isCall,
     isDelta,
+    isDynamicDecl,
     isFunDecl,
     isFieldDecl,
     isIfElse,
@@ -44,8 +45,7 @@ import {
     isNumberLiteral,
     isObjectDecl,
     isRef,
-    isStateDecl,
-    isStaticDecl,
+    isUsingDecl,
     isWhenDecl,
 } from './generated/ast.js';
 import { foldStage } from './fold.js';
@@ -54,7 +54,7 @@ import { foldStage } from './fold.js';
 
 export type Op =
     | { op: 'Push'; value: number }
-    | { op: 'LoadState'; index: number }
+    | { op: 'LoadInput'; index: number }
     | { op: 'LoadLocal'; index: number }
     | { op: 'StoreLocal'; index: number }
     | { op: 'Call'; target: number; arity: number; fpDelta: number }
@@ -86,8 +86,8 @@ export interface FieldOutput {
     func: number;
     /**
      * The read-set of this leaf: every slot of the input record its code can read, in
-     * ascending order and each once. A leaf reads the record only through `LoadState`, so the
-     * set holds the slots of its own `LoadState`s and of those in every function it calls,
+     * ascending order and each once. A leaf reads the record only through `LoadInput`, so the
+     * set holds the slots of its own `LoadInput`s and of those in every function it calls,
      * through any depth, in either arm of every branch.
      *
      * `Instance.draw` runs a leaf again only when a slot in its read-set changed
@@ -108,7 +108,7 @@ export interface ObjectPropertyLeaf {
 
 /** The kind of an object, as the output table carries it. */
 export type ObjectKind =
-    | { type: 'name'; /** The static input's wire slot; its value is `$kind` in every frame. */ slot: number }
+    | { type: 'name'; /** The using input's wire slot; its value is `$kind` in every frame. */ slot: number }
     | { type: 'call'; /** The call's name; it is `$kind` in every frame. */ name: string; /** The literal arguments, as the author wrote them. */ args: (number | string)[] };
 
 /** One object output: a named record of properties, one leaf per property. */
@@ -124,18 +124,18 @@ export type OutputEntry = FieldOutput | ObjectOutput;
 export interface Bytecode {
     code: Op[];
     funcs: Func[];
-    stateArity: number;
-    /** State-field names in wire order, so a host knows what to write and in which slot. */
-    stateFields: string[];
+    recordWidth: number;
+    /** Dynamic-input names in wire order, so a host knows what to write and in which slot. */
+    dynamicFields: string[];
     /**
-     * Static-input names in wire order. They sit in the slots directly after the state
-     * fields; the host supplies their values once, at `init`.
+     * Using-input names in wire order. They sit in the slots directly after the dynamic
+     * inputs; the host supplies their values once, at `init`.
      */
-    staticInputs: string[];
+    usingInputs: string[];
     /**
      * The blocks that use `delta`, in the order the instance steps them. The snapshot slots
-     * sit directly after the static inputs, so `stateArity` is the width of the whole record:
-     * state fields, static inputs, snapshot slots.
+     * sit directly after the using inputs, so `recordWidth` is the width of the whole record:
+     * dynamic inputs, using inputs, snapshot slots.
      */
     blocks: BlockEntry[];
     /** The output table: one entry per output value, in output order. */
@@ -144,7 +144,7 @@ export interface Bytecode {
 
 /** One `(field, snapshot slot)` pair of a block that uses `delta`. */
 export interface DeltaField {
-    /** The state field's name, as the author wrote it. */
+    /** The dynamic input's name, as the author wrote it. */
     name: string;
     /** The field's wire slot in the record. */
     slot: number;
@@ -160,7 +160,7 @@ export interface BlockEntry {
     at: string;
     /** The block's position in the file, so a host can list snapshots in file order. */
     when: number;
-    /** One entry per distinct state field the block names with `delta`, in first-use order. */
+    /** One entry per distinct dynamic input the block names with `delta`, in first-use order. */
     fields: DeltaField[];
 }
 
@@ -182,7 +182,7 @@ export interface FieldManifestOutput {
 export interface ObjectManifestOutput {
     name: string;
     type: 'object';
-    /** A bare kind names a static input; a call kind carries its literal arguments. */
+    /** A bare kind names a using input; a call kind carries its literal arguments. */
     kind: { name: string; args?: (number | string)[] };
     /** Property names in declaration order. */
     properties: string[];
@@ -197,8 +197,8 @@ export type ManifestOutput = FieldManifestOutput | ObjectManifestOutput;
  * the kind names, the required properties, the assets. The language checks none of that.
  */
 export interface Manifest {
-    state: string[];
-    static: string[];
+    dynamic: string[];
+    using: string[];
     outputs: ManifestOutput[];
     /**
      * Each `delta` block as `{ index, at }`, in file order. `index` is the key a
@@ -224,7 +224,7 @@ export interface Range {
 export type LinkKind =
     /** An output field read by name, a sibling, or a dotted read; `path` is the leaf's name. */
     | 'leaf'
-    /** A static input, or a state field; the target tells which. */
+    /** A using input, or a dynamic input; the target tells which. */
     | 'input'
     /** A parameter, or a `let … in` binding. */
     | 'local'
@@ -408,7 +408,7 @@ interface DeltaBlock {
 
 /**
  * Collect the blocks that use `delta`, in file order, and hand out their snapshot slots.
- * `base` is the first free slot of the record — directly after the static inputs — so a
+ * `base` is the first free slot of the record — directly after the using inputs — so a
  * program with no `delta` gains no slot and its record keeps its old width.
  */
 function collectDeltaBlocks(
@@ -541,9 +541,9 @@ const ZERO: Resolved = { kind: 'zero' };
 
 /** Every top-level name, in one namespace, with its wire slot or declaration. */
 interface Symbols {
-    /** State fields and static inputs, keyed by name, valued by wire slot. */
+    /** Dynamic inputs and using inputs, keyed by name, valued by wire slot. */
     inputs: Map<string, number>;
-    /** How many of the leading wire slots are state fields; the rest are static inputs. */
+    /** How many of the leading wire slots are dynamic inputs; the rest are using inputs. */
     stateWidth: number;
     funcs: Map<string, FunDecl>;
     /** Field-output names; each is also the name of its leaf. */
@@ -571,9 +571,9 @@ interface WalkScope {
  * walk reads this table beside every `targets.set`, so a link's target is the declaration.
  */
 interface DeclSpans {
-    /** A state field's ID inside `state { … }`. */
+    /** A dynamic input's ID inside `dynamic { … }`. */
     state: Map<string, Range>;
-    /** A static input's ID inside `static input { … }`. */
+    /** A using input's ID inside `using { … }`. */
     static: Map<string, Range>;
     /** A field output's ID in its `out field` line. */
     outputs: Map<string, Range>;
@@ -698,27 +698,27 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     const fold = options.fold ?? true;
 
     // ── 1. collect ──────────────────────────────────────────────────────────
-    const stateDecls = ast.declarations.filter(isStateDecl) as StateDecl[];
-    if (stateDecls.length > 1) {
-        errors.push({ message: 'more than one `state` declaration' });
+    const dynamicDecls = ast.declarations.filter(isDynamicDecl) as DynamicDecl[];
+    if (dynamicDecls.length > 1) {
+        errors.push({ message: 'more than one `dynamic` declaration' });
     }
-    const stateFields = stateDecls[0]?.fields.map((f) => f.name) ?? [];
-    duplicates(stateFields).forEach((n) =>
-        errors.push({ message: `duplicate state field \`${n}\``, at: n }),
+    const dynamicFields = dynamicDecls[0]?.fields.map((f) => f.name) ?? [];
+    duplicates(dynamicFields).forEach((n) =>
+        errors.push({ message: `duplicate dynamic input \`${n}\``, at: n }),
     );
-    stateFields.forEach((n) => rejectConstantName(errors, n, 'a state field'));
+    dynamicFields.forEach((n) => rejectConstantName(errors, n, 'a dynamic input'));
 
-    const staticDecls = ast.declarations.filter(isStaticDecl) as StaticDecl[];
-    if (staticDecls.length > 1) {
-        errors.push({ message: 'more than one `static input` declaration' });
+    const usingDecls = ast.declarations.filter(isUsingDecl) as UsingDecl[];
+    if (usingDecls.length > 1) {
+        errors.push({ message: 'more than one `using` declaration' });
     }
-    const staticInputs = staticDecls[0]?.fields.map((f) => f.name) ?? [];
-    duplicates(staticInputs).forEach((n) =>
-        errors.push({ message: `duplicate static input \`${n}\``, at: n }),
+    const usingInputs = usingDecls[0]?.fields.map((f) => f.name) ?? [];
+    duplicates(usingInputs).forEach((n) =>
+        errors.push({ message: `duplicate using input \`${n}\``, at: n }),
     );
-    staticInputs.forEach((n) => rejectConstantName(errors, n, 'a static input'));
-    // The whole input record, in wire order: state fields first, then static inputs.
-    const inputWidth = stateFields.length + staticInputs.length;
+    usingInputs.forEach((n) => rejectConstantName(errors, n, 'a using input'));
+    // The whole input record, in wire order: dynamic inputs first, then using inputs.
+    const inputWidth = dynamicFields.length + usingInputs.length;
 
     const fields = ast.declarations.filter(isFieldDecl) as FieldDecl[];
     duplicates(fields.map((f) => f.name)).forEach((n) =>
@@ -759,8 +759,8 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
 
     // One top-level namespace. Inputs, outputs and functions cannot share a name.
     duplicates([
-        ...stateFields,
-        ...staticInputs,
+        ...dynamicFields,
+        ...usingInputs,
         ...fields.map((f) => f.name),
         ...objects.map((o) => o.name),
         ...funcs.map((f) => f.name),
@@ -768,19 +768,19 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         errors.push({
             message:
                 `\`${n}\` is declared more than once. ` +
-                'moveby-lang has one top-level namespace: state fields, static inputs, outputs and `let` functions share it.',
+                'moveby-lang has one top-level namespace: dynamic inputs, using inputs, outputs and `let` functions share it.',
             at: n,
         }),
     );
 
-    // The kind of an object: a bare name must be a declared static input; a call names its
+    // The kind of an object: a bare name must be a declared using input; a call names its
     // kind and the language does not check it.
     for (const o of objects) {
-        if (isNameKind(o.kind) && !staticInputs.includes(o.kind.name)) {
+        if (isNameKind(o.kind) && !usingInputs.includes(o.kind.name)) {
             errors.push({
                 message:
-                    `\`${o.kind.name}\` is not a declared static input. ` +
-                    'A bare kind names a static input: declare it with `static input { ' +
+                    `\`${o.kind.name}\` is not a declared using input. ` +
+                    'A bare kind names a using input: declare it with `using { ' +
                     o.kind.name + ' }`.',
                 at: o.name,
             });
@@ -835,13 +835,13 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     // ── 2 + 4. resolve every unit, with its own scope ────────────────────────
     const symbols: Symbols = {
         inputs: new Map(),
-        stateWidth: stateFields.length,
+        stateWidth: dynamicFields.length,
         funcs: byName,
         fields: new Set(fields.map((f) => f.name)),
         objects: new Map(objects.map((o) => [o.name, new Set(o.properties.map((p) => p.name))])),
     };
-    stateFields.forEach((n, i) => symbols.inputs.set(n, i));
-    staticInputs.forEach((n, j) => symbols.inputs.set(n, stateFields.length + j));
+    dynamicFields.forEach((n, i) => symbols.inputs.set(n, i));
+    usingInputs.forEach((n, j) => symbols.inputs.set(n, dynamicFields.length + j));
 
     // The links side-output: where every name is declared. The resolve walk reads it beside
     // every `targets.set`, and one link per resolved name lands in `table.links`.
@@ -856,8 +856,8 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         },
         links: [],
     };
-    stateDecls[0]?.fields.forEach((f) => putSpan(table.spans.state, f.name, propertySpan(f, 'name')));
-    staticDecls[0]?.fields.forEach((f) =>
+    dynamicDecls[0]?.fields.forEach((f) => putSpan(table.spans.state, f.name, propertySpan(f, 'name')));
+    usingDecls[0]?.fields.forEach((f) =>
         putSpan(table.spans.static, f.name, propertySpan(f, 'name')),
     );
     fields.forEach((f) => putSpan(table.spans.outputs, f.name, propertySpan(f, 'name')));
@@ -870,7 +870,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     funcs.forEach((f) => putSpan(table.spans.funcs, f.name, propertySpan(f, 'name')));
 
     // The blocks that use `delta`, in file order before the sort below, with their snapshot
-    // slots. Slot 0 of the snapshot region sits directly after the static inputs. The units
+    // slots. Slot 0 of the snapshot region sits directly after the using inputs. The units
     // resolve against the table, so this runs first.
     let deltaBlocks = collectDeltaBlocks(
         whens,
@@ -943,7 +943,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     }
 
     /**
-     * The reach walk behind the warning: which state fields does each block's condition
+     * The reach walk behind the warning: which dynamic inputs does each block's condition
      * read?
      *
      * The read relation reaches: it starts at the condition of every block that uses
@@ -1195,8 +1195,8 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     const reads = readSets(code, layout);
 
     const manifest: Manifest = {
-        state: stateFields,
-        static: staticInputs,
+        dynamic: dynamicFields,
+        using: usingInputs,
         outputs: outputDecls.map((d) => {
             const at = `${fileOf(ast)}:${(d.$cstNode?.range.start.line ?? 0) + 1}`;
             return isFieldDecl(d)
@@ -1228,10 +1228,10 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         bytecode: {
             code,
             funcs: layout,
-            // The width of the whole record: state fields, static inputs, snapshot slots.
-            stateArity: inputWidth + snapshotCount,
-            stateFields,
-            staticInputs,
+            // The width of the whole record: dynamic inputs, using inputs, snapshot slots.
+            recordWidth: inputWidth + snapshotCount,
+            dynamicFields,
+            usingInputs,
             blocks: deltaBlocks.map((b) => ({
                 cond: funcIndex.get(`$when_${b.index}`)!,
                 at: b.at,
@@ -1252,8 +1252,8 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                           kind: isNameKind(d.kind)
                               ? {
                                     type: 'name' as const,
-                                    // The wire slot: after the state fields.
-                                    slot: stateFields.length + staticInputs.indexOf(d.kind.name),
+                                    // The wire slot: after the dynamic inputs.
+                                    slot: dynamicFields.length + usingInputs.indexOf(d.kind.name),
                                 }
                               : {
                                     type: 'call' as const,
@@ -1384,7 +1384,7 @@ function resolveUnit(
             }
             const input = symbols.inputs.get(e.name);
             if (input !== undefined) {
-                // The wire inputs are the state fields first, then the static inputs; each
+                // The wire inputs are the dynamic inputs first, then the using inputs; each
                 // read links the declaration it names.
                 record(
                     table,
@@ -1544,8 +1544,8 @@ function resolveUnit(
             if (operand.property !== undefined) {
                 errors.push({
                     message:
-                        `\`delta\` takes a bare state-field name: \`${operand.name}.${operand.property}\` ` +
-                        'names an object\'s property. moveby-lang snapshots one field of the state record.',
+                        `\`delta\` takes a bare dynamic-input name: \`${operand.name}.${operand.property}\` ` +
+                        'names an object\'s property. moveby-lang snapshots one input of the dynamic record.',
                     at: `${operand.name}.${operand.property}`,
                 });
                 targets.set(e, ZERO);
@@ -1554,18 +1554,18 @@ function resolveUnit(
             const slot = symbols.inputs.get(operand.name);
             if (slot === undefined || slot >= symbols.stateWidth) {
                 const what =
-                    slot === undefined ? 'is not a declared state field' : 'is a static input';
+                    slot === undefined ? 'is not a declared dynamic input' : 'is a using input';
                 errors.push({
                     message:
-                        `\`delta ${operand.name}\` must name a state field: \`${operand.name}\` ${what}. ` +
-                        'moveby-lang snapshots one field of the state record the host writes each frame.',
+                        `\`delta ${operand.name}\` must name a dynamic input: \`${operand.name}\` ${what}. ` +
+                        'moveby-lang snapshots one input of the dynamic record the host writes each frame.',
                     at: operand.name,
                 });
                 targets.set(e, ZERO);
                 return;
             }
             targets.set(e, { kind: 'delta', slot, snap: block.slots.get(operand.name)! });
-            // The field's bare name resolves too: it links to its ID in `state { … }`.
+            // The field's bare name resolves too: it links to its ID in `dynamic { … }`.
             record(
                 table,
                 propertySpan(operand, 'name'),
@@ -1857,7 +1857,7 @@ function emitFunction(
                     code.push({ op: 'LoadLocal', index: t.slot });
                     return;
                 case 'input':
-                    code.push({ op: 'LoadState', index: t.slot });
+                    code.push({ op: 'LoadInput', index: t.slot });
                     return;
                 case 'leaf':
                     emitCall(t.name, 0);
@@ -1929,8 +1929,8 @@ function emitFunction(
             const t = targets.get(e)!;
             if (t.kind === 'delta') {
                 // The field now, minus the field at the rising edge: both live in the record.
-                code.push({ op: 'LoadState', index: t.slot });
-                code.push({ op: 'LoadState', index: t.snap });
+                code.push({ op: 'LoadInput', index: t.slot });
+                code.push({ op: 'LoadInput', index: t.snap });
                 code.push({ op: 'Sub' });
             } else {
                 code.push({ op: 'Push', value: 0 }); // resolve already reported the fault
@@ -1987,7 +1987,7 @@ function duplicates(names: string[]): string[] {
 }
 
 /**
- * The read-set of every function, by its index in `funcs`: the slots its own `LoadState`
+ * The read-set of every function, by its index in `funcs`: the slots its own `LoadInput`
  * instructions name, and those of every function it calls, in either arm of every branch. A
  * leaf's read-set is its function's (`FieldOutput.reads`).
  *
@@ -2005,7 +2005,7 @@ function readSets(code: Op[], funcs: Func[]): number[][] {
         callees[i] = [];
         for (let pc = f.entry; pc < f.entry + f.len; pc++) {
             const instr = code[pc];
-            if (instr.op === 'LoadState') own[i].add(instr.index);
+            if (instr.op === 'LoadInput') own[i].add(instr.index);
             else if (instr.op === 'Call') callees[i].push(indexOfEntry.get(instr.target)!);
         }
     });

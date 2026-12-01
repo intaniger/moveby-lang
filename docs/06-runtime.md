@@ -189,7 +189,7 @@ One call of `let main = if s < 10 then 1 else 2`, with `s = 30`. The bytecode is
 
 | pc | instruction | stack after | top | what happened |
 |----|-------------|-------------|-----|---------------|
-| 0 | `LoadState(0)` | `[30.0]` | 1 | read `s` from the record |
+| 0 | `LoadInput(0)` | `[30.0]` | 1 | read `s` from the record |
 | 1 | `Push(10)` | `[30.0, 10.0]` | 2 | — |
 | 2 | `Lt` | `[0.0]` | 1 | 30 < 10 is false, so `0.0` |
 | 3 | `JumpIfFalse(6)` | `[]` | 0 | pops the test; it is false, so `pc` becomes 6 |
@@ -234,8 +234,8 @@ would be a Rust panic, not memory corruption — so a wrong proof is loud, not s
 
 ```rust
 pub fn eval(&self, state: &[f32]) -> Result<f32, EvalError> {
-    if state.len() < self.program.state_arity as usize {
-        return Err(EvalError::StateTooShort);
+    if state.len() < self.program.record_width as usize {
+        return Err(EvalError::InputTooShort);
     }
     Ok(run(&self.program, state))
 }
@@ -245,9 +245,9 @@ pub fn eval(&self, state: &[f32]) -> Result<f32, EvalError> {
 
 | Code | When | Why it cannot be proven away |
 |------|------|------------------------------|
-| `state_too_short` | The caller passed fewer fields than the program declares | The record arrives at **call** time. `verify` sees the program, not the call. |
+| `input_too_short` | The caller passed fewer fields than the program declares | The record arrives at **call** time. `verify` sees the program, not the call. |
 
-Proof A already checked that every `LoadState(i)` has `i < state_arity`. So one length check at
+Proof A already checked that every `LoadInput(i)` has `i < record_width`. So one length check at
 the top of `eval` covers every read in the whole program, and `run` needs no per-read guard.
 
 ---
@@ -296,7 +296,7 @@ output. `runtime/src/eval.rs`
 
 ```rust
 let mut snaps = Snapshots::new();          // the host keeps it between frames
-let mut record = vec![0.0; state_arity];   // [ state | static | room for snapshot slots ]
+let mut record = vec![0.0; record_width];   // [ dynamic | using | room for snapshot slots ]
 loop {
     record[0] = read_state_from_the_page();
     v.step(&mut record, &mut snaps)?;
@@ -314,7 +314,7 @@ block is off, because every `delta` read sits behind the block's own condition.
 
 `Snapshots` is fixed memory: one flag per block, one stored value per snapshot slot, private
 fields, `reset()` and read accessors. `step` allocates nothing, and its only failure is a record
-that is too short — `StateTooShort`, the same one error `eval` has. Every index it touches is in
+that is too short — `InputTooShort`, the same one error `eval` has. Every index it touches is in
 range because the block-table check passed (Part 5 §05).
 
 The TypeScript instance at `src/evaluate.ts` does the same step inside `draw`, and holds the
@@ -332,7 +332,7 @@ record of the frame before, and the last value of each leaf.
 
 ```
 draw(state)
-  ├─ record     = declared state fields | static values | snapshot slots
+  ├─ record     = declared dynamic inputs | using values | snapshot slots
   ├─ step       (§09, a `delta` program only) — before the change test
   ├─ changed[i] = !Object.is(record[i], last[i])
   └─ for each leaf, in output order:
@@ -366,7 +366,7 @@ The cost is one `Object.is` per input slot, one test per leaf and three counters
 every frame. A host pays it also when it never reads the counts and gains no skip.
 
 The Rust runtime has the read-set and no cache. `Verified::reads(output)` gives a `SlotSet`: a
-bit per slot, in four words, because `LoadState`'s index is one byte wide. The walk reads the
+bit per slot, in four words, because `LoadInput`'s index is one byte wide. The walk reads the
 verified code only, on two fixed sets, and allocates nothing. The runtime never takes a set from
 the `Program`: bytecode may arrive from a source it does not control, and a set that missed a
 slot would make a host keep a stale value. A Rust host evaluates one output per call, so it

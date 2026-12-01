@@ -293,7 +293,7 @@ Euclidean remainder, so a negative `phase` folds instead of escaping — a trunc
 would leave the triangle outside its amplitude. The engine's two waves:
 
 ```moveby-lang
-state { time }
+dynamic { time }
 
 // 0 at u = 0, peak at 0.25, trough at 0.75 — the engine's Triangle.
 let osc_triangle time amp period phase =
@@ -315,7 +315,7 @@ object floater = text("FLOAT") {
 
 Three facts carry the recipe:
 
-- **`time` is a `state` field the host writes.** The language gets no clock. The working
+- **`time` is a `dynamic` input the host writes.** The language gets no clock. The working
   program is `examples/oscillate.moveby`, and the differential harness sweeps it over
   `[-10, 10]`, across zero in the fold.
 - **The fold makes the wave seamless.** Both waves give the same value at `u = 0` and at

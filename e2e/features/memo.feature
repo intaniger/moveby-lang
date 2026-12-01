@@ -14,14 +14,14 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: +0 to -0 is a change, so the leaf that reads the slot runs again
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field inv = 1 / s
       """
     When the program is compiled
     And the program is initialised
-    And frame "pos" is drawn with state:
+    And frame "pos" is drawn with dynamic:
       | s | 0 |
-    And frame "neg" is drawn with state:
+    And frame "neg" is drawn with dynamic:
       | s | -0 |
     Then in frame "pos", inv is Infinity
     And in frame "neg", inv is -Infinity
@@ -31,14 +31,14 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: NaN to NaN is not a change, and the skipped leaf still gives NaN
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s + 1
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | NaN |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | NaN |
     Then in frame "one", y is NaN
     And in frame "two", y is NaN
@@ -49,17 +49,17 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a change in one slot keeps the leaf that does not read it, and moves the leaves that do
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field x = a * 10
       out field y = b * 10
       out field z = a + b
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | a | 1 |
       | b | 2 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | a | 1 |
       | b | 5 |
     Then in frame "two", x is 10
@@ -73,15 +73,15 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a field that reads a field of the changed slot follows it
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field a = s + 1
       out field b = a * 2
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 3 |
     Then in frame "one", b is 4
     And in frame "two", a is 4
@@ -94,22 +94,22 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a WHEN whose condition reads a slot the body does not
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = a
       WHEN b > 0 { y = a + 100 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | a | 1 |
       | b | 0 |
-    And frame "on" is drawn with state:
+    And frame "on" is drawn with dynamic:
       | a | 1 |
       | b | 1 |
-    And frame "off again" is drawn with state:
+    And frame "off again" is drawn with dynamic:
       | a | 1 |
       | b | 0 |
-    And frame "still off" is drawn with state:
+    And frame "still off" is drawn with dynamic:
       | a | 1 |
       | b | 0 |
     Then in frame "off", y is 1
@@ -122,19 +122,19 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a let that reads a slot the field's own expression does not
     Given the program:
       """
-      state { t, u }
+      dynamic { t, u }
       let g a = a + t
       out field y = g(1)
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | t | 1 |
       | u | 0 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | t | 5 |
       | u | 0 |
-    And frame "three" is drawn with state:
+    And frame "three" is drawn with dynamic:
       | t | 5 |
       | u | 1 |
     Then in frame "two", y is 6
@@ -147,21 +147,21 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a slot read only in the then arm is in the set, so the arm shows the new value
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = if a > 0 then b else 0
       """
     When the program is compiled
     And the program is initialised
-    And frame "else" is drawn with state:
+    And frame "else" is drawn with dynamic:
       | a | -1 |
       | b | 2 |
-    And frame "else, b changed" is drawn with state:
+    And frame "else, b changed" is drawn with dynamic:
       | a | -1 |
       | b | 7 |
-    And frame "then" is drawn with state:
+    And frame "then" is drawn with dynamic:
       | a | 1 |
       | b | 7 |
-    And frame "then again" is drawn with state:
+    And frame "then again" is drawn with dynamic:
       | a | 1 |
       | b | 7 |
     Then in frame "else", y is 0
@@ -174,18 +174,18 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a property that reads a sibling of the changed slot follows it
     Given the program:
       """
-      state { s, t }
+      dynamic { s, t }
       object o = text("o") { a = s, b = a + t }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
       | t | 10 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 2 |
       | t | 10 |
-    And frame "again" is drawn with state:
+    And frame "again" is drawn with dynamic:
       | s | 2 |
       | t | 10 |
     Then in frame "two", o.a is 2
@@ -198,15 +198,15 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: the same state twice gives each leaf one run, one skip and no call
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field x = s + 1
       out field y = s * 2
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 3 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 3 |
     Then in frame "one", x is 4
     And in frame "two", y is 6
@@ -217,16 +217,16 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: only one slot changes, so its leaf runs again and the other is skipped
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field x = a
       out field y = b
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | a | 1 |
       | b | 2 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | a | 1 |
       | b | 5 |
     Then in frame "two", x is 1
@@ -240,16 +240,16 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a changed leaf reads an unchanged leaf without running it
     Given the program:
       """
-      state { s, t }
+      dynamic { s, t }
       out field a = s
       out field b = a + t
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
       | t | 1 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 1 |
       | t | 5 |
     Then in frame "one", b is 2
@@ -266,18 +266,18 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a skipped leaf gives back the -0 it stored
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s * 0
       """
     When the program is compiled
     And the program is initialised
-    And frame "pos" is drawn with state:
+    And frame "pos" is drawn with dynamic:
       | s | 2 |
-    And frame "neg" is drawn with state:
+    And frame "neg" is drawn with dynamic:
       | s | -2 |
-    And frame "neg again" is drawn with state:
+    And frame "neg again" is drawn with dynamic:
       | s | -2 |
-    And frame "pos again" is drawn with state:
+    And frame "pos again" is drawn with dynamic:
       | s | 2 |
     Then in frame "neg", y is -0
     And in frame "neg again", y is -0
@@ -289,18 +289,18 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: the same infinity twice is not a change, and neither infinity is the other
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s * 2
       """
     When the program is compiled
     And the program is initialised
-    And frame "minus" is drawn with state:
+    And frame "minus" is drawn with dynamic:
       | s | -Infinity |
-    And frame "minus again" is drawn with state:
+    And frame "minus again" is drawn with dynamic:
       | s | -Infinity |
-    And frame "plus" is drawn with state:
+    And frame "plus" is drawn with dynamic:
       | s | Infinity |
-    And frame "nan" is drawn with state:
+    And frame "nan" is drawn with dynamic:
       | s | NaN |
     Then in frame "minus", y is -Infinity
     And in frame "plus", y is Infinity
@@ -313,16 +313,16 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: stats holds a leaf named constructor and one named __proto__ as own keys
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field constructor = s + 1
       out field __proto__ = s * 2
       object o = text("o") { __proto__ = s * 3 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 2 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 2 |
     Then in frame "two", constructor is 3
     And in frame "two", __proto__ is 4
@@ -339,21 +339,21 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a WHEN on a bare slot at NaN, -0 and 0
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = 0
       WHEN s { y = 1 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "nan" is drawn with state:
+    And frame "nan" is drawn with dynamic:
       | s | NaN |
-    And frame "nan again" is drawn with state:
+    And frame "nan again" is drawn with dynamic:
       | s | NaN |
-    And frame "nan a third time" is drawn with state:
+    And frame "nan a third time" is drawn with dynamic:
       | s | NaN |
-    And frame "minus zero" is drawn with state:
+    And frame "minus zero" is drawn with dynamic:
       | s | -0 |
-    And frame "zero" is drawn with state:
+    And frame "zero" is drawn with dynamic:
       | s | 0 |
     Then in frame "nan", y is 1
     And in frame "nan again", y is 1
@@ -367,7 +367,7 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: fifty leaves of one slot are all skipped when another slot changes
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field x1 = a + 1
       out field x2 = a + 2
       out field x3 = a + 3
@@ -422,13 +422,13 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | a | 1 |
       | b | 1 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | a | 1 |
       | b | 5 |
-    And frame "three" is drawn with state:
+    And frame "three" is drawn with dynamic:
       | a | 1 |
       | b | 5 |
     Then in frame "two", x1 is 2
@@ -444,16 +444,16 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a state seen before, but not in the frame before, runs the leaf again
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 2 |
-    And frame "three" is drawn with state:
+    And frame "three" is drawn with dynamic:
       | s | 1 |
     Then in frame "three", y is 1
     And frames "one" and "three" are equal
@@ -465,18 +465,18 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a second init runs every leaf again and starts the totals again
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field x = s + 1
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 1 |
     And x has 1 run, 1 skip and 0 calls
     And the program is initialised
-    And frame "three" is drawn with state:
+    And frame "three" is drawn with dynamic:
       | s | 1 |
     Then in frame "three", x is 2
     And x has 1 run, 0 skips and 0 calls
@@ -488,14 +488,14 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a skipped object property is in the frame, with the kind and the arguments
     Given the program:
       """
-      state { s }
+      dynamic { s }
       object o = text("o", 1) { v = s }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 2 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 2 |
     Then frames "one" and "two" are equal
     And in frame "two", o.$kind is "text"
@@ -508,17 +508,17 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a field that reads a field declared after it follows it
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field b = a * 2
       out field a = s + 1
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 3 |
-    And frame "three" is drawn with state:
+    And frame "three" is drawn with dynamic:
       | s | 3 |
     Then in frame "two", b is 8
     And in frame "three", b is 8
@@ -529,20 +529,20 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a reader of an overridden output follows the arm each frame selects
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field a = 1
       out field r = a * 10
       WHEN s > 0 { a = 2 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "on" is drawn with state:
+    And frame "on" is drawn with dynamic:
       | s | 1 |
-    And frame "on again" is drawn with state:
+    And frame "on again" is drawn with dynamic:
       | s | 2 |
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | s | -1 |
-    And frame "off again" is drawn with state:
+    And frame "off again" is drawn with dynamic:
       | s | -1 |
     Then in frame "on again", r is 20
     And in frame "off", r is 10
@@ -558,25 +558,25 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a delta leaf is skipped while its slots hold, and follows its block off and on
     Given the program:
       """
-      state { t, gate }
+      dynamic { t, gate }
       out field y = 0
       WHEN gate > 0 { y = delta t }
       """
     When the program is compiled
     And the program is initialised
-    And frame "rise" is drawn with state:
+    And frame "rise" is drawn with dynamic:
       | t | 1 |
       | gate | 1 |
-    And frame "moved" is drawn with state:
+    And frame "moved" is drawn with dynamic:
       | t | 5 |
       | gate | 1 |
-    And frame "same" is drawn with state:
+    And frame "same" is drawn with dynamic:
       | t | 5 |
       | gate | 1 |
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | t | 5 |
       | gate | 0 |
-    And frame "rise again" is drawn with state:
+    And frame "rise again" is drawn with dynamic:
       | t | 5 |
       | gate | 1 |
     Then in frame "rise", y is 0
@@ -594,17 +594,17 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a WHEN condition that reads a leaf enters it every frame, also when the leaf is skipped
     Given the program:
       """
-      state { s, t }
+      dynamic { s, t }
       out field a = s
       out field y = 0
       WHEN a > 0 { y = delta t }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | s | 1 |
       | t | 3 |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | s | 1 |
       | t | 3 |
     Then in frame "one", y is 0
@@ -620,21 +620,21 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
   Scenario: a slot read only in the else arm is in the set
     Given the program:
       """
-      state { a, b }
+      dynamic { a, b }
       out field y = if a > 0 then 0 else b
       """
     When the program is compiled
     And the program is initialised
-    And frame "then" is drawn with state:
+    And frame "then" is drawn with dynamic:
       | a | 1 |
       | b | 2 |
-    And frame "then, b changed" is drawn with state:
+    And frame "then, b changed" is drawn with dynamic:
       | a | 1 |
       | b | 7 |
-    And frame "else" is drawn with state:
+    And frame "else" is drawn with dynamic:
       | a | -1 |
       | b | 7 |
-    And frame "else, b changed" is drawn with state:
+    And frame "else, b changed" is drawn with dynamic:
       | a | -1 |
       | b | 9 |
     Then in frame "then, b changed", y is 0

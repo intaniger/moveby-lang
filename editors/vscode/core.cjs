@@ -42,9 +42,8 @@ const KEYWORDS = {
     out: 'declare a result — `out field name = expression`',
     field: 'marks an `out` declaration as a scalar field',
     object: 'declare a record of numeric properties',
-    state: 'declare the record the host supplies every frame',
-    static: 'declare values the host supplies once, at init (`static input`)',
-    input: 'the second half of a `static input` declaration',
+    dynamic: 'declare the record the host supplies every frame',
+    using: 'declare values the host supplies once, at init',
     import: 'take named functions from another file',
     from: 'the path half of an `import`',
     let: 'name a function (`let f a b = …`) or a local binding (`let x = … in …`)',
@@ -53,7 +52,7 @@ const KEYWORDS = {
     if: 'branch — `else` is mandatory',
     then: 'the true arm of an `if`',
     else: 'the false arm of an `if`',
-    delta: 'the change of a state field across a WHEN block\'s rising edge',
+    delta: 'the change of a dynamic input across a WHEN block\'s rising edge',
 };
 
 /**
@@ -68,8 +67,8 @@ function scanDeclarations(text) {
     const lines = text.split('\n');
     const scan = {
         symbols: [],
-        stateFields: [],
-        staticInputs: [],
+        dynamicFields: [],
+        usingInputs: [],
         outFields: [],
         functions: [],
         objects: [],
@@ -156,17 +155,17 @@ function scanDeclarations(text) {
         const line = lines[i];
         let m;
 
-        if ((m = /^state\s*\{/.exec(line))) {
+        if ((m = /^dynamic\s*\{/.exec(line))) {
             const { names, endLine } = namesInside(i, m[0].length);
-            scan.stateFields.push(...names);
-            scan.symbols.push({ kind: 'state', name: 'state', line: i, endLine, col: 0, end: 5, children: names.map((n) => ({ kind: 'state-field', name: n.name, line: n.line, endLine: n.line, col: n.col, end: n.end })) });
+            scan.dynamicFields.push(...names);
+            scan.symbols.push({ kind: 'dynamic', name: 'dynamic', line: i, endLine, col: 0, end: 7, children: names.map((n) => ({ kind: 'dynamic-input', name: n.name, line: n.line, endLine: n.line, col: n.col, end: n.end })) });
             continue;
         }
 
-        if ((m = /^static\s+input\s*\{/.exec(line))) {
+        if ((m = /^using\s*\{/.exec(line))) {
             const { names, endLine } = namesInside(i, m[0].length);
-            scan.staticInputs.push(...names);
-            scan.symbols.push({ kind: 'static', name: 'static input', line: i, endLine, col: 0, end: 6, children: names.map((n) => ({ kind: 'static-input', name: n.name, line: n.line, endLine: n.line, col: n.col, end: n.end })) });
+            scan.usingInputs.push(...names);
+            scan.symbols.push({ kind: 'using', name: 'using', line: i, endLine, col: 0, end: 5, children: names.map((n) => ({ kind: 'using-input', name: n.name, line: n.line, endLine: n.line, col: n.col, end: n.end })) });
             continue;
         }
 
@@ -237,8 +236,8 @@ function reservedCompletions() {
 /** The program's own names as completion entries: fields, objects, functions. */
 function docCompletions(scan) {
     const items = [];
-    for (const f of scan.stateFields) items.push({ label: f.name, kind: 'field', detail: 'state field' });
-    for (const s of scan.staticInputs) items.push({ label: s.name, kind: 'field', detail: 'static input' });
+    for (const f of scan.dynamicFields) items.push({ label: f.name, kind: 'field', detail: 'dynamic input' });
+    for (const s of scan.usingInputs) items.push({ label: s.name, kind: 'field', detail: 'using input' });
     for (const f of scan.outFields) items.push({ label: f.name, kind: 'field', detail: 'field output' });
     for (const fn of scan.functions) {
         items.push({ label: fn.name, kind: 'function', detail: fn.detail ? `let — ${fn.detail}` : 'let' });
@@ -308,8 +307,8 @@ function declaredAt(scan, line, character) {
         start: { line: n.line, character: n.col },
         end: { line: n.line, character: n.end },
     });
-    for (const f of scan.stateFields) if (hit(f)) return spanOf(f);
-    for (const f of scan.staticInputs) if (hit(f)) return spanOf(f);
+    for (const f of scan.dynamicFields) if (hit(f)) return spanOf(f);
+    for (const f of scan.usingInputs) if (hit(f)) return spanOf(f);
     for (const f of scan.outFields) if (hit(f)) return spanOf(f);
     for (const fn of scan.functions) if (hit(fn)) return spanOf(fn);
     for (const o of scan.objects) {

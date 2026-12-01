@@ -8,13 +8,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: the value holds outside the input range and moves along the line inside it
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 20..30 -> 100..200
       out field third = interpolate position: 0..3 -> 0..1
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", y is <y>
     And in frame "f", third is <third>
@@ -41,13 +41,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a reversed range runs the other way
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field backward = interpolate position: 30..20 -> 100..200
       out field down = interpolate position: 20..30 -> 200..100
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", backward is <backward>
     And in frame "f", down is <down>
@@ -73,12 +73,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: an empty input range is a step
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 20..20 -> 100..200
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", y is <y>
 
@@ -92,12 +92,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: the infinities hold at an end, and NaN gives the output end
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 20..30 -> 100..200
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", y is <y>
 
@@ -112,16 +112,16 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: every spring holds at an infinite input, and NaN gives the output end
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 20..30 -> 100..200 [<curve>]
       """
     When the program is compiled
     And the program is initialised
-    And frame "low" is drawn with state:
+    And frame "low" is drawn with dynamic:
       | position | -Infinity |
-    And frame "high" is drawn with state:
+    And frame "high" is drawn with dynamic:
       | position | Infinity |
-    And frame "nan" is drawn with state:
+    And frame "nan" is drawn with dynamic:
       | position | NaN |
     Then in frame "low", y is 100
     And in frame "high", y is 200
@@ -138,13 +138,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: the right edge reaches as far as it can, and parentheses end it
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field greedy = interpolate position: 0..1 -> 0..1 + 5
       out field grouped = (interpolate position: 0..1 -> 0..1) + 5
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 0.5 |
     Then in frame "f", greedy is 3
     And in frame "f", grouped is 5.5
@@ -153,7 +153,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: the input and the bounds read a sibling, another object and a let
     Given the program:
       """
-      state { position }
+      dynamic { position }
       let far = 30
       object tree_1 = tree(1) { z = 20 }
       object sign = text("S") {
@@ -164,7 +164,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 30 |
     Then in frame "f", sign.sibling is 0.5
     And in frame "f", sign.dotted is 4
@@ -176,7 +176,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: an interpolate inside another keeps the outer values
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field inInput = interpolate (interpolate position: 0..10 -> 0..100): 0..100 -> 1000..2000
       out field inStart = interpolate position: (interpolate 100: 0..1 -> 0..1) .. 9 -> 100..200
       out field inBound = interpolate position: 1 .. (interpolate 100: 0..1 -> 0..9) -> 100..200
@@ -185,7 +185,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 5 |
     Then in frame "f", inInput is 1500
     And in frame "f", inStart is 150
@@ -200,12 +200,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a spring inside an operand of another spring keeps the outer values
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0 .. (interpolate position + 0.5: 0..1 -> 0..100 [wobbly]) [gentle]
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 0.25 |
     Then in frame "f", y is about 105.905
 
@@ -213,13 +213,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: interpolate in a WHEN condition and value
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = 7
       WHEN interpolate position: 0..10 -> 0..1 { y = interpolate position: 0..10 -> 0..4 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", y is <y>
 
@@ -248,15 +248,15 @@ Feature: Interpolate — one range of an input maps onto a range of values
     Examples:
       | good                                                                | bad                                                                | message       |
       | let interpolated = 1 out field y = 2                                | let interpolate = 1 out field y = 2                                | interpolate   |
-      | state { interpolated } out field y = 2                              | state { interpolate } out field y = 2                              | interpolate   |
+      | dynamic { interpolated } out field y = 2                              | dynamic { interpolate } out field y = 2                              | interpolate   |
       | out field interpolated = 2                                          | out field interpolate = 2                                          | interpolate   |
       | let f interpolated = 1 out field y = 2                              | let f interpolate = 1 out field y = 2                              | interpolate   |
-      | static input { interpolated } out field y = 2                       | static input { interpolate } out field y = 2                       | interpolate   |
+      | using { interpolated } out field y = 2                       | using { interpolate } out field y = 2                       | interpolate   |
       | object interpolated = text("x") { v = 1 }                           | object interpolate = text("x") { v = 1 }                           | interpolate   |
       | object o = text("x") { interpolated = 1 }                           | object o = text("x") { interpolate = 1 }                           | interpolate   |
       | out field y = let interpolated = 1 in 2                             | out field y = let interpolate = 1 in 2                             | interpolate   |
       | object o = interpolated("x") { v = 1 }                              | object o = interpolate("x") { v = 1 }                              | interpolate   |
-      | static input { interpolated } object o = interpolated { v = 1 }     | static input { k } object o = interpolate { v = 1 }                | interpolate   |
+      | using { interpolated } object o = interpolated { v = 1 }     | using { k } object o = interpolate { v = 1 }                | interpolate   |
       | out field interpolated = 1 WHEN 1 { interpolated = 2 }              | out field y = 1 WHEN 1 { interpolate = 2 }                         | interpolate   |
       | object o = text("x") { interpolated = 1 } WHEN 1 { o.interpolated = 2 } | object o = text("x") { v = 1 } WHEN 1 { o.interpolate = 2 }    | interpolate   |
       | object o = text("x") { interpolated = 1 } out field y = o.interpolated | object o = text("x") { v = 1 } out field y = o.interpolate       | interpolate   |
@@ -270,16 +270,16 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: each spring preset inside the range
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..100 [<curve>]
       """
     When the program is compiled
     And the program is initialised
-    And frame "a" is drawn with state:
+    And frame "a" is drawn with dynamic:
       | position | 0.25 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | position | 0.5 |
-    And frame "c" is drawn with state:
+    And frame "c" is drawn with dynamic:
       | position | 0.75 |
     Then in frame "a", y is about <quarter>
     And in frame "b", y is about <half>
@@ -296,18 +296,18 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: every curve holds exactly at and outside the ends
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 20..30 -> -13..-14.5 [<curve>]
       """
     When the program is compiled
     And the program is initialised
-    And frame "before" is drawn with state:
+    And frame "before" is drawn with dynamic:
       | position | -1000 |
-    And frame "start" is drawn with state:
+    And frame "start" is drawn with dynamic:
       | position | 20 |
-    And frame "end" is drawn with state:
+    And frame "end" is drawn with dynamic:
       | position | 30 |
-    And frame "after" is drawn with state:
+    And frame "after" is drawn with dynamic:
       | position | 1000 |
     Then in frame "before", y is -13
     And in frame "start", y is -13
@@ -329,16 +329,16 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: wobbly passes the output end on its way
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..100 [wobbly]
       """
     When the program is compiled
     And the program is initialised
-    And frame "before" is drawn with state:
+    And frame "before" is drawn with dynamic:
       | position | 0.1623116 |
-    And frame "peak" is drawn with state:
+    And frame "peak" is drawn with dynamic:
       | position | 0.1823116 |
-    And frame "after" is drawn with state:
+    And frame "after" is drawn with dynamic:
       | position | 0.2023116 |
     Then in frame "before", y is about 119.07
     And in frame "peak", y is about 120.79
@@ -348,13 +348,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: [linear] gives the values of no curve
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field named = interpolate position: 0..3 -> 0..1 [linear]
       out field bare = interpolate position: 0..3 -> 0..1
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 1 |
     Then in frame "f", named is 0.33333334
     And in frame "f", bare is 0.33333334
@@ -363,13 +363,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: an unknown curve is rejected by name
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [stiff]
       """
     When the program is compiled
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [<curve>]
       """
     When the program is compiled
@@ -448,13 +448,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: nothing follows the curve clause without parentheses
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = (interpolate position: 0..1 -> 0..1 [gentle]) + 5
       """
     When the program is compiled
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [gentle] + 5
       """
     When the program is compiled
@@ -468,7 +468,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: bounds and ends that are NaN, infinite or a negative zero
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field nanStart = interpolate position: 0/0..10 -> 1..2
       out field infiniteEnd = interpolate position: 0..1/0 -> 1..2
       out field nanValue = interpolate position: 0..10 -> 1..0/0
@@ -477,7 +477,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", nanStart is 2
     And in frame "f", infiniteEnd is <infiniteEnd>
@@ -496,12 +496,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: two bounds that round to one f32 value are an empty range
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 16777216..16777217 -> 1..2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", y is <y>
 
@@ -515,13 +515,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a form with a part missing or out of place does not parse
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1
       """
     When the program is compiled
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = <form>
       """
     When the program is compiled
@@ -569,7 +569,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: one curve at two inputs in one frame, and the same frame twice
     Given the program:
       """
-      state { position }
+      dynamic { position }
       let ramp = interpolate position: 0..1 -> 0..8
       out field low = interpolate position - 0.5: 0..1 -> 0..100 [gentle]
       out field high = interpolate position: 0..1 -> 0..100 [gentle]
@@ -577,29 +577,29 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "first" is drawn with state:
+    And frame "first" is drawn with dynamic:
       | position | 0.75 |
-    And frame "between" is drawn with state:
+    And frame "between" is drawn with dynamic:
       | position | 0.25 |
-    And frame "again" is drawn with state:
+    And frame "again" is drawn with dynamic:
       | position | 0.75 |
     Then in frame "first", low is about 106.09
     And in frame "first", high is about 99.95
     And in frame "first", twice is 12
     And frames "first" and "again" are equal
 
-  # Each good twin reads the state field `q` where its bad twin reads itself.
+  # Each good twin reads the dynamic input `q` where its bad twin reads itself.
   @INT-21
   Scenario Outline: a read cycle through an interpolate is recursion
     Given the program:
       """
-      state { position, q }
+      dynamic { position, q }
       <good>
       """
     When the program is compiled
     Given the program:
       """
-      state { position, q }
+      dynamic { position, q }
       <bad>
       """
     When the program is compiled
@@ -629,7 +629,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: which stage reports an unknown curve beside a second fault
     Given the program:
       """
-      state { position }
+      dynamic { position }
       <program>
       """
     When the program is compiled
@@ -650,7 +650,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: an unknown curve and a fault in an operand are reported together
     Given the program:
       """
-      state { position }
+      dynamic { position }
       <program>
       """
     When the program is compiled
@@ -666,7 +666,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a bound that reads an overridden output sees the override
     Given the program:
       """
-      state { position, far }
+      dynamic { position, far }
       out field early = y
       out field edge = 10
       WHEN far { edge = 20 }
@@ -675,7 +675,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 5     |
       | far      | <far> |
     Then in frame "f", y is <y>
@@ -693,12 +693,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: just before b, at most 0.01% of the move remains
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..100 [<curve>]
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 0.99995 |
     Then in frame "f", y is about <y>
 
@@ -716,23 +716,23 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a curve helper and the frame slots stay out of the frame
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..100 [gentle]
       object o = text("o") { p = interpolate position: 0..1 -> 0..50 [wobbly], q = 1 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "spring" is drawn with state:
+    And frame "spring" is drawn with dynamic:
       | position | 2 |
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = 100
       object o = text("o") { p = 50, q = 1 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "plain" is drawn with state:
+    And frame "plain" is drawn with dynamic:
       | position | 2 |
     Then frames "spring" and "plain" are equal
 
@@ -740,13 +740,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a curve clause holds one name
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [stiff]
       """
     When the program is compiled
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [<curve>]
       """
     When the program is compiled
@@ -768,13 +768,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a reserved word is not a curve
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [stiff]
       """
     When the program is compiled
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..1 [<word>]
       """
     When the program is compiled
@@ -782,9 +782,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
 
     Examples:
       | word        |
-      | state       |
-      | static      |
-      | input       |
+      | dynamic     |
+      | using       |
       | out         |
       | field       |
       | object      |
@@ -804,7 +803,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a curve clause and a program name with the same spelling
     Given the program:
       """
-      state { position }
+      dynamic { position }
       let gentle = 0
       out field linear = 5
       out field y = (interpolate position: 0..1 -> 0..100 [gentle]) + gentle
@@ -812,14 +811,14 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 0.25 |
     Then in frame "f", y is about 106.09
     And in frame "f", z is 1.25
     And in frame "f", linear is 5
     Given the program:
       """
-      state { position }
+      dynamic { position }
       let wobly = 1
       out field y = interpolate position: 0..1 -> 0..1 [wobly]
       """
@@ -831,7 +830,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: every curve in one program gives its own value
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field n = interpolate position: 0..1 -> 0..100 [noWobble]
       out field s = interpolate position: 0..1 -> 0..100 [stiff]
       out field l = interpolate position: 0..1 -> 0..100 [linear]
@@ -840,7 +839,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 0.25 |
     Then in frame "f", g is about 106.09
     And in frame "f", w is about 109.90
@@ -855,13 +854,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: an interpolate in a function reads its parameters
     Given the program:
       """
-      state { position }
+      dynamic { position }
       let move c d a b x = interpolate x: a..b -> c..d
       out field y = move(100, 200, 20, 30, position)
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", y is <y>
 
@@ -877,7 +876,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: interpolate in every expression slot
     Given the program:
       """
-      state { position }
+      dynamic { position }
       let half t = interpolate t: 0..10 -> 0..5
       out field inCall = max(interpolate position: 0..10 -> 0..3, 0)
       out field inIf = if interpolate position: 0..10 -> 0..1 then interpolate position: 0..10 -> 0..2 else interpolate position: 0..10 -> 10..4
@@ -886,7 +885,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", inCall is <inCall>
     And in frame "f", inIf is <inIf>
@@ -903,11 +902,11 @@ Feature: Interpolate — one range of an input maps onto a range of values
   # sibling `top` (200) wins over the field `top` (300): `lift` is 10 + 190 · 0.5. In the WHEN,
   # a bare name is the top-level one: `level` is 300 · 0.5, where the sibling would give 100.
   @INT-33
-  Scenario Outline: the operands read a local, a sibling, state, a static input, a let and a field
+  Scenario Outline: the operands read a local, a sibling, a dynamic input, a using input, a let and a field
     Given the program:
       """
-      state { position }
-      static input { far }
+      dynamic { position }
+      using { far }
       let start = 10
       out field top = 300
       object sign = text("S") {
@@ -920,9 +919,9 @@ Feature: Interpolate — one range of an input maps onto a range of values
       WHEN position >= 50 { sign.level = interpolate position: 0 .. far -> 0 .. top }
       """
     When the program is compiled
-    And the program is initialised with static input:
+    And the program is initialised with using:
       | far | 100 |
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", sign.lift is <lift>
     And in frame "f", sign.dotted is <dotted>
@@ -939,7 +938,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a chain and a diamond of reads through interpolate
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field late = interpolate early: 0..10 -> 0..100
       out field early = interpolate position: 0..20 -> 0..10
       out field left = interpolate early: 0..10 -> 0..1
@@ -948,7 +947,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 10 |
     Then in frame "f", early is 5
     And in frame "f", late is 50
@@ -964,13 +963,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: the line rounds at each step, in the order of the lowering
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field line = interpolate position: 0..3 -> 0.1..0.7
       out field progress = interpolate position: 0.1..0.7 -> 0..1
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
     Then in frame "f", <output> is <value>
 
@@ -987,13 +986,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a range or a move longer than the f32 range
     Given the program:
       """
-      state { position, low, high }
+      dynamic { position, low, high }
       out field wide = interpolate position: low..high -> 0..1
       out field tall = interpolate position: 0..1 -> low..high
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
       | low      | -3e38      |
       | high     | 3e38       |
@@ -1014,7 +1013,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: interpolate twenty deep in its input
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y =
           (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate
           (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate
@@ -1024,7 +1023,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 5 |
     Then in frame "f", y is 5
 
@@ -1032,7 +1031,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: interpolate two hundred deep in its input, and the next program
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y =
           (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate
           (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate (interpolate
@@ -1078,17 +1077,17 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "deep" is drawn with state:
+    And frame "deep" is drawn with dynamic:
       | position | 5 |
     Then in frame "deep", y is 5
     Given the program:
       """
-      state { s }
+      dynamic { s }
       out field y = s + 1
       """
     When the program is compiled
     And the program is initialised
-    And frame "next" is drawn with state:
+    And frame "next" is drawn with dynamic:
       | s | 5 |
     Then in frame "next", y is 6
 
@@ -1097,7 +1096,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: ten interpolates side by side in one output
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y =
           (interpolate position: 0..10 -> 0..1) + (interpolate position: 0..10 -> 0..2)
           + (interpolate position: 0..10 -> 0..3) + (interpolate position: 0..10 -> 0..4)
@@ -1107,7 +1106,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 5 |
     Then in frame "f", y is 27.5
 
@@ -1115,21 +1114,21 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: a compile after a refused interpolate program is not affected by it
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = <refused>
       """
     When the program is compiled
     Then compilation fails with "<message>"
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..1 -> 0..100 [stiff]
       """
     When the program is compiled
     And the program is initialised
-    And frame "inside" is drawn with state:
+    And frame "inside" is drawn with dynamic:
       | position | 0.25 |
-    And frame "after" is drawn with state:
+    And frame "after" is drawn with dynamic:
       | position | 2 |
     Then in frame "inside", y is about 102.06
     And in frame "after", y is 100
@@ -1147,7 +1146,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: an empty range at zero is a step, with either sign on each end
     Given the program:
       """
-      state { position, k }
+      dynamic { position, k }
       out field zeros = interpolate position: 0..0 -> 1..2
       out field negativeStart = interpolate position: -0..0 -> 1..2
       out field negativeBoth = interpolate position: -0..-0 -> 1..2
@@ -1155,7 +1154,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
       | k        | <k>        |
     Then in frame "f", zeros is <step>
@@ -1176,12 +1175,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: an empty range from +0 to -0 gives c before a
     Given the program:
       """
-      state { position, k }
+      dynamic { position, k }
       out field mirrored = interpolate position: k..-k -> 1..2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | -1 |
       | k        | 0  |
     Then in frame "f", mirrored is 1
@@ -1190,12 +1189,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: an empty range from +0 to -0 gives d after a
     Given the program:
       """
-      state { position, k }
+      dynamic { position, k }
       out field mirrored = interpolate position: k..-k -> 1..2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 1 |
       | k        | 0 |
     Then in frame "f", mirrored is 2
@@ -1204,12 +1203,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a spring over an empty range from +0 to -0 gives c before a
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..-0 -> 1..2 [gentle]
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | -1 |
     Then in frame "f", y is 1
 
@@ -1217,12 +1216,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a spring over an empty range from +0 to -0 gives d after a
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field y = interpolate position: 0..-0 -> 1..2 [gentle]
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 1 |
     Then in frame "f", y is 2
 
@@ -1233,13 +1232,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario Outline: infinite bounds hold at and outside the ends
     Given the program:
       """
-      state { position, start, end }
+      dynamic { position, start, end }
       out field y = interpolate position: start..end -> 1..2
       out field g = interpolate position: start..end -> 1..2 [gentle]
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | <position> |
       | start    | <start>    |
       | end      | <end>      |
@@ -1272,12 +1271,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: an input at an infinite start gives c
     Given the program:
       """
-      state { position, start, end }
+      dynamic { position, start, end }
       out field y = interpolate position: start..end -> 1..2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | -Infinity |
       | start    | -Infinity |
       | end      | 0         |
@@ -1287,12 +1286,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: an input at the infinite start of a reversed range gives c
     Given the program:
       """
-      state { position, start, end }
+      dynamic { position, start, end }
       out field y = interpolate position: start..end -> 1..2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | Infinity |
       | start    | Infinity |
       | end      | 0        |
@@ -1302,12 +1301,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: an empty range at +Infinity gives c before it
     Given the program:
       """
-      state { position, start, end }
+      dynamic { position, start, end }
       out field y = interpolate position: start..end -> 1..2
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 5        |
       | start    | Infinity |
       | end      | Infinity |
@@ -1317,12 +1316,12 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: a spring with the input at an infinite start gives c
     Given the program:
       """
-      state { position, start, end }
+      dynamic { position, start, end }
       out field y = interpolate position: start..end -> 1..2 [gentle]
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | -Infinity |
       | start    | -Infinity |
       | end      | 0         |
@@ -1334,7 +1333,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
   Scenario: comments and line breaks between the parts of the form
     Given the program:
       """
-      state { position }
+      dynamic { position }
       out field spaced =
           interpolate /* x */ position /* : */ :
               0 /* .. */ .. /* b */ 1
@@ -1343,7 +1342,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | position | 0.25 |
     Then in frame "f", spaced is about 106.09
     And in frame "f", commented is 25

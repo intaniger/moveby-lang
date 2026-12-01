@@ -617,8 +617,8 @@ Everything above is the method, copied unchanged. Everything here is this projec
 
 ### What moveby-lang is
 
-A small pure functional language over numbers. A program declares its inputs — a STATE record
-the host supplies every frame, and `static input` values the host supplies once, at init — and
+A small pure functional language over numbers. A program declares its inputs — a dynamic record
+the host supplies every frame, and `using` values the host supplies once, at init — and
 its results as **named outputs**: numeric `out field` values, and `object` records of numeric
 properties. Evaluating a program yields **one record per frame**, each output under its name,
 each object carrying `$kind`.
@@ -630,8 +630,8 @@ program, and the last value of each leaf. A program is a mathematical function, 
 owns everything else.
 
 ```
-state { position }                  the record the host supplies every frame
-static input { tree }               the values the host supplies once, at init
+dynamic { position }                the record the host supplies every frame
+using { tree }                      the values the host supplies once, at init
 
 let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
@@ -752,9 +752,9 @@ them for simpler code, name the trade-off and let the owner decide.
    paths over every example. `.claude/tasks/fold.md` states the rules.
 
 8. **Every error is a compile-time or verify-time error.** The exceptions are
-   `EvalError::StateTooShort`, a property of the call, and `InitError` with the stable code
-   `static_input_missing` on the TypeScript surface, a property of the init call that binds
-   the static inputs. Errors leave the runtime as stable string codes, never as a panic and
+   `EvalError::InputTooShort`, a property of the call, and `InitError` with the stable code
+   `using_missing` on the TypeScript surface, a property of the init call that binds
+   the using inputs. Errors leave the runtime as stable string codes, never as a panic and
    never as a formatted message.
 
 ### The open decision — do not settle this by implementation

@@ -15,7 +15,7 @@ export interface ObjectDecl extends NameSpan {
     properties: NameSpan[];
 }
 
-export type SymbolKindName = 'state' | 'static' | 'out-field' | 'function' | 'object' | 'object-property' | 'when';
+export type SymbolKindName = 'dynamic' | 'using' | 'out-field' | 'function' | 'object' | 'object-property' | 'when';
 
 export interface SymbolEntry {
     kind: SymbolKindName;
@@ -30,8 +30,8 @@ export interface SymbolEntry {
 
 export interface ScanResult {
     symbols: SymbolEntry[];
-    stateFields: NameSpan[];
-    staticInputs: NameSpan[];
+    dynamicFields: NameSpan[];
+    usingInputs: NameSpan[];
     outFields: NameSpan[];
     functions: FunctionDecl[];
     objects: ObjectDecl[];

@@ -3,7 +3,7 @@
 // `u` appears three times in the body. Writing `(t - t0) / dur` three times would be three
 // places for the same number to go stale, which is the reason `let … in` exists.
 
-state { t }
+dynamic { t }
 
 let launch_speed_to_peak peak = sqrt(19.6 peak)
 

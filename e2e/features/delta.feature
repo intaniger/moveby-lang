@@ -1,11 +1,11 @@
-Feature: delta — the change of a state field since its block turned on
+Feature: delta — the change of a dynamic input since its block turned on
 
   # The Background is the good twin of every refusal below: a block value that takes
   # `delta` legally, in a program that compiles, initialises and draws.
   Background:
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field y = 0
       WHEN time > 1 { y = delta time }
       """
@@ -16,13 +16,13 @@ Feature: delta — the change of a state field since its block turned on
   # not. `delta f` is 0 there, and the difference afterwards. Handbook §02 (WHEN, delta).
   @DELTA-01
   Scenario: delta is 0 on the rising edge and the difference after it
-    When frame "before" is drawn with state:
+    When frame "before" is drawn with dynamic:
       | time | 0 |
-    And frame "rise" is drawn with state:
+    And frame "rise" is drawn with dynamic:
       | time | 2 |
-    And frame "next" is drawn with state:
+    And frame "next" is drawn with dynamic:
       | time | 3 |
-    And frame "later" is drawn with state:
+    And frame "later" is drawn with dynamic:
       | time | 5 |
     Then in frame "before", y is 0
     And in frame "rise", y is 0
@@ -31,15 +31,15 @@ Feature: delta — the change of a state field since its block turned on
 
   @DELTA-02
   Scenario: a falling edge drops the snapshot, and the next true frame rises again
-    When frame "on" is drawn with state:
+    When frame "on" is drawn with dynamic:
       | time | 2 |
-    And frame "held" is drawn with state:
+    And frame "held" is drawn with dynamic:
       | time | 3 |
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | time | 1 |
-    And frame "rise" is drawn with state:
+    And frame "rise" is drawn with dynamic:
       | time | 2 |
-    And frame "again" is drawn with state:
+    And frame "again" is drawn with dynamic:
       | time | 3 |
     Then in frame "on", y is 0
     And in frame "held", y is 1
@@ -52,16 +52,16 @@ Feature: delta — the change of a state field since its block turned on
   Scenario Outline: the condition's truth edge drives the snapshot
     Given the program:
       """
-      state { c, t }
+      dynamic { c, t }
       out field y = 0
       WHEN c { y = delta t }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | c | <c1> |
       | t | <t1> |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | c | <c2> |
       | t | <t2> |
     Then in frame "one", y is <y1>
@@ -77,17 +77,17 @@ Feature: delta — the change of a state field since its block turned on
   Scenario: a let … in inside the block value can hold the delta
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field y = 0
       WHEN time > 1 { y = let d = delta time in d * 2 }
       """
     When the program is compiled
     And the program is initialised
-    And frame "a" is drawn with state:
+    And frame "a" is drawn with dynamic:
       | time | 0 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | time | 2 |
-    And frame "c" is drawn with state:
+    And frame "c" is drawn with dynamic:
       | time | 4 |
     Then in frame "a", y is 0
     And in frame "b", y is 0
@@ -99,18 +99,18 @@ Feature: delta — the change of a state field since its block turned on
   Scenario: 1.5 * delta time and 2delta time are products
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field a = 0
       out field b = 0
       WHEN time > 1 { a = 1.5 * delta time, b = 2delta time }
       """
     When the program is compiled
     And the program is initialised
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | time | 0 |
-    And frame "rise" is drawn with state:
+    And frame "rise" is drawn with dynamic:
       | time | 5 |
-    And frame "next" is drawn with state:
+    And frame "next" is drawn with dynamic:
       | time | 6 |
     Then in frame "off", a is 0
     And in frame "off", b is 0
@@ -127,14 +127,14 @@ Feature: delta — the change of a state field since its block turned on
       WHEN 1 { o.v = delta o.v }
       """
     When the program is compiled
-    Then compilation fails with "takes a bare state-field name"
+    Then compilation fails with "takes a bare dynamic-input name"
 
   # One slot per pair of block and field: two blocks never share a snapshot.
   @DELTA-07
   Scenario: two blocks on one field keep separate snapshots
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field a = 0
       out field b = 0
       WHEN time > 1 { a = delta time }
@@ -142,13 +142,13 @@ Feature: delta — the change of a state field since its block turned on
       """
     When the program is compiled
     And the program is initialised
-    And frame "f0" is drawn with state:
+    And frame "f0" is drawn with dynamic:
       | time | 0 |
-    And frame "f2" is drawn with state:
+    And frame "f2" is drawn with dynamic:
       | time | 2 |
-    And frame "f3" is drawn with state:
+    And frame "f3" is drawn with dynamic:
       | time | 3 |
-    And frame "f5" is drawn with state:
+    And frame "f5" is drawn with dynamic:
       | time | 5 |
     Then in frame "f2", a is 0
     And in frame "f2", b is 0
@@ -175,36 +175,36 @@ Feature: delta — the change of a state field since its block turned on
       | let f = delta t out field y = f                      |
 
   @DELTA-09
-  Scenario Outline: delta of a static input, an output or a local is a diagnostic
+  Scenario Outline: delta of a using input, an output or a local is a diagnostic
     Given the program:
       """
       <program>
       """
     When the program is compiled
-    Then compilation fails with "must name a state field"
+    Then compilation fails with "must name a dynamic input"
 
     Examples:
       | program                                                               |
-      | state { t } static input { k } out field y = 0 WHEN 1 { y = delta k } |
+      | dynamic { t } using { k } out field y = 0 WHEN 1 { y = delta k } |
       | out field y = 0 WHEN 1 { y = delta y }                                |
-      | state { t } out field y = 0 WHEN 1 { y = let u = 5 in delta u }       |
+      | dynamic { t } out field y = 0 WHEN 1 { y = let u = 5 in delta u }       |
 
   @DELTA-10
   Scenario: a let takes the delta as an argument
     Given the program:
       """
-      state { time }
+      dynamic { time }
       let walk d = d * 2
       out field y = 0
       WHEN time > 1 { y = walk(delta time) }
       """
     When the program is compiled
     And the program is initialised
-    And frame "a" is drawn with state:
+    And frame "a" is drawn with dynamic:
       | time | 0 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | time | 2 |
-    And frame "c" is drawn with state:
+    And frame "c" is drawn with dynamic:
       | time | 4 |
     Then in frame "a", y is 0
     And in frame "b", y is 0
@@ -223,13 +223,13 @@ Feature: delta — the change of a state field since its block turned on
     Examples:
       | program                                      |
       | let delta = 1 out field y = 2                |
-      | state { delta } out field y = 1              |
-      | static input { delta } out field y = 1       |
+      | dynamic { delta } out field y = 1              |
+      | using { delta } out field y = 1       |
       | out field delta = 1                          |
       | object delta = text("o") { v = 1 }           |
       | object o = text("o") { delta = 1 }           |
       | let f delta = 1 out field y = f(2)           |
-      | state { t } out field y = let delta = 1 in 2 |
+      | dynamic { t } out field y = let delta = 1 in 2 |
 
   # A bare read of the word fails for want of the form's operand: `delta` always introduces
   # the form, so nothing follows.
@@ -253,16 +253,16 @@ Feature: delta — the change of a state field since its block turned on
   Scenario Outline: a NaN field and an infinite field under delta
     Given the program:
       """
-      state { c, t }
+      dynamic { c, t }
       out field y = 0
       WHEN c > 0 { y = delta t }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | c | 1 |
       | t | <t1> |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | c | 1 |
       | t | <t2> |
     Then in frame "one", y is <y1>
@@ -281,16 +281,16 @@ Feature: delta — the change of a state field since its block turned on
   Scenario Outline: the sign of zero through the difference
     Given the program:
       """
-      state { c, t }
+      dynamic { c, t }
       out field y = 0
       WHEN c > 0 { y = delta t }
       """
     When the program is compiled
     And the program is initialised
-    And frame "one" is drawn with state:
+    And frame "one" is drawn with dynamic:
       | c | 1 |
       | t | <t1> |
-    And frame "two" is drawn with state:
+    And frame "two" is drawn with dynamic:
       | c | 1 |
       | t | <t2> |
     Then in frame "one", y is <y1>
@@ -306,7 +306,7 @@ Feature: delta — the change of a state field since its block turned on
   Scenario: names that start like the keyword, and its other case, are ordinary names
     Given the program:
       """
-      state { t }
+      dynamic { t }
       out field Delta = 5
       out field deltaX = Delta + 1
       out field y = 0
@@ -314,7 +314,7 @@ Feature: delta — the change of a state field since its block turned on
       """
     When the program is compiled
     And the program is initialised
-    And frame "f" is drawn with state:
+    And frame "f" is drawn with dynamic:
       | t | 1 |
     Then in frame "f", Delta is 5
     And in frame "f", deltaX is 6
@@ -325,15 +325,15 @@ Feature: delta — the change of a state field since its block turned on
   # snapshot of the rise at 3, and the two frames differ.
   @DELTA-30
   Scenario: the same state drawn twice gives two different frames
-    When frame "a" is drawn with state:
+    When frame "a" is drawn with dynamic:
       | time | 2 |
-    And frame "b" is drawn with state:
+    And frame "b" is drawn with dynamic:
       | time | 4 |
-    And frame "c" is drawn with state:
+    And frame "c" is drawn with dynamic:
       | time | 0 |
-    And frame "d" is drawn with state:
+    And frame "d" is drawn with dynamic:
       | time | 3 |
-    And frame "e" is drawn with state:
+    And frame "e" is drawn with dynamic:
       | time | 4 |
     Then in frame "a", y is 0
     And in frame "b", y is 2
@@ -355,8 +355,8 @@ Feature: delta — the change of a state field since its block turned on
     Examples:
       | program                                                                | message                  |
       | out field y = 1 out field y = 2 out field w = delta t                  | declared more than once  |
-      | state { t } out field y = delta t out field z = ) (                    | Expecting                |
-      | state { t } out field y = z out field z = y out field w = delta t WHEN 1 { y = 2 } | is recursive  |
+      | dynamic { t } out field y = delta t out field z = ) (                    | Expecting                |
+      | dynamic { t } out field y = z out field z = y out field w = delta t WHEN 1 { y = 2 } | is recursive  |
 
   # The table steps `clock`'s block first, so the first block's condition reads this frame's
   # clock, not last frame's. The `+ 1` on the clock matters: without it, a table left in
@@ -367,7 +367,7 @@ Feature: delta — the change of a state field since its block turned on
   Scenario: a condition reads an output of a later block in the file, in the same frame
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field clock = 0
       out field walk = 0
       WHEN clock > 1 { walk = delta time }
@@ -375,15 +375,15 @@ Feature: delta — the change of a state field since its block turned on
       """
     When the program is compiled
     And the program is initialised
-    And frame "f0" is drawn with state:
+    And frame "f0" is drawn with dynamic:
       | time | 0 |
-    And frame "f2" is drawn with state:
+    And frame "f2" is drawn with dynamic:
       | time | 2 |
-    And frame "f3" is drawn with state:
+    And frame "f3" is drawn with dynamic:
       | time | 3 |
-    And frame "f4" is drawn with state:
+    And frame "f4" is drawn with dynamic:
       | time | 4 |
-    And frame "f5" is drawn with state:
+    And frame "f5" is drawn with dynamic:
       | time | 5 |
     Then in frame "f2", clock is 1
     And in frame "f3", clock is 2
@@ -400,7 +400,7 @@ Feature: delta — the change of a state field since its block turned on
   Scenario: a chain of three blocks turns on in one frame
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field a = 0
       out field b = 0
       out field c = 0
@@ -410,15 +410,15 @@ Feature: delta — the change of a state field since its block turned on
       """
     When the program is compiled
     And the program is initialised
-    And frame "off" is drawn with state:
+    And frame "off" is drawn with dynamic:
       | time | 0 |
-    And frame "early" is drawn with state:
+    And frame "early" is drawn with dynamic:
       | time | 1 |
-    And frame "rise" is drawn with state:
+    And frame "rise" is drawn with dynamic:
       | time | 2 |
-    And frame "next" is drawn with state:
+    And frame "next" is drawn with dynamic:
       | time | 3 |
-    And frame "later" is drawn with state:
+    And frame "later" is drawn with dynamic:
       | time | 9 |
     Then in frame "off", a is 0
     And in frame "off", b is 0
@@ -442,7 +442,7 @@ Feature: delta — the change of a state field since its block turned on
   Scenario: a loop between blocks is a recursion diagnostic
     Given the program:
       """
-      state { time }
+      dynamic { time }
       out field clock = 0
       out field walk = 0
       WHEN clock > 1 { walk = delta time }

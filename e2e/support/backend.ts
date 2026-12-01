@@ -15,7 +15,7 @@ import {
     toWasm,
     type Bytecode,
     type Instance,
-    type StaticValues,
+    type UsingValues,
 } from '../../src/index.js';
 import { isSame, show } from './compare.js';
 
@@ -31,7 +31,7 @@ export function backendOf(parameters: { backend?: unknown }): Backend {
 }
 
 /** Bind the program on one backend. Throws `InitError` as `init` does. */
-export function instantiate(backend: Backend, bytecode: Bytecode, statics: StaticValues): Instance {
+export function instantiate(backend: Backend, bytecode: Bytecode, statics: UsingValues): Instance {
     return backend === 'evaluate' ? init(bytecode, statics) : wasmInstance(bytecode, statics);
 }
 
@@ -46,7 +46,7 @@ function moduleBytes(bytecode: Bytecode, stats: boolean): Uint8Array {
  * build answers `stats()`: only it counts. Both draw every frame, and their frames must be
  * the same — the debug build is the release build with counters added.
  */
-function wasmInstance(bytecode: Bytecode, statics: StaticValues): Instance {
+function wasmInstance(bytecode: Bytecode, statics: UsingValues): Instance {
     const release = loadWasm(moduleBytes(bytecode, false)).init(statics);
     const debug = loadWasm(moduleBytes(bytecode, true)).init(statics);
     const { stats } = debug;

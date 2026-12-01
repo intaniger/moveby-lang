@@ -30,7 +30,7 @@ import {
     toWasm,
     type Bytecode,
     type ObjectRecord,
-    type StaticValues,
+    type UsingValues,
 } from '../src/index.js';
 import { mathModule, MODF } from '../src/wasm.js';
 import {
@@ -58,7 +58,7 @@ function bytesOf(bytecode: Bytecode): Uint8Array {
 }
 
 /** The instance of one compiled program, through the module. */
-function instanceOf(bytecode: Bytecode, statics: StaticValues = {}) {
+function instanceOf(bytecode: Bytecode, statics: UsingValues = {}) {
     return loadWasm(bytesOf(bytecode)).init(statics);
 }
 
@@ -68,7 +68,7 @@ function instanceOf(bytecode: Bytecode, statics: StaticValues = {}) {
  */
 async function agree(
     source: string,
-    statics: StaticValues,
+    statics: UsingValues,
     states: number[][],
     fold = true,
 ): Promise<void> {
@@ -80,7 +80,7 @@ async function agree(
             expect(instance.draw(state)).toEqual(oracle.draw(state));
         }
     } else {
-        const tail = bytecode.staticInputs.map((name) => statics[name]);
+        const tail = bytecode.usingInputs.map((name) => statics[name]);
         for (const state of states) {
             expect(instance.draw(state)).toEqual(evaluate(bytecode, [...state, ...tail]));
         }
@@ -135,7 +135,7 @@ async function featureCases(file: string): Promise<{ program: string; states: nu
         const states: number[][] = [];
         for (let i = 0; i < bodyLines.length; i++) {
             const frame = bodyLines[i].match(
-                /^\s*(?:When|And) frame "(?:[^"]+)" is drawn( with state:)?$/,
+                /^\s*(?:When|And) frame "(?:[^"]+)" is drawn( with dynamic:)?$/,
             );
             if (!frame) continue;
             if (frame[1] === undefined) {
@@ -314,17 +314,17 @@ describe('wasm: fields and arithmetic', () => {
             // A second encode of the decoded table gives the same bytes, byte for byte.
             expect(encodeHostTable(table)).toEqual(bytes);
             // And the table carries the program's wire names.
-            expect(table.state).toEqual(bytecode.stateFields);
-            expect(table.static).toEqual(bytecode.staticInputs);
+            expect(table.dynamic).toEqual(bytecode.dynamicFields);
+            expect(table.using).toEqual(bytecode.usingInputs);
         }
     });
 });
 
 // ── phase 2: state, comparisons and branches ────────────────────────────────────
 
-describe('wasm: state and branches', () => {
-    test('$fill takes the state fields as parameters, in the table\'s order', async () => {
-        const bytecode = await compileOf('state { a, b }\nout field y = a + b');
+describe('wasm: dynamic inputs and branches', () => {
+    test('$fill takes the dynamic inputs as parameters, in the table\'s order', async () => {
+        const bytecode = await compileOf('dynamic { a, b }\nout field y = a + b');
         const bytes = bytesOf(bytecode);
         // An exported function's `length` is its parameter count [JS-API].
         const raw = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports.$fill as (
@@ -334,16 +334,16 @@ describe('wasm: state and branches', () => {
         expect(loadWasm(bytes).init({}).draw([1, 2])).toEqual({ y: 3 });
     });
 
-    test('a short state is refused with the evaluate message', async () => {
-        const instance = instanceOf(await compileOf('state { s }\nout field y = s + 1'));
+    test('a short record is refused with the evaluate message', async () => {
+        const instance = instanceOf(await compileOf('dynamic { s }\nout field y = s + 1'));
         expect(() => instance.draw([])).toThrow(
-            'state record has 0 field(s), the program needs 1',
+            'input record has 0 value(s), the program needs 1',
         );
     });
 
     test('comparisons yield one or zero', async () => {
         await agree(
-            'state { s }\n' +
+            'dynamic { s }\n' +
                 'out field a = s < 3\n' +
                 'out field b = s > 3\n' +
                 'out field c = s <= 1\n' +
@@ -355,7 +355,7 @@ describe('wasm: state and branches', () => {
     });
 
     test('any non-zero condition takes the first arm, NaN included', async () => {
-        await agree('state { s }\nout field y = if s then 1 else 2', {}, [
+        await agree('dynamic { s }\nout field y = if s then 1 else 2', {}, [
             [5],
             [0],
             [-0],
@@ -367,7 +367,7 @@ describe('wasm: state and branches', () => {
 
     test('a four-arm piecewise chain agrees with evaluate on every interval', async () => {
         await agree(
-            'state { s }\n' +
+            'dynamic { s }\n' +
                 'out field value =\n' +
                 '    if s < 10 then 1\n' +
                 '    else if s < 20 then 2\n' +
@@ -379,7 +379,7 @@ describe('wasm: state and branches', () => {
     });
 
     test('a WHEN override agrees with evaluate on both sides of its condition', async () => {
-        await agree('state { s }\nout field y = 3\nWHEN s > 10 { y = s }', {}, [
+        await agree('dynamic { s }\nout field y = 3\nWHEN s > 10 { y = s }', {}, [
             [5],
             [10],
             [15],
@@ -391,7 +391,7 @@ describe('wasm: state and branches', () => {
         // As @LIM-07: the same shape, `else if` without parentheses, two hundred deep.
         let body = '200';
         for (let i = 199; i >= 1; i--) body = `if s then 1 else ${body}`;
-        const source = `state { s }\nout field y = ${body}`;
+        const source = `dynamic { s }\nout field y = ${body}`;
         // Through `compileSource`: at this depth the parser can exhaust the test worker's
         // stack, and only `compileSource` re-runs the front end on a deep stack (board, D9).
         const result = await compileSource(source);
@@ -406,9 +406,9 @@ describe('wasm: state and branches', () => {
     test('a jump outside the if/else shape is refused', async () => {
         const leaf = { name: 'y', type: 'field' as const, func: 0, reads: [] };
         const base = {
-            stateArity: 0,
-            stateFields: [],
-            staticInputs: [],
+            recordWidth: 0,
+            dynamicFields: [],
+            usingInputs: [],
             blocks: [],
             outputs: [leaf],
         };
@@ -459,10 +459,10 @@ describe('wasm: state and branches', () => {
 
 // ── phase 3: static inputs and objects ──────────────────────────────────────────
 
-describe('wasm: static inputs and objects', () => {
+describe('wasm: using inputs and objects', () => {
     test('$init takes the static inputs as parameters, in the table\'s order', async () => {
         const bytecode = await compileOf(
-            'static input { a, b }\nstate { s }\nout field y = a s + b',
+            'using { a, b }\ndynamic { s }\nout field y = a s + b',
         );
         const bytes = bytesOf(bytecode);
         const raw = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports.$init as (
@@ -472,22 +472,22 @@ describe('wasm: static inputs and objects', () => {
         expect(loadWasm(bytes).init({ a: 2, b: 5 }).draw([10])).toEqual({ y: 25 });
     });
 
-    test('a missing static value throws InitError with code static_input_missing', async () => {
-        const bytecode = await compileOf('static input { a }\nout field y = a');
+    test('a missing using value throws InitError with code using_missing', async () => {
+        const bytecode = await compileOf('using { a }\nout field y = a');
         const loader = loadWasm(bytesOf(bytecode));
         expect(() => loader.init({})).toThrow(InitError);
         try {
             loader.init({});
             expect.unreachable();
         } catch (error) {
-            expect((error as InitError).code).toBe('static_input_missing');
+            expect((error as InitError).code).toBe('using_missing');
             expect((error as InitError).name).toBe('a');
         }
     });
 
     test('a field that reads a static input agrees with evaluate', async () => {
         await agree(
-            'static input { a, b }\nstate { s }\nout field y = a s + b\nout field z = b / a',
+            'using { a, b }\ndynamic { s }\nout field y = a s + b\nout field z = b / a',
             { a: 3, b: 7 },
             [[0], [1], [-2], [0.5], [NaN], [Infinity]],
         );
@@ -495,12 +495,12 @@ describe('wasm: static inputs and objects', () => {
 
     test('a name kind gives the static value as $kind, every frame', async () => {
         await agree(
-            'static input { tree }\nstate { s }\nobject o = tree { x = s + 1, y = 2 }',
+            'using { tree }\ndynamic { s }\nobject o = tree { x = s + 1, y = 2 }',
             { tree: 4 },
             [[0], [5], [NaN]],
         );
         const instance = instanceOf(
-            await compileOf('static input { tree }\nstate { s }\nobject o = tree { x = s }'),
+            await compileOf('using { tree }\ndynamic { s }\nobject o = tree { x = s }'),
             { tree: -0 },
         );
         // The static value is rounded to `f32` and keeps its sign.
@@ -509,12 +509,12 @@ describe('wasm: static inputs and objects', () => {
 
     test('a call kind gives its name and a fresh $args array every frame', async () => {
         await agree(
-            'state { s }\nobject o = text("HELLO", 2) { x = s, y = 4 }',
+            'dynamic { s }\nobject o = text("HELLO", 2) { x = s, y = 4 }',
             {},
             [[0], [1]],
         );
         const instance = instanceOf(
-            await compileOf('state { s }\nobject o = text("HELLO", 2) { x = s, y = 4 }'),
+            await compileOf('dynamic { s }\nobject o = text("HELLO", 2) { x = s, y = 4 }'),
         );
         const first = instance.draw([1]);
         const second = instance.draw([2]);
@@ -526,7 +526,7 @@ describe('wasm: static inputs and objects', () => {
     });
 
     test('two instances of one module share no memory', async () => {
-        const bytecode = await compileOf('static input { a }\nstate { s }\nout field y = a + s');
+        const bytecode = await compileOf('using { a }\ndynamic { s }\nout field y = a + s');
         const loader = loadWasm(bytesOf(bytecode));
         const one = loader.init({ a: 1 });
         const two = loader.init({ a: 100 });
@@ -556,7 +556,7 @@ describe('wasm: static inputs and objects', () => {
 describe('wasm: functions and reads', () => {
     test('a let is computed once and read from a local', async () => {
         await agree(
-            'state { s }\nout field y = let a = s 2 in a + a + a',
+            'dynamic { s }\nout field y = let a = s 2 in a + a + a',
             {},
             [[1], [5], [NaN]],
         );
@@ -564,7 +564,7 @@ describe('wasm: functions and reads', () => {
 
     test('a direct call passes arguments as parameters', async () => {
         await agree(
-            'state { s }\nlet f a b = a s + b\nout field y = f(2, 3)',
+            'dynamic { s }\nlet f a b = a s + b\nout field y = f(2, 3)',
             {},
             [[1], [4], [-2], [NaN]],
         );
@@ -572,7 +572,7 @@ describe('wasm: functions and reads', () => {
 
     test('a caller reads its own locals after a call returns', async () => {
         await agree(
-            'state { s }\nlet f a = a + 1\nout field y = let x = s 5 in f(x 2) + x',
+            'dynamic { s }\nlet f a = a + 1\nout field y = let x = s 5 in f(x 2) + x',
             {},
             [[1], [7]],
         );
@@ -580,7 +580,7 @@ describe('wasm: functions and reads', () => {
 
     test('a property reads a sibling and another object\'s property', async () => {
         await agree(
-            'state { t }\n' +
+            'dynamic { t }\n' +
                 'object sun = text("SUN") { x = 40 t, y = 1 }\n' +
                 'object bird = text("BIRD") { x = sun.x + 10, y = sun.y 2 }',
             {},
@@ -590,7 +590,7 @@ describe('wasm: functions and reads', () => {
 
     test('a diamond call graph agrees with evaluate', async () => {
         await agree(
-            'state { s }\n' +
+            'dynamic { s }\n' +
                 'let base = s + 1\n' +
                 'let left = base 2\n' +
                 'let right = base 3\n' +
@@ -604,7 +604,7 @@ describe('wasm: functions and reads', () => {
         // As @LIM-03, but over a state field, so the fold keeps every call. Without the
         // memo this is 2^20 runs; with it, twenty. The counts are pinned by phase 9's
         // `stats()` comparison; here the frames agree with the oracle.
-        let source = 'state { s }\nlet f0 = s\n';
+        let source = 'dynamic { s }\nlet f0 = s\n';
         for (let i = 1; i <= 20; i++) source += `let f${i} = f${i - 1} + f${i - 1}\n`;
         source += 'out field y = f20';
         await agree(source, {}, [[1], [0.5], [-3], [NaN]]);
@@ -612,7 +612,7 @@ describe('wasm: functions and reads', () => {
 
     test('a call fan-out through a function with an argument agrees with evaluate', async () => {
         // As @LIM-06: an argument call never memoizes, so all 4^10 paths run.
-        let source = 'state { s }\nlet f0 a = a\n';
+        let source = 'dynamic { s }\nlet f0 a = a\n';
         for (let i = 1; i <= 9; i++) {
             source += `let f${i} a = f${i - 1}(a) + f${i - 1}(a) + f${i - 1}(a) + f${i - 1}(a)\n`;
         }
@@ -643,9 +643,9 @@ describe('wasm: functions and reads', () => {
             return {
                 code,
                 funcs,
-                stateArity: 1,
-                stateFields: ['s'],
-                staticInputs: [],
+                recordWidth: 1,
+                dynamicFields: ['s'],
+                usingInputs: [],
                 blocks: [],
                 outputs: [leaf],
             };
@@ -696,9 +696,9 @@ describe('wasm: functions and reads', () => {
                 { name: 'f', entry: 0, len: 2, arity: 0, frame: 0 },
                 { name: 'g', entry: 2, len: 2, arity: 0, frame: 0 },
             ],
-            stateArity: 0,
-            stateFields: [],
-            staticInputs: [],
+            recordWidth: 0,
+            dynamicFields: [],
+            usingInputs: [],
             blocks: [],
             outputs: [{ name: 'y', type: 'field', func: 0, reads: [] }],
         };
@@ -716,7 +716,7 @@ describe('wasm: builtins', () => {
         // One state field per operand, so the fold keeps every call.
         const unary = ['abs', 'sign', 'sqrt'];
         for (const name of unary) {
-            const source = `state { a }\nout field y = ${name}(a)`;
+            const source = `dynamic { a }\nout field y = ${name}(a)`;
             await agree(source, {}, GRID.map((a) => [a]));
         }
         const pairs: [string, string][] = [
@@ -725,7 +725,7 @@ describe('wasm: builtins', () => {
             ['step', 'step(a, b)'], // edge first, then x
         ];
         for (const [name, expr] of pairs) {
-            const source = `state { a, b }\nout field y = ${expr}`;
+            const source = `dynamic { a, b }\nout field y = ${expr}`;
             const states: number[][] = [];
             for (const a of GRID) {
                 for (const b of GRID.slice(0, 6)) {
@@ -740,7 +740,7 @@ describe('wasm: builtins', () => {
             ['clamp', 'clamp(a, b, c)'], // x, lo, hi
         ];
         for (const [, expr] of triples) {
-            const source = `state { a, b, c }\nout field y = ${expr}`;
+            const source = `dynamic { a, b, c }\nout field y = ${expr}`;
             const states: number[][] = [];
             for (const a of GRID.slice(0, 8)) {
                 for (const b of [0, -0, NaN, 1]) {
@@ -752,7 +752,7 @@ describe('wasm: builtins', () => {
             await agree(source, {}, states);
         }
         // select(edge, x, a, b): a when x < edge, else b.
-        const source = 'state { a, b, c, d }\nout field y = select(a, b, c, d)';
+        const source = 'dynamic { a, b, c, d }\nout field y = select(a, b, c, d)';
         const states: number[][] = [];
         for (const a of GRID.slice(0, 6)) {
             for (const b of GRID.slice(0, 5)) {
@@ -771,7 +771,7 @@ describe('wasm: builtins', () => {
         // `f32` one differ, and both backends give the value below. The literals are in
         // decimal form because the language's NUMBER terminal takes no exponent.
         const source =
-            'state { t }\n' +
+            'dynamic { t }\n' +
             'out field m = mix(0.000000849608113639988, -0.00000013595015957434953, t)';
         const bytecode = await compileOf(source);
         const instance = instanceOf(bytecode);
@@ -837,7 +837,7 @@ describe('wasm: delta', () => {
 
     test('two blocks on one field keep separate snapshots', async () => {
         const source =
-            'state { time }\nout field a = 0\nout field b = 0\n' +
+            'dynamic { time }\nout field a = 0\nout field b = 0\n' +
             'WHEN time > 1 { a = delta time }\nWHEN time > 2 { b = delta time }';
         await agree(source, {}, [[0], [3], [5], [1], [4]]);
         const bytecode = await compileOf(source);
@@ -853,7 +853,7 @@ describe('wasm: delta', () => {
 
     test('reset makes the next true frame a rising edge', async () => {
         const bytecode = await compileOf(
-            'state { time }\nout field y = 0\nWHEN time > 1 { y = delta time }',
+            'dynamic { time }\nout field y = 0\nWHEN time > 1 { y = delta time }',
         );
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
@@ -871,7 +871,7 @@ describe('wasm: delta', () => {
 
     test('snapshots reports each block that is on, in file order, with an own key per field', async () => {
         const source =
-            'state { time, other }\nout field y = 0\nWHEN time > 1 { y = delta other }';
+            'dynamic { time, other }\nout field y = 0\nWHEN time > 1 { y = delta other }';
         const bytecode = await compileOf(source);
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
@@ -912,7 +912,7 @@ describe('wasm: delta', () => {
 
     test('two blocks on one line give two entries with two indices', async () => {
         const source =
-            'state { time }\nout field a = 0\nout field b = 0\n' +
+            'dynamic { time }\nout field a = 0\nout field b = 0\n' +
             'WHEN time > 1 { a = delta time } WHEN time > 2 { b = delta time }';
         const bytecode = await compileOf(source);
         const instance = instanceOf(bytecode);
@@ -992,7 +992,7 @@ describe('wasm: transcendentals and examples', () => {
 
     test('sin, cos, exp and pow agree with evaluate bit for bit', async () => {
         const source =
-            'state { a, b }\n' +
+            'dynamic { a, b }\n' +
             'out field s = sin(a)\nout field c = cos(a)\nout field e = exp(a)\nout field p = a ^ b';
         const values = [...SPECIALS, ...binades(4000)];
         const powers = [...SPECIALS, 0.5, 2, 3, -2, 1.5, ...binades(200).map((v) => f32(v % 16))];
@@ -1114,7 +1114,7 @@ describe('wasm: transcendentals and examples', () => {
         const as = binades(3000);
         const bs = binades(3000).reverse();
         as.forEach((a, i) => states.push([a, bs[i]]));
-        await agree('state { a, b }\nout field m = a % b', {}, states, false);
+        await agree('dynamic { a, b }\nout field m = a % b', {}, states, false);
     });
 
     test('$mod gives the bits of JavaScript % in the interpreter too', async () => {
@@ -1260,7 +1260,7 @@ describe('wasm: transcendentals and examples', () => {
     });
 
     test('pow of ±1 to NaN or ±Infinity is 1', async () => {
-        const bytecode = await compileOf('state { a, b }\nout field p = a ^ b', false);
+        const bytecode = await compileOf('dynamic { a, b }\nout field p = a ^ b', false);
         const instance = instanceOf(bytecode);
         for (const a of [1, -1]) {
             for (const b of [NaN, Infinity, -Infinity]) {
@@ -1272,7 +1272,7 @@ describe('wasm: transcendentals and examples', () => {
     test('interpolate with every curve agrees with evaluate', async () => {
         const curves = ['', ' [linear]', ' [gentle]', ' [wobbly]', ' [stiff]', ' [noWobble]'];
         const source =
-            'state { x }\n' +
+            'dynamic { x }\n' +
             curves.map((curve, i) => `out field y${i} = interpolate x: 2..7 -> -3..5${curve}`).join('\n');
         const states = Array.from({ length: 401 }, (_, i) => [f32(-1 + (10 * i) / 400)]);
         states.push([NaN], [Infinity], [-Infinity], [2], [7], [-0]);
@@ -1368,7 +1368,7 @@ describe('wasm: skip unchanged leaves', () => {
     }
 
     const MULTI =
-        'state { a, b, c }\nstatic input { k }\n' +
+        'dynamic { a, b, c }\nusing { k }\n' +
         'let g = a * k\n' +
         'out field x = g + 1\nout field y = b - x\nout field z = 7\n' +
         'object o = text("o") { u = c, v = y + c }\n' +
@@ -1378,7 +1378,7 @@ describe('wasm: skip unchanged leaves', () => {
         for (const name of EXAMPLES) {
             const text = await readFile(new URL(`../examples/${name}.moveby`, import.meta.url), 'utf8');
             const bytecode = await compileOf(text);
-            const frames = changingFrames(200, bytecode.stateFields.length);
+            const frames = changingFrames(200, bytecode.dynamicFields.length);
             // The oracle of a skipping instance is a fresh `init().draw` over the same frames:
             // its frames are `evaluate`'s for a program with no delta (`test/compile.test.ts`).
             const oracle = init(bytecode, {});
@@ -1389,7 +1389,7 @@ describe('wasm: skip unchanged leaves', () => {
     });
 
     test('a leaf whose reads did not change is not run', async () => {
-        const bytecode = await compileOf('state { a, b }\nout field x = a + 1\nout field y = b + 1');
+        const bytecode = await compileOf('dynamic { a, b }\nout field x = a + 1\nout field y = b + 1');
         const m = raw(bytecode);
         const out = m.table.outOffset / 4;
         m.init();
@@ -1408,7 +1408,7 @@ describe('wasm: skip unchanged leaves', () => {
     });
 
     test('+0 to -0 runs the leaves that read the slot', async () => {
-        const bytecode = await compileOf('state { a, b }\nout field x = a\nout field y = b');
+        const bytecode = await compileOf('dynamic { a, b }\nout field x = a\nout field y = b');
         const instance = loadWasm(bytesOf(bytecode)).init({});
         expect(instance.draw([0, 1])).toEqual({ x: 0, y: 1 });
         expect(instance.draw([-0, 1])).toEqual({ x: -0, y: 1 });
@@ -1424,7 +1424,7 @@ describe('wasm: skip unchanged leaves', () => {
     });
 
     test('the first $fill after $init runs every leaf', async () => {
-        const bytecode = await compileOf('state { a }\nstatic input { k }\nout field x = a + k\nout field z = 7');
+        const bytecode = await compileOf('dynamic { a }\nusing { k }\nout field x = a + k\nout field z = 7');
         const m = raw(bytecode);
         const out = m.table.outOffset / 4;
         m.init(10);
@@ -1444,7 +1444,7 @@ describe('wasm: skip unchanged leaves', () => {
     });
 
     test('a host write into a state slot of in[] does not reach the next change test', async () => {
-        const bytecode = await compileOf('state { a }\nout field x = a + 1');
+        const bytecode = await compileOf('dynamic { a }\nout field x = a + 1');
         const m = raw(bytecode);
         const out = m.table.outOffset / 4;
         m.init();
@@ -1460,7 +1460,7 @@ describe('wasm: skip unchanged leaves', () => {
         // `reset` turns the block off with no change of state, so the next frame is a rising
         // edge that writes the same value into the snapshot slot: nothing the leaf reads
         // changed, and it does not run.
-        const source = 'state { t }\nout field y = 0\nWHEN t > 1 { y = delta t }';
+        const source = 'dynamic { t }\nout field y = 0\nWHEN t > 1 { y = delta t }';
         const bytecode = await compileOf(source);
         const debug = toWasm(bytecode, { stats: true });
         if (!debug.ok) throw new Error(debug.diagnostic.message);
@@ -1480,17 +1480,17 @@ describe('wasm: skip unchanged leaves', () => {
         // only. Here W = 2 state + 1 static + 1 snapshot, L = 2, n = 2, B = 1, and 2 leaves
         // plus no other zero-argument function in the memo, 8 bytes each.
         const source =
-            'state { t, u }\nstatic input { k }\nout field y = 0\nout field w = u * k\n' +
+            'dynamic { t, u }\nusing { k }\nout field y = 0\nout field w = u * k\n' +
             'WHEN t > 1 { y = delta t }';
         const bytecode = await compileOf(source);
-        expect(bytecode.stateArity).toBe(4);
+        expect(bytecode.recordWidth).toBe(4);
         const memoWords = 2 * bytecode.funcs.filter((f) => f.arity === 0).length;
         const m = raw(bytecode, true);
         expect(m.table.countsOffset).toBe(4 * (4 + 2 + 2 + 1 + memoWords));
     });
 
     test('the debug build\'s stats equal Instance.stats over every example and 200 seeded frames', async () => {
-        const check = async (bytecode: Bytecode, statics: StaticValues, frames: number[][]) => {
+        const check = async (bytecode: Bytecode, statics: UsingValues, frames: number[][]) => {
             const debug = toWasm(bytecode, { stats: true });
             if (!debug.ok) throw new Error(debug.diagnostic.message);
             const counted = loadWasm(debug.bytes).init(statics) as ReturnType<typeof init>;
@@ -1501,7 +1501,7 @@ describe('wasm: skip unchanged leaves', () => {
         for (const name of EXAMPLES) {
             const text = await readFile(new URL(`../examples/${name}.moveby`, import.meta.url), 'utf8');
             const bytecode = await compileOf(text);
-            await check(bytecode, {}, changingFrames(200, bytecode.stateFields.length));
+            await check(bytecode, {}, changingFrames(200, bytecode.dynamicFields.length));
         }
         await check(await compileOf(MULTI), { k: 3 }, changingFrames(200, 3));
         // Every scenario program of the memo feature, over its own frames.

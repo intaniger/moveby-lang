@@ -5,20 +5,20 @@ programs (`.moveby` files). The highlighting is declarative — a manifest and o
 grammar. The navigation is compiler-backed: the extension bundles the moveby-lang compiler
 (`npm run build` here), reads its resolved links, and never guesses a name's meaning.
 
-It knows the whole surface: `state`/`static input`/`out field`/`object`/`WHEN` declarations,
+It knows the whole surface: `dynamic`/`using`/`out field`/`object`/`WHEN` declarations,
 `let` functions with parameters, `interpolate … : a..b -> c..d [curve]` with the five curve
 names, the twelve builtins, the constants `pi` and `tau`, `delta`, comments (`//` and `/* */`),
 both string quotes, and numbers.
 
 You also get:
 
-- an **outline** — `state`, `static input`, `out field`, `object` (with properties nested),
+- an **outline** — `dynamic`, `using`, `out field`, `object` (with properties nested),
   `let` functions with their parameters, and `WHEN` conditions;
 - **hover** — keyword meanings, builtin arities, the `pi`/`tau` values, and the curve presets;
 - **completion** — keywords, builtins, constants, curves, plus the current program's own
   names, with property completion after `object.`;
-- **go-to-definition** — every read of a name jumps to its declaration: a state field to
-  `state { … }`, a static input, an output, an object and its properties, a `let` function,
+- **go-to-definition** — every read of a name jumps to its declaration: a dynamic input to
+  `dynamic { … }`, a using input, an output, an object and its properties, a `let` function,
   its parameters, and a `let … in` binding. Builtins and `pi`/`tau` have no declaration
   in the file, so they go nowhere;
 - **find-references** — from the declaration or from any read: the declaration itself, then

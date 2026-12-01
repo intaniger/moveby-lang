@@ -36,12 +36,12 @@ bytecode. It allocates freely, and it produces diagnostics rather than throwing.
 flowchart TD
   A["AST<br/><i>from Langium</i>"] --> S1
 
-  S1["<b>1 collect</b><br/>state fields · functions · params"]
+  S1["<b>1 collect</b><br/>dynamic inputs · functions · params"]
   S3["<b>3 acyclic</b><br/>reject recursion by name"]
   S24["<b>2+4 check &amp; emit</b><br/>one walk per function"]
   S5b["<b>5b fold</b><br/>constants · dead code<br/><code>src/fold.ts</code>"]
   S5["<b>5 link</b><br/>lay out · rebase jumps · patch calls"]
-  OUT(["Bytecode<br/>code · funcs · stateArity · stateFields"])
+  OUT(["Bytecode<br/>code · funcs · recordWidth · dynamicFields"])
   ERR(["Diagnostic[]"])
 
   S1 --> G1{"errors?"}
@@ -62,7 +62,7 @@ needs only names, and a cycle makes every later diagnostic noise.
 
 | Stage | Reads | Writes | Rejects |
 |-------|-------|--------|---------|
-| 1 collect | AST declarations | field names, a name→declaration map | duplicate names, a missing output, two `state` declarations |
+| 1 collect | AST declarations | field names, a name→declaration map | duplicate names, a missing output, two `dynamic` declarations |
 | 3 acyclic | the name map | nothing | a cycle in the call graph, named |
 | 2+4 check and emit | one function body | that function's instructions | unknown names, wrong arity, a function used as a value, a number called as a function |
 | 5b fold | every function's instructions | shorter instructions, and a layout without the functions that have no caller | nothing |
@@ -93,15 +93,15 @@ needs only names, and a cycle makes every later diagnostic noise.
 Gather what the later stages index by. `src/compile.ts:123`
 
 ```
-stateFields  : string[]              declaration order = wire order
+dynamicFields  : string[]              declaration order = wire order
 byName       : Map<string, FunDecl>  every top-level function
 entry        : FunDecl               the one named `main`
 ```
 
 | Check | Line | Message |
 |-------|------|---------|
-| One `state` declaration at most | `src/compile.ts:126` | `more than one \`state\` declaration` |
-| No duplicate state field | `src/compile.ts:130` | `duplicate state field \`x\`` |
+| One `dynamic` declaration at most | `src/compile.ts:126` | `more than one \`dynamic\` declaration` |
+| No duplicate dynamic input | `src/compile.ts:130` | `duplicate dynamic input \`x\`` |
 | No duplicate function | `src/compile.ts:135` | `duplicate function \`f\`` |
 | `main` exists | `src/compile.ts:143` | `no \`let main = …\` to start from` |
 | `main` has no parameters | `src/compile.ts:146` | ``\`main\` takes its input from `state`, so it must have no parameters`` |
@@ -166,14 +166,14 @@ Name resolution is lexical, and the order is fixed. `src/compile.ts:254`
 flowchart TD
   N["a name in an expression"] --> L{"a local?<br/><i>param or let</i>"}
   L -->|yes| LL["LoadLocal(slot)"]
-  L -->|no| S{"a state field?"}
-  S -->|yes| LS["LoadState(index)"]
+  L -->|no| S{"a dynamic input?"}
+  S -->|yes| LS["LoadInput(index)"]
   S -->|no| F{"a function?"}
   F -->|yes| E1["REJECT<br/>first-order: a function is not a value"]
   F -->|no| E2["REJECT<br/>unknown name"]
 ```
 
-**Fig 3** A local shadows a state field, and a state field shadows nothing. The third branch is the
+**Fig 3** A local shadows a dynamic input, and a dynamic input shadows nothing. The third branch is the
 first-order invariant doing real work: the name exists, and using it here is still an error.
 `src/compile.ts:254-282`
 
@@ -196,7 +196,7 @@ Postfix. Operands first, then the operation that consumes them.
 |------|--------------|------|
 | `3.14` | `Push(3.14)` | `src/compile.ts:249` |
 | a local name | `LoadLocal(slot)` | `src/compile.ts:258` |
-| a state field | `LoadState(index)` | `src/compile.ts:263` |
+| a dynamic input | `LoadInput(index)` | `src/compile.ts:263` |
 | `-x` | `<x>` `Neg` | `src/compile.ts:283` |
 | `a b` (juxtaposition) | `<a>` `<b>` `Mul` | `src/compile.ts:289` |
 | `a + b` | `<a>` `<b>` `Add` | `src/compile.ts:296` |
@@ -355,7 +355,7 @@ stage 4.
 Source:
 
 ```moveby-lang
-state { s }
+dynamic { s }
 let main = if s < 10 then 1 else 2
 ```
 
@@ -363,7 +363,7 @@ Bytecode, as `test/compile.test.ts` asserts it exactly:
 
 ```
   idx  instruction           height after    what
-   0   LoadState(0)               1          read s
+   0   LoadInput(0)               1          read s
    1   Push(10)                   2
    2   Lt                         1          s < 10 → 1.0 or 0.0
    3   JumpIfFalse(6)             0          pops the test; → else arm
