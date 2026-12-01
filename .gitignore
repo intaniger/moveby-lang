@@ -22,3 +22,6 @@ experiments/**/target/
 
 # VS Code extension packaging output (`npx @vscode/vsce package` in editors/vscode/)
 editors/vscode/*.vsix
+
+# TypeDoc output, written by `npm run docs:api`
+guide/api/
