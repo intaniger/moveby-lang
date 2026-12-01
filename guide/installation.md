@@ -3,7 +3,9 @@
 ## What you need
 
 - **Node.js 22 or newer.** Node 18 and 20 fail with `TypeError: Object.groupBy is not a function`.
-  The repository has an `.nvmrc` that selects 22.
+  The checkout has an `.nvmrc` that selects 22 for version managers that read it. **It does not
+  reach your own project.** In the folder you run your code from, check `node -v`. With nvm, run
+  `nvm use 22` in that shell.
 - **git** and **npm**.
 
 You do not need Rust to use the language.
@@ -36,7 +38,8 @@ The pages of this guide write `'moveby-lang'`. Read it as that path.
 
 ## Check the install
 
-Run this from the folder that holds your `moveby-lang` checkout:
+Run this from the folder that holds your `moveby-lang` checkout. That folder is outside the
+checkout, so check `node -v` there first:
 
 ```bash
 node -e "import('./moveby-lang/out/src/index.js').then(async (m) => {
