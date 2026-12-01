@@ -735,10 +735,10 @@ memory) and the push to `origin/main` were done on the owner's explicit order 20
 `dynamic` and `using`, `init`/`draw` take nested objects, the loader maps paths to slots once.
 OQ1 (a) `dynamic_missing` · OQ2 (b) a non-number leaf is missing — answered + folded 2026-12-01.
 2026-12-01, later: owner chose every object kind is a call (`image(<using leaf>)`), call
-names form an enum numbered in the manifest. New ph2 (kinds as calls); old ph2 is ph3. **OQ3–OQ8
-open** (numbering · `$kind` type · argument forms · path · zero args · `$kind` per frame). T3
-blocked. Breaking: `draw` takes an object (135 call sites in `test/`); every bare kind and `$kind`
-assertion is rewritten (~52 + ~56 sites). `modules.md:95`, `:160` cite bare kinds: rewrite after fold.
+names form an enum numbered in the manifest. New ph2 (kinds as calls); old ph2 is ph3. OQ3–OQ8
+answered + folded 2026-12-01, all (a): sorted names · `$kind` is the number · arg = literal or
+`using` path · full path · `name()` legal · `$kind` every frame. **OQ = ∅; T3 waits on the owner.** Breaking: `draw` takes an object (135 call sites in `test/`); every bare kind and `$kind`
+assertion is rewritten (~52 + ~56 sites). `modules.md` example and redesign doc J, O′ amended.
 Priority 11 is the agent's proposal. Depends on `inputs-rename`. Collides with `instance-memory`
 on `F` `T`. Not committed.
 

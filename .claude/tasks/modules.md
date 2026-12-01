@@ -92,8 +92,8 @@ These follow from the decisions:
   must also read arithmetic: a part that starts 75 m after its parent writes
   `anchor = anchor + 75`.
 - **A `using` input is a number like any input.** A placement such as `anchor` takes part in
-  arithmetic, so a `using` input cannot be limited to the kind of an object. A bare object kind
-  names a `using` leaf, as it names a static input today.
+  arithmetic, so a `using` input cannot be limited to the kind of an object. An object kind is a
+  call, and a `using` leaf is its argument: `image(atlas.tree)` ([nested-inputs](nested-inputs.md)).
 - **A middle file declares each name it passes**, also when it does not read it. That is OQ12, and
   the pass is written on its own `move` lines.
 
@@ -142,7 +142,7 @@ import { ramp } from "./lib.moveby"
 dynamic { position }
 using   { atlas { tree, oak }, anchor }
 
-object board = atlas.tree { x = 0, y = 0, z = anchor + 25, scale = ramp(anchor, anchor + 10, position) }
+object board = image(atlas.tree) { x = 0, y = 0, z = anchor + 25, scale = ramp(anchor, anchor + 10, position) }
 
 // scene.moveby
 dynamic { position }
@@ -157,7 +157,7 @@ out field a_far = a.board.z + 30   // a parent reads a child output; it cannot o
 
 ```ts
 const scene = init(bytecode, { atlas: { tree: 8, oak: 9 }, start: 0 });
-scene.draw({ position: 405 });   // { "a.board": { $kind: 8, x: 0, y: 0, z: 405, scale: 1 }, "a_far": 435 }
+scene.draw({ position: 405 });   // { "a.board": { $kind: 0, $args: [8], x: 0, y: 0, z: 405, scale: 1 }, "a_far": 435 }
 ```
 
 Each forgotten binding is a compile error:

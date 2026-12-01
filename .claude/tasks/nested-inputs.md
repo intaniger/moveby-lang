@@ -10,7 +10,7 @@ leaf its own slot, and the loader maps each path to its slot once, at load. The 
 and the Rust runtime see flat slots, as today. The cost: `Instance.draw` takes an object instead
 of an array, which breaks every host, and each frame walks a list of paths.
 
-The plan also makes every object kind a call: `image(<a using leaf>)`, `text("SUN")`. The bare
+The plan also makes every object kind a call: `image(moveby.asset.tree)`, `text("SUN")`. The bare
 name kind leaves the language. The call names form an enum, and the manifest gives the number of
 each name. The cost: every bare kind in the tests, the features and the documents is rewritten, and
 every `$kind` assertion changes.
@@ -69,12 +69,19 @@ The owner decided these on 2026-12-01:
 The owner also decided these on 2026-12-01:
 
 - Every object kind is a call. `NameKind` leaves the grammar. An asset is an argument of the call:
-  `object tree_1 = image(<a using leaf>) { … }`. OQ6 holds how the argument names the leaf.
+  `object tree_1 = image(moveby.asset.tree) { … }`.
 - The call names of a program form an enum. The compiler gives each name a number, and the
   manifest returns the numbers. The language stays generic (fork C of
   `.claude/docs/moveby-lang-redesign-20261129.md`): it knows no kind name. moveby checks the names.
-
-OQ3–OQ8 hold the rules this leaves open.
+- A name's number is its index in the sorted list of the program's kind names, `manifest.kinds`
+  (OQ3 (a)). Cost: a new name moves the numbers after it, so a host reads them from the manifest.
+- `$kind` in a frame is the number (OQ4 (a)). Every value of a frame is a number, except the string
+  literals in `$args`. This reverses fork O′'s rule that a call kind's `$kind` is its name.
+- An argument is a literal or the path of a `using` leaf (OQ5 (a)). `$args` is fixed for the life of
+  an instance.
+- An argument names a leaf by its full path, like every other read (OQ6 (a)).
+- A kind may have no argument: `marker()` gives `$args: []` (OQ7 (a)).
+- `$kind` stays in every frame, as fork O′ decided (OQ8 (a)).
 
 ## Architecture
 
@@ -114,12 +121,12 @@ it first.
               object tree_1 = image(moveby.asset.tree) { x = 4, … }
               object sun    = text("SUN")              { x = 0, … }
 
-  compile     kinds = ["image", "text"]                 the index is the number   (OQ3)
+  compile     kinds = ["image", "text"]                 sorted; the index is the number
               manifest.kinds = ["image", "text"]
               manifest.outputs[tree_1].kind = { name: "image", id: 0,
                                                 args: [{ using: "moveby.asset.tree" }] }
 
-  draw        { tree_1: { $kind: 0, $args: [17],    x: 4, … },                    (OQ4, OQ5)
+  draw        { tree_1: { $kind: 0, $args: [17],    x: 4, … },
                 sun:    { $kind: 1, $args: ["SUN"], x: 0, … } }
 ```
 
@@ -130,10 +137,7 @@ it first.
   kind.
 - The host table in the module keeps one kind form. An argument gets a second tag beside the
   literal: "the value of `using` slot `i`".
-- `$kind` is a constant of each object. Fork O′ sends it in every frame. That stays (OQ8).
-
-The answers to OQ3–OQ8 can change this section. The diagram above shows the agent's recommended
-option for each.
+- `$kind` is a constant of each object. Fork O′ sends it in every frame. That stays.
 
 ### The host
 
@@ -163,7 +167,16 @@ no change of format.
 - **Keep the name kind, and give it a path** (`object t = atlas.tree { … }`). This was the plan
   before the owner chose calls. It keeps two kind forms, and `$kind` keeps two types.
 - **A kind enum declared by the host.** The language stays generic, so the program cannot depend on
-  a list that only moveby holds. OQ3 (c) is the form where the program declares the list.
+  a list that only moveby holds.
+- **Numbers by first use in the file, or by a `kinds { … }` declaration** (OQ3 (b), (c)). First use
+  makes a number change when an object moves in the file or an import moves. A declaration adds a
+  form and a reserved word for a check that moveby already makes.
+- **`$kind` as the call name** (OQ4 (b)). The enum would give the frame nothing.
+- **An expression as an argument** (OQ5 (b), (c)). It needs code and a leaf. If it reads a
+  `dynamic` input, it is a property under another name.
+- **The last name of a path, when it is unique** (OQ6 (b)). One name would have two readings.
+- **A kind with one argument or more** (OQ7 (b)). A kind that binds nothing would invent one.
+- **`$kind` in the host table only** (OQ8 (b)). A host would join two sources to read one object.
 
 ## Implementation Plan
 
@@ -198,7 +211,7 @@ compiler and in the manifest. A `using` path as an argument. The kind check. `Ob
 form. Rewrite each bare kind: 25 in `test/compile.test.ts`, 2 in `test/wasm.test.ts`, 25 lines in
 `e2e/features/`, `docs/02-language.md`, `README.md`, and the example in `CLAUDE.md` §10. Rewrite each
 `$kind` assertion: 24 in `test/compile.test.ts`, 3 in `test/wasm.test.ts`, 29 in `e2e/features/`.
-Counts are from 2026-12-01. The test names below follow the recommended options of OQ3–OQ8.
+Counts are from 2026-12-01.
 
 Behaviour rows in `e2e/CASES.md`, scenarios in `e2e/features/outputs.feature` and
 `diagnostics.feature`:
@@ -283,61 +296,11 @@ Non-functional:
 
 ## Open Questions
 
-OQ1 (the code's name) and OQ2 (a leaf of the wrong type) were answered on 2026-12-01: (a) and (b).
-Decision states both. The rejected options: one `input_missing` code for both kinds, which makes a
-host read the kind as well, and `Math.fround` on any value, which lets a host error pass as `NaN`.
-
-The six questions below are open. Each one is a decision the owner owes.
-
-**OQ3 — how does a kind name get its number?**
-
-- (a) **Sort the names.** `image` is 0 and `text` is 1 in every program that uses both. The number
-  does not depend on the file order or the import order. Cost: a new name, such as `box`, moves the
-  numbers of the names after it. A host must read the numbers from the manifest. Agent's
-  recommendation.
-- (b) **First use in the file.** Cost: moving one object in the file can change the numbers. With
-  `modules`, the import order changes them too.
-- (c) **The program declares the list**, `kinds { image, text }`. The declaration order gives the
-  numbers, and a name not in the list is a compile error. Cost: a new form and a new reserved word.
-  moveby's manifest check already finds a wrong name.
-
-**OQ4 — what does `$kind` hold in a frame?**
-
-- (a) **The number.** Every value of a frame is a number, except the string literals in `$args`.
-  Cost: a host that reads a frame without the manifest cannot read the kind. This reverses fork
-  O′ (2026-11-29), which made a call kind's `$kind` the call name as a string. Agent's
-  recommendation.
-- (b) **The call name, `"image"`.** The number is in the manifest only. Cost: `$kind` stays a
-  string, and the enum gives the frame nothing.
-
-**OQ5 — what can an argument be?**
-
-- (a) **A literal or a `using` path.** `$args` is fixed for the life of an instance. Agent's
-  recommendation.
-- (b) **An expression that reads no `dynamic` input**, such as `image(atlas.base + 2)`. Its value is
-  also fixed at init. Cost: an argument needs code and a leaf, and the host table cannot carry it as
-  a slot.
-- (c) **Any expression.** Cost: an argument then changes per frame, so it is a property under
-  another name.
-
-**OQ6 — how does an argument name a `using` leaf in a group?**
-
-- (a) **By its full path**, `image(moveby.asset.tree)`, like every other read (Architecture, "a
-  read names a leaf by its path"). Agent's recommendation.
-- (b) **By its last name when that name is unique**, `image(tree)`. Cost: one name has two
-  readings, and adding a second `tree` leaf breaks the first one.
-
-**OQ7 — can a kind have no argument?**
-
-- (a) **Yes**, `marker()`. Agent's recommendation. A kind with no asset and no literal needs it.
-- (b) **No.** The grammar keeps one argument or more, as today. Cost: such a kind must invent an
-  argument.
-
-**OQ8 — does `$kind` stay in every frame?**
-
-- (a) **Yes**, as fork O′ decided. Cost: one constant per object per frame. Agent's recommendation.
-- (b) **No.** The kind and the literal arguments go to the host table only. Cost: this reopens O′,
-  and a host must join two sources to read one object.
+None. OQ1 (the code's name) and OQ2 (a leaf of the wrong type) were answered on 2026-12-01: (a)
+and (b). The rejected options: one `input_missing` code for both kinds, which makes a host read the
+kind as well, and `Math.fround` on any value, which lets a host error pass as `NaN`. OQ3–OQ8 (the
+kinds) were answered on 2026-12-01, all (a). Decision states every answer, and "Options that were
+rejected" states the other options.
 
 ## Constraints
 
@@ -352,10 +315,8 @@ The six questions below are open. Each one is a decision the owner owes.
   the same time (`CLAUDE.md` §3.4).
 - Fork C: the language is generic and knows no kind name
   (`.claude/docs/moveby-lang-redesign-20261129.md` §7).
-- `modules` (`proposed`) shows a bare kind at `modules.md:95` and `$kind: 8` at `modules.md:160`.
-  Rewrite both after OQ3–OQ8 are folded in.
-- This plan replaces fork J, and with OQ4 (a) it reverses part of fork O′. Amend both rows of
-  `.claude/docs/moveby-lang-redesign-20261129.md` §7 after OQ3–OQ8 are folded in.
+- This plan replaces fork J and the string rule of fork O′
+  (`.claude/docs/moveby-lang-redesign-20261129.md` §7). Both rows there point to this plan.
 
 ## References
 

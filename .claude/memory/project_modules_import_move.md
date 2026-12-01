@@ -47,6 +47,12 @@ left-out name is a compile error. `dynamic` keeps by-name (one source). Then OQ1
 declare part of a group (a group value is checked by inclusion); OQ15 (a): no `$` in an input name,
 the host passes plain keys. All three plans: OQ = ∅, waiting on T3.
 
+**Round 4 (2026-12-01): object kinds are calls**, folded into `nested-inputs` (new ph2). The bare
+name kind leaves; an asset is an argument, `image(moveby.asset.tree)`. Call names form an enum:
+OQ3 (a) number = index in the sorted `manifest.kinds`; OQ4 (a) `$kind` is that number (reverses
+O′'s string); OQ5 (a) an argument is a literal or a `using` path; OQ6 (a) full path only; OQ7 (a)
+`marker()` is legal; OQ8 (a) `$kind` still in every frame. Replaces fork J.
+
 **How to apply:** the plans are the source: `.claude/tasks/inputs-rename.md` (`implemented`
 2026-12-01, commit `410cfa3`: `dynamic`/`using` in source and API — `using_missing`,
 `LoadInput`, `recordWidth`, `UsingValues`), `.claude/tasks/nested-inputs.md` and
