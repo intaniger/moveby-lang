@@ -206,16 +206,16 @@ Feature: Harness — no check passes on nothing
 
   @HARN-14 @must-fail
   Scenario: is, with a number where the frame holds a string
-    Fails with: o.$kind is "o"
+    Fails with: o.$args is ["o"], expected 0
 
     Given the program:
       """
-      object o = o(1) { v = 1 }
+      object o = text("o") { v = 1 }
       """
     When the program is compiled
     And the program is initialised
     And frame "f" is drawn
-    Then in frame "f", o.$kind is 0
+    Then in frame "f", o.$args is 0
 
   @HARN-14 @must-fail
   Scenario: is, with a shorter list

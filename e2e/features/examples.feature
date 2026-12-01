@@ -76,7 +76,7 @@ Feature: Examples — each program in `examples/` gives the values its source st
     And the program is initialised
     And frame "f" is drawn with dynamic:
       | t | <t> |
-    Then in frame "f", sun.$kind is "text"
+    Then in frame "f", sun.$kind is 0
     And in frame "f", sun.$args is ["SUN"]
     And in frame "f", sun.x is <sun>
     And in frame "f", sun.y is 0

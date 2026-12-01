@@ -28,12 +28,9 @@ export type ObjectRecord = Record<string, number | string | Array<number | strin
 /** One frame's result: fields and objects at the top level, under their own names. */
 export type DrawResult = Record<string, number | ObjectRecord>;
 
-/** The static values a host passes to `init`, keyed by declared name. */
-export type UsingValues = Record<string, number>;
-
 /**
  * A using value is missing. `code` is stable (`using_missing`) so a host can branch on
- * the fault; `name` is the declared using input that had no value.
+ * the fault; `name` is the declared using input that had no number.
  *
  * This is a property of the init call — host input, not source — so it throws rather than
  * coming back as a compile diagnostic.
@@ -43,6 +40,86 @@ export class InitError extends Error {
     constructor(readonly name: string) {
         super(`no value for the declared using input \`${name}\``);
     }
+}
+
+/**
+ * A dynamic input is missing. `code` is stable (`dynamic_missing`), beside
+ * `using_missing`; `path` is the declared dynamic input that had no number.
+ *
+ * This is a property of the draw call — host input, not source — so it throws rather than
+ * coming back as a compile diagnostic.
+ */
+export class DrawError extends Error {
+    readonly code = 'dynamic_missing';
+    constructor(readonly path: string) {
+        super(`no number for the declared dynamic input \`${path}\``);
+    }
+}
+
+/**
+ * The dynamic values a host passes to `draw`, nested as the declaration is: a number per
+ * leaf, a group of them per group. A key the program does not declare is ignored.
+ */
+export interface DrawValues {
+    [key: string]: number | DrawValues;
+}
+
+/**
+ * The using values a host passes to `init`, nested the same way.
+ */
+export interface UsingValues {
+    [key: string]: number | UsingValues;
+}
+
+/** One leaf of the host's input object: the path it names, and the slot it fills. */
+export interface InputSlot {
+    /** The dotted path, as the declaration wrote it: a bare name, or `camera.x`. */
+    path: string;
+    /** The slot of the record the value lands in. */
+    slot: number;
+}
+
+/**
+ * The plan of one nested input object: one entry per declared leaf, in wire order. Built
+ * once per instance; a frame follows it and never walks the keys of the host's object.
+ */
+export function inputPlanOf(names: readonly string[]): InputSlot[] {
+    return names.map((path, slot) => ({ path, slot }));
+}
+
+/**
+ * The value one dotted path names in the host's nested object, by own keys only. A level
+ * that is not an object, or a key it does not hold, ends the walk: the leaf is missing.
+ */
+function valueAtPath(values: unknown, path: string): unknown {
+    let at: unknown = values;
+    for (const segment of path.split('.')) {
+        if (at === null || typeof at !== 'object') return undefined;
+        const level = at as Record<string, unknown>;
+        if (!Object.hasOwn(level, segment)) return undefined;
+        at = level[segment];
+    }
+    return at;
+}
+
+/**
+ * Read the host's nested object along the plan, and return one value per slot, in wire
+ * order. A leaf that is missing, or holds anything but a number — a string, an object,
+ * `undefined` — is a missing leaf, and throws the stable code with its path. `NaN` and the
+ * infinities are numbers. A key the plan does not hold is never read.
+ */
+export function readInputValues(
+    plan: readonly InputSlot[],
+    values: unknown,
+    missing: (path: string) => Error,
+): number[] {
+    const out: number[] = [];
+    for (const { path, slot } of plan) {
+        const value = valueAtPath(values, path);
+        if (typeof value !== 'number') throw missing(path);
+        out[slot] = f32(value);
+    }
+    return out;
 }
 
 /**
@@ -112,12 +189,12 @@ export function buildSnapshots(
 /** One compiled program, bound to its static values. */
 export interface Instance {
     /**
-     * Evaluate every output against one input record. A leaf runs again only when a slot of
-     * its read-set changed since the frame before, under `Object.is`: `+0` and `-0` differ,
-     * and `NaN` equals `NaN`. Otherwise the frame takes the value that frame stored. The frame
-     * is the one `evaluate` gives for the same record.
+     * Evaluate every output against one nested input object. A leaf runs again only when
+     * a slot of its read-set changed since the frame before, under `Object.is`: `+0` and
+     * `-0` differ, and `NaN` equals `NaN`. Otherwise the frame takes the value that frame
+     * stored. The frame is the one `evaluate` gives for the same record.
      */
-    draw(state: readonly number[]): DrawResult;
+    draw(values: DrawValues): DrawResult;
     /** Drop every snapshot. The next frame whose condition holds is a rising edge. */
     reset(): void;
     /**
@@ -133,12 +210,15 @@ export interface Instance {
 }
 
 /**
- * Bind a compiled program to its static values. The program declares what it needs in
- * `using { … }`; a value the program does not declare is ignored.
+ * Bind a compiled program to its using values. The program declares what it needs in
+ * `using { … }`, nested as the declaration is; a key the program does not declare is
+ * ignored. A declared leaf that is missing, or holds anything but a number, throws
+ * `InitError` with the stable code `using_missing` and the leaf's path.
  *
- * `draw` takes exactly the declared dynamic inputs from each call and appends the bound values
- * after them, so a read costs the same `LoadInput` either way. A program that uses `delta`
- * also carries its snapshot slots in the record; this instance holds them between frames.
+ * `draw` takes the dynamic inputs as one nested object, and the instance reads it along
+ * the plan of its declared leaves: the values land in a record the program reads by slot,
+ * exactly as `evaluate`'s flat record reads. A program that uses `delta` also carries its
+ * snapshot slots in the record; this instance holds them between frames.
  *
  * The instance also holds the leaf cache: the record of the frame before, and the value of
  * each leaf. A leaf is a function of the record alone, so a leaf whose read-set did not
@@ -147,12 +227,9 @@ export interface Instance {
  * must match, bit for bit.
  */
 export function init(bytecode: Bytecode, statics: UsingValues): Instance {
-    const tail: number[] = bytecode.usingInputs.map((name) => {
-        // An own key only. `constructor` and `toString` sit on `Object.prototype`, and a
-        // read through the chain would find them and hide the fault.
-        if (!Object.hasOwn(statics, name)) throw new InitError(name);
-        return f32(statics[name]);
-    });
+    const usingPlan = inputPlanOf(bytecode.usingInputs);
+    const dynamicPlan = inputPlanOf(bytecode.dynamicFields);
+    const tail: number[] = readInputValues(usingPlan, statics, (path) => new InitError(path));
     const snapBase = bytecode.dynamicFields.length + bytecode.usingInputs.length;
     const snapCount = bytecode.recordWidth - snapBase;
     // The stored value of each snapshot slot, and the "on" flag of each block. A slot of a
@@ -172,20 +249,13 @@ export function init(bytecode: Bytecode, statics: UsingValues): Instance {
     // host's, which the host may write into between two frames.
     let last: number[] | undefined;
     return {
-        draw(state: readonly number[]): DrawResult {
-            // Exactly the declared fields: one element too many used to move every using
-            // slot behind the dynamic inputs (defect D8, repaired 2026-11-30).
-            const record = state.slice(0, bytecode.dynamicFields.length);
+        draw(values: DrawValues): DrawResult {
+            // The plan says which paths to read and which slot each fills. The reads run
+            // before anything is stepped, counted or stored (commitment 8): a missing leaf
+            // throws, and a refused frame leaves the instance as it was.
+            const record = readInputValues(dynamicPlan, values, (path) => new DrawError(path));
             record.push(...tail);
             if (snapCount > 0) record.push(...snaps);
-            // The length is a property of the call, so it is refused before anything is
-            // stepped, counted or stored (commitment 8). A refused frame leaves the instance
-            // as it was.
-            if (record.length < bytecode.recordWidth) {
-                throw new EvaluateError(
-                    `input record has ${record.length} value(s), the program needs ${bytecode.recordWidth}`,
-                );
-            }
             if (snapCount > 0) {
                 for (const [i, block] of bytecode.blocks.entries()) {
                     // Step 1: each block's condition runs on the record, in table order.
@@ -363,18 +433,15 @@ export function buildFrame(
             setKey(result, out.name, leaf(i++));
         } else {
             const record: ObjectRecord = {};
-            // The kind entry: a name kind reads the using value the input record already
-            // carries; a call kind copies the call name and its literal arguments. No
-            // function and no instruction produce these — the language cannot read them,
-            // because no identifier can spell a `$`.
-            if (out.kind.type === 'name') {
-                record.$kind = f32(input[out.kind.slot]);
-            } else {
-                record.$kind = out.kind.name;
-                record.$args = out.kind.args.map((a) =>
-                    typeof a === 'number' ? f32(a) : a,
-                );
-            }
+            // The kind entry: `$kind` is the number of the call name (its index in the
+            // manifest's sorted `kinds`), and `$args` holds each argument's value — a
+            // literal as written, a using leaf's bound value. No function and no
+            // instruction produce these — the language cannot read them, because no
+            // identifier can spell a `$`.
+            record.$kind = out.kind.id;
+            record.$args = out.kind.args.map((a) =>
+                a.kind === 'literal' ? (typeof a.value === 'number' ? f32(a.value) : a.value) : f32(input[a.slot]),
+            );
             for (const p of out.properties) {
                 setKey(record, p.name, leaf(i++));
             }

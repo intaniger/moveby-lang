@@ -23,9 +23,11 @@ import type {
     Expression,
     FieldDecl,
     FunDecl,
+    InputField,
     Interpolate,
     ObjectDecl,
     Program as AstProgram,
+    Ref,
     UsingDecl,
     WhenDecl,
 } from './generated/ast.js';
@@ -40,7 +42,6 @@ import {
     isImplicitMul,
     isInterpolate,
     isLetIn,
-    isNameKind,
     isNegate,
     isNumberLiteral,
     isObjectDecl,
@@ -106,10 +107,30 @@ export interface ObjectPropertyLeaf {
     reads: number[];
 }
 
-/** The kind of an object, as the output table carries it. */
-export type ObjectKind =
-    | { type: 'name'; /** The using input's wire slot; its value is `$kind` in every frame. */ slot: number }
-    | { type: 'call'; /** The call's name; it is `$kind` in every frame. */ name: string; /** The literal arguments, as the author wrote them. */ args: (number | string)[] };
+/** One argument of a call kind, as the bytecode carries it. */
+export type KindValue =
+    | { kind: 'literal'; /** The literal, as the author wrote it. */ value: number | string }
+    | {
+          kind: 'using';
+          /** The using leaf's wire slot; its value is `$args[i]` in every frame. */
+          slot: number;
+          /** The path, as the author wrote it. */
+          path: string;
+      };
+
+/** The kind of an object, as the output table carries it: every kind is a call. */
+export type ObjectKind = {
+    type: 'call';
+    /** The call's name. The language knows no kind name. */
+    name: string;
+    /**
+     * The name's number: its index in the manifest's sorted `kinds`. It is `$kind` in
+     * every frame of the object.
+     */
+    id: number;
+    /** The arguments: literals and using paths, as the author wrote them. */
+    args: KindValue[];
+};
 
 /** One object output: a named record of properties, one leaf per property. */
 export interface ObjectOutput {
@@ -125,11 +146,14 @@ export interface Bytecode {
     code: Op[];
     funcs: Func[];
     recordWidth: number;
-    /** Dynamic-input names in wire order, so a host knows what to write and in which slot. */
+    /**
+     * Dynamic-input leaf paths in wire order, so a host knows what to write and in which
+     * slot. A bare leaf's path is its name; a member of a group is `camera.x`.
+     */
     dynamicFields: string[];
     /**
-     * Using-input names in wire order. They sit in the slots directly after the dynamic
-     * inputs; the host supplies their values once, at `init`.
+     * Using-input leaf paths in wire order. They sit in the slots directly after the
+     * dynamic inputs; the host supplies their values once, at `init`.
      */
     usingInputs: string[];
     /**
@@ -144,7 +168,7 @@ export interface Bytecode {
 
 /** One `(field, snapshot slot)` pair of a block that uses `delta`. */
 export interface DeltaField {
-    /** The dynamic input's name, as the author wrote it. */
+    /** The dynamic input's path, as the author wrote it: a bare name, or `camera.x`. */
     name: string;
     /** The field's wire slot in the record. */
     slot: number;
@@ -182,8 +206,14 @@ export interface FieldManifestOutput {
 export interface ObjectManifestOutput {
     name: string;
     type: 'object';
-    /** A bare kind names a using input; a call kind carries its literal arguments. */
-    kind: { name: string; args?: (number | string)[] };
+    kind: {
+        /** The call's name. */
+        name: string;
+        /** The name's number: its index in `Manifest.kinds`. */
+        id: number;
+        /** A literal as the author wrote it; a using argument names its leaf's path. */
+        args: (number | string | { using: string })[];
+    };
     /** Property names in declaration order. */
     properties: string[];
     /** `file:line` of the declaration, from the CST. */
@@ -197,6 +227,11 @@ export type ManifestOutput = FieldManifestOutput | ObjectManifestOutput;
  * the kind names, the required properties, the assets. The language checks none of that.
  */
 export interface Manifest {
+    /**
+     * Every kind name of the program, in name order. A name's index is its number, so a
+     * host reads `$kind` against this list — a new name moves the numbers after it.
+     */
+    kinds: string[];
     dynamic: string[];
     using: string[];
     outputs: ManifestOutput[];
@@ -400,7 +435,7 @@ interface DeltaBlock {
     at: string;
     /** The condition expression, shared with the leaves the block folds into. */
     condition: Expression;
-    /** Snapshot slot per state-field name, assigned in first-use order. */
+    /** Snapshot slot per dynamic-input path, assigned in first-use order. */
     slots: Map<string, number>;
     /** The fields in first-use order, with their wire slots and snapshot slots. */
     fields: { name: string; slot: number; snap: number }[];
@@ -458,10 +493,10 @@ function usesDelta(e: Expression): boolean {
     return false;
 }
 
-/** Visit each distinct state-field name that the `delta` forms of one expression name. */
+/** Visit each distinct dynamic-input path that the `delta` forms of one expression name. */
 function nameDeltaFields(e: Expression, visit: (name: string) => void): void {
     if (isDelta(e)) {
-        if (isRef(e.operand) && e.operand.property === undefined) visit(e.operand.name);
+        if (isRef(e.operand)) visit(refPath(e.operand));
         return;
     }
     if (isNegate(e)) return nameDeltaFields(e.operand, visit);
@@ -541,8 +576,13 @@ const ZERO: Resolved = { kind: 'zero' };
 
 /** Every top-level name, in one namespace, with its wire slot or declaration. */
 interface Symbols {
-    /** Dynamic inputs and using inputs, keyed by name, valued by wire slot. */
+    /**
+     * The input record's leaves, keyed by dotted path, valued by wire slot. A bare leaf's
+     * key is its name; a member of a group is keyed by the path a read writes: `camera.x`.
+     */
     inputs: Map<string, number>;
+    /** The paths that name a group: they hold members, and are not values. */
+    groups: Set<string>;
     /** How many of the leading wire slots are dynamic inputs; the rest are using inputs. */
     stateWidth: number;
     funcs: Map<string, FunDecl>;
@@ -571,9 +611,9 @@ interface WalkScope {
  * walk reads this table beside every `targets.set`, so a link's target is the declaration.
  */
 interface DeclSpans {
-    /** A dynamic input's ID inside `dynamic { … }`. */
+    /** A dynamic input's ID inside `dynamic { … }`, keyed by its dotted path. */
     state: Map<string, Range>;
-    /** A using input's ID inside `using { … }`. */
+    /** A using input's ID inside `using { … }`, keyed by its dotted path. */
     static: Map<string, Range>;
     /** A field output's ID in its `out field` line. */
     outputs: Map<string, Range>;
@@ -684,7 +724,65 @@ function putSpan(map: Map<string, Range>, name: string, span: Range | undefined)
     if (span !== undefined) map.set(name, span);
 }
 
+/** Put every member of one input declaration in its table, keyed by its dotted path. */
+function putInputSpans(fields: readonly InputField[], prefix: string, map: Map<string, Range>): void {
+    for (const f of fields) {
+        const path = prefix === '' ? f.name : `${prefix}.${f.name}`;
+        putSpan(map, path, propertySpan(f, 'name'));
+        if (f.group !== undefined) putInputSpans(f.group.fields, path, map);
+    }
+}
+
+/** The dotted path one `Ref` reads: its segments, joined by a dot. */
+function refPath(e: Ref): string {
+    return [e.name, ...(e.sub ?? [])].join('.');
+}
+
+/**
+ * The ranges of the ID segments of one `Ref`, in order. The walk takes every leaf piece
+ * whose text is an identifier: in a `Ref` the only other leaf is the `.` separator, so the
+ * segments come back in the order the read writes them.
+ */
+function segmentSpans(node: { $cstNode?: CstPiece } | undefined): Range[] {
+    const spans: Range[] = [];
+    if (node?.$cstNode === undefined) return spans;
+    const walk = (piece: CstPiece): void => {
+        if (piece.content !== undefined) {
+            for (const child of piece.content) walk(child);
+        } else if (/^[_a-zA-Z]\w*$/.test(piece.text)) {
+            spans.push(piece.range);
+        }
+    };
+    walk(node.$cstNode);
+    return spans;
+}
+
 // ── the compiler ────────────────────────────────────────────────────────────────
+
+/**
+ * One member of an input declaration, flattened: its dotted path, and whether it holds
+ * members. The walk is depth first, so the leaves come back in wire order.
+ */
+interface InputMemberPath {
+    /** The path a read writes: a bare leaf's path is its name; a group member's is `a.b`. */
+    path: string;
+    /** True for a group: it holds members and is not a value. */
+    group: boolean;
+}
+
+/** Walk one declaration's members depth first, and collect every member's dotted path. */
+function collectInputPaths(fields: readonly InputField[]): InputMemberPath[] {
+    const members: InputMemberPath[] = [];
+    const walk = (list: readonly InputField[], prefix: string): void => {
+        for (const f of list) {
+            const path = prefix === '' ? f.name : `${prefix}.${f.name}`;
+            members.push({ path, group: f.group !== undefined });
+            if (f.group !== undefined) walk(f.group.fields, path);
+        }
+    };
+    walk(fields, '');
+    return members;
+}
 
 /**
  * Compile a parsed program.
@@ -698,25 +796,34 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     const fold = options.fold ?? true;
 
     // ── 1. collect ──────────────────────────────────────────────────────────
+    // The slots follow the declaration, depth first: a group contributes one slot per leaf,
+    // in walk order, and two programs with the same declaration have the same slots.
     const dynamicDecls = ast.declarations.filter(isDynamicDecl) as DynamicDecl[];
     if (dynamicDecls.length > 1) {
         errors.push({ message: 'more than one `dynamic` declaration' });
     }
-    const dynamicFields = dynamicDecls[0]?.fields.map((f) => f.name) ?? [];
-    duplicates(dynamicFields).forEach((n) =>
-        errors.push({ message: `duplicate dynamic input \`${n}\``, at: n }),
-    );
-    dynamicFields.forEach((n) => rejectConstantName(errors, n, 'a dynamic input'));
+    const dynamicPaths = collectInputPaths(dynamicDecls[0]?.fields ?? []);
+    const dynamicFields = dynamicPaths.filter((m) => !m.group).map((m) => m.path);
+    const dynamicTopNames = dynamicPaths.filter((m) => !m.path.includes('.')).map((m) => m.path);
 
     const usingDecls = ast.declarations.filter(isUsingDecl) as UsingDecl[];
     if (usingDecls.length > 1) {
         errors.push({ message: 'more than one `using` declaration' });
     }
-    const usingInputs = usingDecls[0]?.fields.map((f) => f.name) ?? [];
-    duplicates(usingInputs).forEach((n) =>
-        errors.push({ message: `duplicate using input \`${n}\``, at: n }),
+    const usingPaths = collectInputPaths(usingDecls[0]?.fields ?? []);
+    const usingInputs = usingPaths.filter((m) => !m.group).map((m) => m.path);
+    const usingTopNames = usingPaths.filter((m) => !m.path.includes('.')).map((m) => m.path);
+
+    // Two members of one declaration cannot give one path — the same name twice, or a
+    // name that is both a leaf and a group.
+    duplicates(dynamicPaths.map((m) => m.path)).forEach((p) =>
+        errors.push({ message: `duplicate dynamic input \`${p}\``, at: p }),
     );
-    usingInputs.forEach((n) => rejectConstantName(errors, n, 'a using input'));
+    duplicates(usingPaths.map((m) => m.path)).forEach((p) =>
+        errors.push({ message: `duplicate using input \`${p}\``, at: p }),
+    );
+    dynamicPaths.forEach((m) => rejectConstantName(errors, m.path, 'a dynamic input'));
+    usingPaths.forEach((m) => rejectConstantName(errors, m.path, 'a using input'));
     // The whole input record, in wire order: dynamic inputs first, then using inputs.
     const inputWidth = dynamicFields.length + usingInputs.length;
 
@@ -757,14 +864,17 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
 
     const whens = ast.declarations.filter(isWhenDecl) as WhenDecl[];
 
-    // One top-level namespace. Inputs, outputs and functions cannot share a name.
-    duplicates([
-        ...dynamicFields,
-        ...usingInputs,
+    // One top-level namespace. Group names sit in it with every other name, so `camera.x`
+    // has one reading, and a group and an object cannot share a name. A nested member is
+    // not in it: it is reached only by its path.
+    const oneNamespace = [
+        ...dynamicTopNames,
+        ...usingTopNames,
         ...fields.map((f) => f.name),
         ...objects.map((o) => o.name),
         ...funcs.map((f) => f.name),
-    ]).forEach((n) =>
+    ];
+    duplicates(oneNamespace).forEach((n) =>
         errors.push({
             message:
                 `\`${n}\` is declared more than once. ` +
@@ -773,16 +883,29 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         }),
     );
 
-    // The kind of an object: a bare name must be a declared using input; a call names its
-    // kind and the language does not check it.
+    // A path clash across the two declarations needs the same first name in both, so the
+    // one-namespace check above already reports every one of them.
+
+    // Every object kind is a call. The names form an enum, numbered in the manifest in
+    // name order; the language knows no kind name (fork C), so it checks no name and no
+    // argument count — moveby checks both from the manifest. An argument that names a
+    // path must name a `using` leaf: its value is bound at init and fixed for the life
+    // of an instance, and a dynamic input changes every frame.
     for (const o of objects) {
-        if (isNameKind(o.kind) && !usingInputs.includes(o.kind.name)) {
+        for (const arg of o.kind.args) {
+            const segments = arg.path;
+            if (segments === undefined || segments.length === 0) continue; // a literal
+            const path = segments.join('.');
+            if (usingInputs.includes(path)) continue;
             errors.push({
-                message:
-                    `\`${o.kind.name}\` is not a declared using input. ` +
-                    'A bare kind names a using input: declare it with `using { ' +
-                    o.kind.name + ' }`.',
-                at: o.name,
+                message: dynamicFields.includes(path)
+                    ? `\`${path}\` is a dynamic input. A kind argument names a using leaf: ` +
+                      'its value is fixed for the life of an instance, and a dynamic input ' +
+                      'changes every frame.'
+                    : `\`${path}\` is not a declared using leaf. ` +
+                      'A kind argument names a using input by its path: ' +
+                      '`using { atlas { tree } }` declares `atlas.tree`.',
+                at: `${fileOf(ast)}:${(o.$cstNode?.range.start.line ?? 0) + 1}`,
             });
         }
     }
@@ -835,6 +958,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     // ── 2 + 4. resolve every unit, with its own scope ────────────────────────
     const symbols: Symbols = {
         inputs: new Map(),
+        groups: new Set([...dynamicPaths, ...usingPaths].filter((m) => m.group).map((m) => m.path)),
         stateWidth: dynamicFields.length,
         funcs: byName,
         fields: new Set(fields.map((f) => f.name)),
@@ -856,10 +980,8 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         },
         links: [],
     };
-    dynamicDecls[0]?.fields.forEach((f) => putSpan(table.spans.state, f.name, propertySpan(f, 'name')));
-    usingDecls[0]?.fields.forEach((f) =>
-        putSpan(table.spans.static, f.name, propertySpan(f, 'name')),
-    );
+    putInputSpans(dynamicDecls[0]?.fields ?? [], '', table.spans.state);
+    putInputSpans(usingDecls[0]?.fields ?? [], '', table.spans.static);
     fields.forEach((f) => putSpan(table.spans.outputs, f.name, propertySpan(f, 'name')));
     for (const o of objects) {
         putSpan(table.spans.objects, o.name, propertySpan(o, 'name'));
@@ -985,13 +1107,13 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
             if (isDelta(e)) {
                 // A `delta f` reads `f`, from the snapshot slot.
                 const operand = e.operand;
-                if (isRef(operand) && operand.property === undefined) set.add(operand.name);
+                if (isRef(operand)) set.add(refPath(operand));
                 return;
             }
             if (isRef(e)) {
                 const t = unit.targets.get(e);
                 if (!t) return;
-                if (t.kind === 'input' && t.slot < symbols.stateWidth) set.add(e.name);
+                if (t.kind === 'input' && t.slot < symbols.stateWidth) set.add(refPath(e));
                 if (t.kind === 'leaf' || t.kind === 'func') {
                     for (const name of readSetOf(t.name)) set.add(name);
                 }
@@ -1194,7 +1316,39 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     const funcIndex = new Map(layout.map((f, i) => [f.name, i]));
     const reads = readSets(code, layout);
 
+    // The kind enum: the program's call names, in name order. A name's index is its
+    // number, and `$kind` carries that number in every frame of its objects.
+    const kindNames = [...new Set(objects.map((o) => o.kind.name))].sort();
+    const kindId = new Map(kindNames.map((n, i) => [n, i] as const));
+    /** The kind as the manifest reports it, and as the bytecode carries it. */
+    const manifestKindOf = (d: ObjectDecl): ObjectManifestOutput['kind'] => ({
+        name: d.kind.name,
+        id: kindId.get(d.kind.name)!,
+        args: d.kind.args.map((a) => {
+            const segments = a.path;
+            if (segments !== undefined && segments.length > 0) return { using: segments.join('.') };
+            // A STRING terminal's value arrives without its quotes. The grammar gives
+            // every argument exactly one of the two shapes, so the value is here.
+            return a.value as number | string;
+        }),
+    });
+    const bytecodeKindOf = (d: ObjectDecl): ObjectKind => ({
+        type: 'call',
+        name: d.kind.name,
+        id: kindId.get(d.kind.name)!,
+        args: d.kind.args.map((a): KindValue => {
+            const segments = a.path;
+            if (segments !== undefined && segments.length > 0) {
+                const path = segments.join('.');
+                return { kind: 'using', slot: symbols.inputs.get(path)!, path };
+            }
+            // The grammar gives every argument exactly one of the two shapes.
+            return { kind: 'literal', value: a.value as number | string };
+        }),
+    });
+
     const manifest: Manifest = {
+        kinds: kindNames,
         dynamic: dynamicFields,
         using: usingInputs,
         outputs: outputDecls.map((d) => {
@@ -1204,13 +1358,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                 : {
                       name: d.name,
                       type: 'object' as const,
-                      kind: isNameKind(d.kind)
-                          ? { name: d.kind.name }
-                          : {
-                                name: d.kind.name,
-                                // A STRING terminal's value arrives without its quotes.
-                                args: d.kind.args.map((a) => a.value),
-                            },
+                      kind: manifestKindOf(d),
                       properties: d.properties.map((p) => p.name),
                       at,
                   };
@@ -1249,18 +1397,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                     : {
                           name: d.name,
                           type: 'object' as const,
-                          kind: isNameKind(d.kind)
-                              ? {
-                                    type: 'name' as const,
-                                    // The wire slot: after the dynamic inputs.
-                                    slot: dynamicFields.length + usingInputs.indexOf(d.kind.name),
-                                }
-                              : {
-                                    type: 'call' as const,
-                                    name: d.kind.name,
-                                    // A STRING terminal's value arrives without its quotes.
-                                    args: d.kind.args.map((a) => a.value),
-                                },
+                          kind: bytecodeKindOf(d),
                           properties: d.properties.map((p) => ({
                               name: p.name,
                               func: funcIndex.get(`${d.name}.${p.name}`)!,
@@ -1326,38 +1463,99 @@ function resolveUnit(
         if (isNumberLiteral(e)) return;
 
         if (isRef(e)) {
-            // The read's own spans: each ID of the rule, by its own assignment.
-            const nameAt = propertySpan(e, 'name');
-            const propAt = propertySpan(e, 'property');
+            // The read's own spans: one per ID segment, in order.
+            const segments = segmentSpans(e);
+            const nameAt = segments[0] ?? propertySpan(e, 'name');
+            const path = refPath(e);
+            const dotted = e.sub !== undefined && e.sub.length > 0;
 
-            if (e.property !== undefined) {
-                // A dotted read names an object, then one of its properties. It is legal
-                // everywhere, also inside that object's own block.
+            /** One link per segment of an input path: each ID to the declaration it names. */
+            const recordInputPath = (leafPath: string, slot: number): void => {
+                const parts = leafPath.split('.');
+                const map = slot < symbols.stateWidth ? table.spans.state : table.spans.static;
+                for (let i = 0; i < parts.length; i++) {
+                    const segment = parts.slice(0, i + 1).join('.');
+                    record(table, segments[i], 'input', segment, map.get(segment));
+                }
+            };
+
+            if (dotted) {
+                // A dotted read names an object and one of its properties, or one leaf of
+                // an input group. It is legal everywhere, also inside that object's own
+                // block. One namespace, so the first name has one reading.
                 const props = symbols.objects.get(e.name);
-                if (!props) {
+                if (props) {
+                    if (e.sub.length > 1) {
+                        errors.push({
+                            message:
+                                `\`${path}\` names too many levels. ` +
+                                'An object read is `object.property`: a property is a number, and it holds no members.',
+                            at: path,
+                        });
+                        record(table, nameAt, 'object', e.name, table.spans.objects.get(e.name));
+                        targets.set(e, ZERO);
+                        return;
+                    }
+                    // The object name resolved even where its property did not.
+                    record(table, nameAt, 'object', e.name, table.spans.objects.get(e.name));
+                    if (!props.has(e.sub[0])) {
+                        errors.push({
+                            message: `\`${e.name}\` has no property \`${e.sub[0]}\`.`,
+                            at: path,
+                        });
+                        targets.set(e, ZERO);
+                        return;
+                    }
+                    record(table, segments[1], 'leaf', path, table.spans.properties.get(path));
+                    targets.set(e, { kind: 'leaf', name: path });
+                    callees.add(path);
+                    return;
+                }
+                const slot = symbols.inputs.get(path);
+                if (slot !== undefined) {
+                    // One leaf of the record: the slots follow the declaration, depth first.
+                    recordInputPath(path, slot);
+                    targets.set(e, { kind: 'input', slot });
+                    return;
+                }
+                if (symbols.groups.has(path)) {
                     errors.push({
                         message:
-                            `\`${e.name}\` is not a declared object, so it has no property \`${e.property}\`. ` +
-                            'A dotted read names an object, then one of its properties.',
-                        at: e.name,
+                            `\`${path}\` is a group of inputs, so it cannot be used as a value. ` +
+                            'moveby-lang is first-order: a group is not a number. ' +
+                            'Read one leaf by its path: `dynamic { camera { x, y } }` declares `camera.x`.',
+                        at: path,
                     });
                     targets.set(e, ZERO);
                     return;
                 }
-                // The object name resolved even where its property did not.
-                record(table, nameAt, 'object', e.name, table.spans.objects.get(e.name));
-                if (!props.has(e.property)) {
+                if (symbols.groups.has(e.name)) {
                     errors.push({
-                        message: `\`${e.name}\` has no property \`${e.property}\`.`,
-                        at: `${e.name}.${e.property}`,
+                        message:
+                            `\`${path}\` names no leaf of the group \`${e.name}\`. ` +
+                            'A path reads one leaf of a declared group, depth first: `dynamic { camera { x, y } }` declares `camera.x`.',
+                        at: path,
                     });
                     targets.set(e, ZERO);
                     return;
                 }
-                const leaf = `${e.name}.${e.property}`;
-                record(table, propAt, 'leaf', leaf, table.spans.properties.get(leaf));
-                targets.set(e, { kind: 'leaf', name: leaf });
-                callees.add(leaf);
+                if (symbols.inputs.has(e.name)) {
+                    errors.push({
+                        message:
+                            `\`${e.name}\` is one input leaf, and a leaf holds no members, ` +
+                            `so \`${path}\` names nothing.`,
+                        at: path,
+                    });
+                    targets.set(e, ZERO);
+                    return;
+                }
+                errors.push({
+                    message:
+                        `\`${e.name}\` is not a declared object, so it has no property \`${e.sub[0]}\`. ` +
+                        'A dotted read names an object, then one of its properties, or a leaf of a declared input group.',
+                    at: e.name,
+                });
+                targets.set(e, ZERO);
                 return;
             }
 
@@ -1396,6 +1594,18 @@ function resolveUnit(
                         : table.spans.static.get(e.name),
                 );
                 targets.set(e, { kind: 'input', slot: input });
+                return;
+            }
+            if (symbols.groups.has(e.name)) {
+                // A bare group is a compile error. The language is first-order, and a
+                // group is not a number.
+                errors.push({
+                    message:
+                        `\`${e.name}\` is a group of inputs, so it cannot be used as a value. ` +
+                        'moveby-lang is first-order: read one leaf by its path, for example `camera.x`.',
+                    at: e.name,
+                });
+                targets.set(e, ZERO);
                 return;
             }
             if (symbols.fields.has(e.name)) {
@@ -1533,46 +1743,41 @@ function resolveUnit(
             if (!isRef(operand)) {
                 errors.push({
                     message:
-                        '`delta` takes a bare state-field name. ' +
-                        'moveby-lang snapshots one field of the state record; ' +
+                        '`delta` takes a dynamic input\'s path. ' +
+                        'moveby-lang snapshots one input of the dynamic record; ' +
                         'an expression or a parenthesised value is not one.',
                     at: 'delta',
                 });
                 targets.set(e, ZERO);
                 return;
             }
-            if (operand.property !== undefined) {
-                errors.push({
-                    message:
-                        `\`delta\` takes a bare dynamic-input name: \`${operand.name}.${operand.property}\` ` +
-                        'names an object\'s property. moveby-lang snapshots one input of the dynamic record.',
-                    at: `${operand.name}.${operand.property}`,
-                });
-                targets.set(e, ZERO);
-                return;
-            }
-            const slot = symbols.inputs.get(operand.name);
+            const path = refPath(operand);
+            const slot = symbols.inputs.get(path);
             if (slot === undefined || slot >= symbols.stateWidth) {
-                const what =
-                    slot === undefined ? 'is not a declared dynamic input' : 'is a using input';
+                const what = symbols.objects.has(operand.name)
+                    ? `\`${path}\` names an object's property`
+                    : slot !== undefined
+                        ? `\`${path}\` is a using input`
+                        : symbols.groups.has(path)
+                          ? `\`${path}\` is a group of inputs`
+                          : `\`${path}\` is not a declared dynamic input`;
                 errors.push({
                     message:
-                        `\`delta ${operand.name}\` must name a dynamic input: \`${operand.name}\` ${what}. ` +
+                        `\`delta ${path}\` must name a dynamic input: ${what}. ` +
                         'moveby-lang snapshots one input of the dynamic record the host writes each frame.',
-                    at: operand.name,
+                    at: path,
                 });
                 targets.set(e, ZERO);
                 return;
             }
-            targets.set(e, { kind: 'delta', slot, snap: block.slots.get(operand.name)! });
-            // The field's bare name resolves too: it links to its ID in `dynamic { … }`.
-            record(
-                table,
-                propertySpan(operand, 'name'),
-                'input',
-                operand.name,
-                table.spans.state.get(operand.name),
-            );
+            targets.set(e, { kind: 'delta', slot, snap: block.slots.get(path)! });
+            // The field's path resolves too: each segment links the ID it names.
+            const parts = path.split('.');
+            const spans = segmentSpans(operand);
+            for (let i = 0; i < parts.length; i++) {
+                const segment = parts.slice(0, i + 1).join('.');
+                record(table, spans[i], 'input', segment, table.spans.state.get(segment));
+            }
             return;
         }
 

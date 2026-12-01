@@ -140,7 +140,7 @@ export function isDelta(item: unknown): item is Delta {
 export interface DynamicDecl extends langium.AstNode {
     readonly $container: Program;
     readonly $type: 'DynamicDecl';
-    fields: Array<DynamicField>;
+    fields: Array<InputField>;
 }
 
 export const DynamicDecl = {
@@ -150,21 +150,6 @@ export const DynamicDecl = {
 
 export function isDynamicDecl(item: unknown): item is DynamicDecl {
     return reflection.isInstance(item, DynamicDecl.$type);
-}
-
-export interface DynamicField extends langium.AstNode {
-    readonly $container: DynamicDecl;
-    readonly $type: 'DynamicField';
-    name: string;
-}
-
-export const DynamicField = {
-    $type: 'DynamicField',
-    name: 'name'
-} as const;
-
-export function isDynamicField(item: unknown): item is DynamicField {
-    return reflection.isInstance(item, DynamicField.$type);
 }
 
 export type Expression = Binary | Call | Delta | IfElse | ImplicitMul | Interpolate | LetIn | Negate | NumberLiteral | Ref;
@@ -266,6 +251,38 @@ export function isImportDecl(item: unknown): item is ImportDecl {
     return reflection.isInstance(item, ImportDecl.$type);
 }
 
+export interface InputField extends langium.AstNode {
+    readonly $container: DynamicDecl | InputGroup | UsingDecl;
+    readonly $type: 'InputField';
+    group?: InputGroup;
+    name: string;
+}
+
+export const InputField = {
+    $type: 'InputField',
+    group: 'group',
+    name: 'name'
+} as const;
+
+export function isInputField(item: unknown): item is InputField {
+    return reflection.isInstance(item, InputField.$type);
+}
+
+export interface InputGroup extends langium.AstNode {
+    readonly $container: InputField;
+    readonly $type: 'InputGroup';
+    fields: Array<InputField>;
+}
+
+export const InputGroup = {
+    $type: 'InputGroup',
+    fields: 'fields'
+} as const;
+
+export function isInputGroup(item: unknown): item is InputGroup {
+    return reflection.isInstance(item, InputGroup.$type);
+}
+
 export interface Interpolate extends langium.AstNode {
     readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Interpolate';
@@ -294,11 +311,13 @@ export function isInterpolate(item: unknown): item is Interpolate {
 export interface KindArg extends langium.AstNode {
     readonly $container: CallKind;
     readonly $type: 'KindArg';
-    value: number | string;
+    path: Array<string>;
+    value?: number | string;
 }
 
 export const KindArg = {
     $type: 'KindArg',
+    path: 'path',
     value: 'value'
 } as const;
 
@@ -323,21 +342,6 @@ export const LetIn = {
 
 export function isLetIn(item: unknown): item is LetIn {
     return reflection.isInstance(item, LetIn.$type);
-}
-
-export interface NameKind extends langium.AstNode {
-    readonly $container: ObjectDecl;
-    readonly $type: 'NameKind';
-    name: string;
-}
-
-export const NameKind = {
-    $type: 'NameKind',
-    name: 'name'
-} as const;
-
-export function isNameKind(item: unknown): item is NameKind {
-    return reflection.isInstance(item, NameKind.$type);
 }
 
 export interface Negate extends langium.AstNode {
@@ -373,7 +377,7 @@ export function isNumberLiteral(item: unknown): item is NumberLiteral {
 export interface ObjectDecl extends langium.AstNode {
     readonly $container: Program;
     readonly $type: 'ObjectDecl';
-    kind: ObjectKind;
+    kind: CallKind;
     name: string;
     properties: Array<ObjectProperty>;
 }
@@ -387,16 +391,6 @@ export const ObjectDecl = {
 
 export function isObjectDecl(item: unknown): item is ObjectDecl {
     return reflection.isInstance(item, ObjectDecl.$type);
-}
-
-export type ObjectKind = CallKind | NameKind;
-
-export const ObjectKind = {
-    $type: 'ObjectKind'
-} as const;
-
-export function isObjectKind(item: unknown): item is ObjectKind {
-    return reflection.isInstance(item, ObjectKind.$type);
 }
 
 export interface ObjectProperty extends langium.AstNode {
@@ -449,13 +443,13 @@ export interface Ref extends langium.AstNode {
     readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
     readonly $type: 'Ref';
     name: string;
-    property?: string;
+    sub: Array<string>;
 }
 
 export const Ref = {
     $type: 'Ref',
     name: 'name',
-    property: 'property'
+    sub: 'sub'
 } as const;
 
 export function isRef(item: unknown): item is Ref {
@@ -465,7 +459,7 @@ export function isRef(item: unknown): item is Ref {
 export interface UsingDecl extends langium.AstNode {
     readonly $container: Program;
     readonly $type: 'UsingDecl';
-    fields: Array<UsingField>;
+    fields: Array<InputField>;
 }
 
 export const UsingDecl = {
@@ -475,21 +469,6 @@ export const UsingDecl = {
 
 export function isUsingDecl(item: unknown): item is UsingDecl {
     return reflection.isInstance(item, UsingDecl.$type);
-}
-
-export interface UsingField extends langium.AstNode {
-    readonly $container: UsingDecl;
-    readonly $type: 'UsingField';
-    name: string;
-}
-
-export const UsingField = {
-    $type: 'UsingField',
-    name: 'name'
-} as const;
-
-export function isUsingField(item: unknown): item is UsingField {
-    return reflection.isInstance(item, UsingField.$type);
 }
 
 export interface WhenDecl extends langium.AstNode {
@@ -535,27 +514,25 @@ export type MovebyLangAstType = {
     Declaration: Declaration
     Delta: Delta
     DynamicDecl: DynamicDecl
-    DynamicField: DynamicField
     Expression: Expression
     FieldDecl: FieldDecl
     FunDecl: FunDecl
     IfElse: IfElse
     ImplicitMul: ImplicitMul
     ImportDecl: ImportDecl
+    InputField: InputField
+    InputGroup: InputGroup
     Interpolate: Interpolate
     KindArg: KindArg
     LetIn: LetIn
-    NameKind: NameKind
     Negate: Negate
     NumberLiteral: NumberLiteral
     ObjectDecl: ObjectDecl
-    ObjectKind: ObjectKind
     ObjectProperty: ObjectProperty
     Param: Param
     Program: Program
     Ref: Ref
     UsingDecl: UsingDecl
-    UsingField: UsingField
     WhenDecl: WhenDecl
     WhenTarget: WhenTarget
 }
@@ -596,13 +573,14 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             properties: {
                 args: {
                     name: CallKind.args,
-                    defaultValue: []
+                    defaultValue: [],
+                    optional: true
                 },
                 name: {
                     name: CallKind.name
                 }
             },
-            superTypes: [ObjectKind.$type]
+            superTypes: []
         },
         Declaration: {
             name: Declaration.$type,
@@ -628,15 +606,6 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [Declaration.$type]
-        },
-        DynamicField: {
-            name: DynamicField.$type,
-            properties: {
-                name: {
-                    name: DynamicField.name
-                }
-            },
-            superTypes: []
         },
         Expression: {
             name: Expression.$type,
@@ -713,6 +682,29 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             },
             superTypes: [Declaration.$type]
         },
+        InputField: {
+            name: InputField.$type,
+            properties: {
+                group: {
+                    name: InputField.group,
+                    optional: true
+                },
+                name: {
+                    name: InputField.name
+                }
+            },
+            superTypes: []
+        },
+        InputGroup: {
+            name: InputGroup.$type,
+            properties: {
+                fields: {
+                    name: InputGroup.fields,
+                    defaultValue: []
+                }
+            },
+            superTypes: []
+        },
         Interpolate: {
             name: Interpolate.$type,
             properties: {
@@ -741,8 +733,14 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
         KindArg: {
             name: KindArg.$type,
             properties: {
+                path: {
+                    name: KindArg.path,
+                    defaultValue: [],
+                    optional: true
+                },
                 value: {
-                    name: KindArg.value
+                    name: KindArg.value,
+                    optional: true
                 }
             },
             superTypes: []
@@ -761,15 +759,6 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [Expression.$type]
-        },
-        NameKind: {
-            name: NameKind.$type,
-            properties: {
-                name: {
-                    name: NameKind.name
-                }
-            },
-            superTypes: [ObjectKind.$type]
         },
         Negate: {
             name: Negate.$type,
@@ -804,12 +793,6 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [Declaration.$type]
-        },
-        ObjectKind: {
-            name: ObjectKind.$type,
-            properties: {
-            },
-            superTypes: []
         },
         ObjectProperty: {
             name: ObjectProperty.$type,
@@ -849,8 +832,9 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 name: {
                     name: Ref.name
                 },
-                property: {
-                    name: Ref.property,
+                sub: {
+                    name: Ref.sub,
+                    defaultValue: [],
                     optional: true
                 }
             },
@@ -865,15 +849,6 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [Declaration.$type]
-        },
-        UsingField: {
-            name: UsingField.$type,
-            properties: {
-                name: {
-                    name: UsingField.name
-                }
-            },
-            superTypes: []
         },
         WhenDecl: {
             name: WhenDecl.$type,

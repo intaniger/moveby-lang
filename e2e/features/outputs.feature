@@ -161,7 +161,7 @@ Feature: Outputs — a program states its results by name
       | a2     |
 
   @OBJ-01
-  Scenario Outline: a call kind gives $kind as the call name and $args as its literals
+  Scenario Outline: a call kind gives $kind as its number and $args as its literals
     Given the program:
       """
       object o = <kind> { v = 1 }
@@ -169,19 +169,19 @@ Feature: Outputs — a program states its results by name
     When the program is compiled
     And the program is initialised
     And frame "f" is drawn
-    Then in frame "f", o.$kind is <name>
+    Then in frame "f", o.$kind is <id>
     And in frame "f", o.$args is <args>
 
     Examples:
-      | kind                   | name   | args                |
-      | text("HELLO")          | "text" | ["HELLO"]           |
-      | text('single')         | "text" | ["single"]          |
-      | cell(17)               | "cell" | [17]                |
-      | cell(007)              | "cell" | [7]                 |
-      | cell(0.1)              | "cell" | [0.1]               |
-      | cell(16777217)         | "cell" | [16777216]          |
-      | grid(1, "a", 2.5, 'b') | "grid" | [1, "a", 2.5, "b"]  |
-      | text("")               | "text" | [""]                |
+      | kind                   | id | args                |
+      | text("HELLO")          | 0  | ["HELLO"]           |
+      | text('single')         | 0  | ["single"]          |
+      | cell(17)               | 0  | [17]                |
+      | cell(007)              | 0  | [7]                 |
+      | cell(0.1)              | 0  | [0.1]               |
+      | cell(16777217)         | 0  | [16777216]          |
+      | grid(1, "a", 2.5, 'b') | 0  | [1, "a", 2.5, "b"]  |
+      | text("")               | 0  | [""]                |
 
   @OBJ-02
   Scenario Outline: a string argument is carried with its content
@@ -223,31 +223,31 @@ Feature: Outputs — a program states its results by name
       | "C:\\temp" | ["C:\\temp"] |
 
   @OBJ-04
-  Scenario: a name kind gives  as the using input's value and no $args
+  Scenario: a using argument gives the value bound at init in $args
     Given the program:
       """
-      using { tree }
-      object o = tree { v = 1 }
+      using { atlas { tree } }
+      object o = image(atlas.tree) { v = 1 }
       """
     When the program is compiled
     And the program is initialised with using:
-      | tree | 17 |
+      | atlas.tree | 17 |
     And frame "f" is drawn
-    Then in frame "f", o.$kind is 17
-    And in frame "f", o.$args is absent
+    Then in frame "f", o.$kind is 0
+    And in frame "f", o.$args is [17]
 
   @OBJ-05
-  Scenario Outline: the $kind of a name kind is rounded and carried as any f32
+  Scenario Outline: a using argument is rounded and carried as any f32
     Given the program:
       """
-      using { tree }
-      object o = tree { v = tree }
+      using { atlas { tree } }
+      object o = image(atlas.tree) { v = atlas.tree }
       """
     When the program is compiled
     And the program is initialised with using:
-      | tree | <given> |
+      | atlas.tree | <given> |
     And frame "f" is drawn
-    Then in frame "f", o.$kind is <seen>
+    Then in frame "f", o.$args is [<seen>]
     And in frame "f", o.v is <seen>
 
     Examples:
@@ -261,19 +261,19 @@ Feature: Outputs — a program states its results by name
       | Infinity  | Infinity  |
 
   @OBJ-06
-  Scenario: two objects can share one static kind
+  Scenario: two objects can share one using argument
     Given the program:
       """
-      using { tree }
-      object a = tree { v = 1 }
-      object b = tree { v = 2 }
+      using { atlas { tree } }
+      object a = image(atlas.tree) { v = 1 }
+      object b = image(atlas.tree) { v = 2 }
       """
     When the program is compiled
     And the program is initialised with using:
-      | tree | 5 |
+      | atlas.tree | 5 |
     And frame "f" is drawn
-    Then in frame "f", a.$kind is 5
-    And in frame "f", b.$kind is 5
+    Then in frame "f", a.$args is [5]
+    And in frame "f", b.$args is [5]
     And in frame "f", a.v is 1
     And in frame "f", b.v is 2
 
@@ -288,9 +288,10 @@ Feature: Outputs — a program states its results by name
     When the program is compiled
     And the program is initialised
     And frame "f" is drawn
-    Then in frame "f", a.$kind is "sin"
+    # `sin` sorts before `text`, so the enum gives a 0 and b 1.
+    Then in frame "f", a.$kind is 0
     And in frame "f", a.v is 5
-    And in frame "f", b.$kind is "text"
+    And in frame "f", b.$kind is 1
 
   # Handbook §03: fields at the top level, beside the objects, and in each object its
   # properties with `$kind` and `$args`. The two frames are equal only when the first holds
@@ -333,7 +334,7 @@ Feature: Outputs — a program states its results by name
     And the program is initialised
     And frame "f" is drawn
     Then in frame "f", <name>.v is 3
-    And in frame "f", <name>.$kind is "text"
+    And in frame "f", <name>.$kind is 0
     And in frame "f", y is 4
 
     Examples:
@@ -348,46 +349,35 @@ Feature: Outputs — a program states its results by name
   Scenario Outline: a kind may take the name of an object built-in
     Given the program:
       """
-      using { constructor }
       object a = <kind> { v = 1 }
       """
     When the program is compiled
-    And the program is initialised with using:
-      | constructor | 4 |
+    And the program is initialised
     And frame "f" is drawn
     Then in frame "f", a.$kind is <seen>
     And in frame "f", a.v is 1
 
     Examples:
-      | kind           | seen          |
-      | constructor    | 4             |
-      | constructor(1) | "constructor" |
-      | toString(1)    | "toString"    |
-      | __proto__(1)   | "__proto__"   |
+      | kind           | seen |
+      | constructor(1) | 0    |
+      | toString(1)    | 0    |
+      | __proto__(1)   | 0    |
 
-  # A bare kind is checked against the declared using inputs only, never against a name that
-  # a plain object inherits.
+  # The grammar takes no bare kind: every kind is a call, so the call's own paren is what
+  # the parser asks for where a bare name stands.
   @OBJ-09
-  Scenario Outline: a bare kind with the name of an undeclared object built-in is refused
+  Scenario: a bare kind is refused
     Given the program:
       """
-      using { tree }
-      object o = tree { v = 1 }
+      object o = text("o") { v = 1 }
       """
     When the program is compiled
     Given the program:
       """
-      using { tree }
-      object o = <kind> { v = 1 }
+      object o = text { v = 1 }
       """
     When the program is compiled
-    Then compilation fails with "`<kind>` is not a declared using input"
-
-    Examples:
-      | kind           |
-      | constructor    |
-      | toString       |
-      | hasOwnProperty |
+    Then compilation fails with "Expecting token of type '('"
 
   # Handbook §01: the call kind's arguments "are carried literally into the result". A line
   # break is part of a STRING terminal, so it is carried too.
@@ -434,3 +424,45 @@ Feature: Outputs — a program states its results by name
     And the program is initialised
     And frame "f" is drawn
     Then in frame "f", o.$args is [Infinity]
+
+  # The call names form an enum. The manifest lists the names in name order, and a name's
+  # index in that list is the number `$kind` carries. `marker` sorts before `text`.
+  @KIND-01
+  Scenario: a kind's number is its name's index in the sorted kind list
+    Given the program:
+      """
+      object sun = text("SUN") { v = 0 }
+      object pin = marker() { v = 0 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", pin.$kind is 0
+    And in frame "f", sun.$kind is 1
+
+  @KIND-02
+  Scenario: a kind with no argument gives an empty $args
+    Given the program:
+      """
+      object pin = marker() { v = 1 }
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", pin.$args is []
+
+  @KIND-03
+  Scenario: a dynamic input as a kind argument is refused
+    Given the program:
+      """
+      using { atlas { tree } }
+      object o = image(atlas.tree) { v = 0 }
+      """
+    When the program is compiled
+    Given the program:
+      """
+      dynamic { t }
+      object o = image(t) { v = 0 }
+      """
+    When the program is compiled
+    Then compilation fails with "`t` is a dynamic input"

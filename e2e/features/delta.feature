@@ -127,7 +127,7 @@ Feature: delta — the change of a dynamic input since its block turned on
       WHEN 1 { o.v = delta o.v }
       """
     When the program is compiled
-    Then compilation fails with "takes a bare dynamic-input name"
+    Then compilation fails with "must name a dynamic input"
 
   # One slot per pair of block and field: two blocks never share a snapshot.
   @DELTA-07

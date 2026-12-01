@@ -256,7 +256,7 @@ Feature: Interpolate — one range of an input maps onto a range of values
       | object o = text("x") { interpolated = 1 }                           | object o = text("x") { interpolate = 1 }                           | interpolate   |
       | out field y = let interpolated = 1 in 2                             | out field y = let interpolate = 1 in 2                             | interpolate   |
       | object o = interpolated("x") { v = 1 }                              | object o = interpolate("x") { v = 1 }                              | interpolate   |
-      | using { interpolated } object o = interpolated { v = 1 }     | using { k } object o = interpolate { v = 1 }                | interpolate   |
+      | using { interpolated } object o = image(interpolated) { v = 1 } | using { k } object o = image(interpolate) { v = 1 }    | interpolate   |
       | out field interpolated = 1 WHEN 1 { interpolated = 2 }              | out field y = 1 WHEN 1 { interpolate = 2 }                         | interpolate   |
       | object o = text("x") { interpolated = 1 } WHEN 1 { o.interpolated = 2 } | object o = text("x") { v = 1 } WHEN 1 { o.interpolate = 2 }    | interpolate   |
       | object o = text("x") { interpolated = 1 } out field y = o.interpolated | object o = text("x") { v = 1 } out field y = o.interpolate       | interpolate   |

@@ -20,6 +20,7 @@ import {
     compile,
     compileSource,
     decodeHostTable,
+    DrawError,
     encodeHostTable,
     evaluate,
     hostTableOf,
@@ -62,9 +63,37 @@ function instanceOf(bytecode: Bytecode, statics: UsingValues = {}) {
     return loadWasm(bytesOf(bytecode)).init(statics);
 }
 
+/** The nested values object a `draw` call takes, from one flat sweep row. */
+function asValuesKeys(names: readonly string[], state: readonly number[]): any {
+    const out: any = {};
+    names.forEach((name, i) => {
+        const segments = name.split('.');
+        let level = out;
+        for (const segment of segments.slice(0, -1)) {
+            if (level[segment] === undefined) level[segment] = {};
+            level = level[segment];
+        }
+        level[segments.at(-1)!] = state[i];
+    });
+    return out;
+}
+
+/** The number one dotted path names in the host's nested object, by own keys. */
+function readAt(values: UsingValues, path: string): number {
+    let at: unknown = values;
+    for (const segment of path.split('.')) {
+        if (at === null || typeof at !== 'object') throw new Error(`no value at \`${path}\``);
+        const level = at as Record<string, unknown>;
+        if (!Object.hasOwn(level, segment)) throw new Error(`no value at \`${path}\``);
+        at = level[segment];
+    }
+    return at as number;
+}
+
 /**
  * Draw every state through the module and through the oracle, and compare each frame.
  * With `delta`, the oracle is a fresh `init` instance that sees the same sequence.
+ * `states` are flat rows: one value per declared dynamic leaf, in wire order.
  */
 async function agree(
     source: string,
@@ -74,15 +103,18 @@ async function agree(
 ): Promise<void> {
     const bytecode = await compileOf(source, fold);
     const instance = instanceOf(bytecode, statics);
+    const values = (state: readonly number[]) => asValuesKeys(bytecode.dynamicFields, state);
     if (bytecode.blocks.length > 0) {
         const oracle = init(bytecode, statics);
         for (const state of states) {
-            expect(instance.draw(state)).toEqual(oracle.draw(state));
+            expect(instance.draw(values(state))).toEqual(oracle.draw(values(state)));
         }
     } else {
-        const tail = bytecode.usingInputs.map((name) => statics[name]);
+        const tail = bytecode.usingInputs.map((name) => readAt(statics, name));
         for (const state of states) {
-            expect(instance.draw(state)).toEqual(evaluate(bytecode, [...state, ...tail]));
+            expect(instance.draw(values(state))).toEqual(
+                evaluate(bytecode, [...state, ...tail]),
+            );
         }
     }
 }
@@ -220,7 +252,7 @@ describe('wasm: fields and arithmetic', () => {
     test('a constant field draws its record', async () => {
         await agree('out field y = 2 + 3 * 4', {}, []);
         const instance = instanceOf(await compileOf('out field y = 2 + 3 * 4'));
-        expect(instance.draw([])).toEqual({ y: 14 });
+        expect(instance.draw({})).toEqual({ y: 14 });
     });
 
     test('arithmetic agrees bit for bit with evaluate', async () => {
@@ -251,7 +283,7 @@ describe('wasm: fields and arithmetic', () => {
                 'out field a = -0\nout field b = 0 / 0\nout field c = 1 / 0\nout field d = -1 / 0',
             ),
         );
-        const frame = instance.draw([]);
+        const frame = instance.draw({});
         expect(frame.a).toBe(-0);
         expect(frame.c).toBe(Infinity);
         expect(frame.d).toBe(-Infinity);
@@ -297,11 +329,11 @@ describe('wasm: fields and arithmetic', () => {
         // A valid module with no custom section at all.
         const empty = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
         expect(() => loadWasm(empty)).toThrow(/moveby\.host/);
-        // A `moveby.host` section whose version is not 1.
-        expect(() => loadWasm(moduleWithSection('moveby.host', [2]))).toThrow(/version 2/);
-        // The good twin: version 1 with an empty table decodes. The fields after the
+        // A `moveby.host` section whose version is not 2.
+        expect(() => loadWasm(moduleWithSection('moveby.host', [1]))).toThrow(/version 1/);
+        // The good twin: version 2 with an empty table decodes. The fields after the
         // version: state, static, outOffset, leaves, objects, blocks, flags — all empty.
-        expect(() => loadWasm(moduleWithSection('moveby.host', [1, 0, 0, 0, 0, 0, 0, 0]))).not
+        expect(() => loadWasm(moduleWithSection('moveby.host', [2, 0, 0, 0, 0, 0, 0, 0]))).not
             .toThrow();
     });
 
@@ -331,14 +363,19 @@ describe('wasm: dynamic inputs and branches', () => {
             ...values: number[]
         ) => void;
         expect(raw.length).toBe(2);
-        expect(loadWasm(bytes).init({}).draw([1, 2])).toEqual({ y: 3 });
+        expect(loadWasm(bytes).init({}).draw({ a: 1, b: 2 })).toEqual({ y: 3 });
     });
 
-    test('a short record is refused with the evaluate message', async () => {
+    test('a missing leaf is refused with the stable code', async () => {
         const instance = instanceOf(await compileOf('dynamic { s }\nout field y = s + 1'));
-        expect(() => instance.draw([])).toThrow(
-            'input record has 0 value(s), the program needs 1',
-        );
+        try {
+            instance.draw({});
+            expect.unreachable('draw must throw');
+        } catch (e) {
+            const drawError = e as DrawError;
+            expect(drawError.code).toBe('dynamic_missing');
+            expect(drawError.path).toBe('s');
+        }
     });
 
     test('comparisons yield one or zero', async () => {
@@ -399,7 +436,7 @@ describe('wasm: dynamic inputs and branches', () => {
         const bytecode = result.bytecode;
         const instance = instanceOf(bytecode);
         for (const s of [0, 1, 0.5, 137, 199.5, 250, NaN]) {
-            expect(instance.draw([s])).toEqual(evaluate(bytecode, [s]));
+            expect(instance.draw({ s: s })).toEqual(evaluate(bytecode, [s]));
         }
     });
 
@@ -469,7 +506,7 @@ describe('wasm: using inputs and objects', () => {
             ...values: number[]
         ) => void;
         expect(raw.length).toBe(2);
-        expect(loadWasm(bytes).init({ a: 2, b: 5 }).draw([10])).toEqual({ y: 25 });
+        expect(loadWasm(bytes).init({ a: 2, b: 5 }).draw({ s: 10 })).toEqual({ y: 25 });
     });
 
     test('a missing using value throws InitError with code using_missing', async () => {
@@ -493,21 +530,23 @@ describe('wasm: using inputs and objects', () => {
         );
     });
 
-    test('a name kind gives the static value as $kind, every frame', async () => {
+    test('a using argument gives the bound value in $args, every frame', async () => {
         await agree(
-            'using { tree }\ndynamic { s }\nobject o = tree { x = s + 1, y = 2 }',
-            { tree: 4 },
+            'using { atlas { tree } }\ndynamic { s }\nobject o = image(atlas.tree) { x = s + 1, y = 2 }',
+            { atlas: { tree: 4 } },
             [[0], [5], [NaN]],
         );
         const instance = instanceOf(
-            await compileOf('using { tree }\ndynamic { s }\nobject o = tree { x = s }'),
-            { tree: -0 },
+            await compileOf(
+                'using { atlas { tree } }\ndynamic { s }\nobject o = image(atlas.tree) { x = s }',
+            ),
+            { atlas: { tree: -0 } },
         );
-        // The static value is rounded to `f32` and keeps its sign.
-        expect((instance.draw([1]).o as ObjectRecord).$kind).toBe(-0);
+        // The bound value is rounded to `f32` and keeps its sign.
+        expect((instance.draw({ s: 1 }).o as ObjectRecord).$args).toEqual([-0]);
     });
 
-    test('a call kind gives its name and a fresh $args array every frame', async () => {
+    test('a call kind gives its number and a fresh $args array every frame', async () => {
         await agree(
             'dynamic { s }\nobject o = text("HELLO", 2) { x = s, y = 4 }',
             {},
@@ -516,9 +555,9 @@ describe('wasm: using inputs and objects', () => {
         const instance = instanceOf(
             await compileOf('dynamic { s }\nobject o = text("HELLO", 2) { x = s, y = 4 }'),
         );
-        const first = instance.draw([1]);
-        const second = instance.draw([2]);
-        expect((first.o as ObjectRecord).$kind).toBe('text');
+        const first = instance.draw({ s: 1 });
+        const second = instance.draw({ s: 2 });
+        expect((first.o as ObjectRecord).$kind).toBe(0);
         expect((first.o as ObjectRecord).$args).toEqual(['HELLO', 2]);
         // A fresh array every frame: the host may keep one and change it.
         expect((first.o as ObjectRecord).$args).not.toBe((second.o as ObjectRecord).$args);
@@ -530,11 +569,11 @@ describe('wasm: using inputs and objects', () => {
         const loader = loadWasm(bytesOf(bytecode));
         const one = loader.init({ a: 1 });
         const two = loader.init({ a: 100 });
-        expect(one.draw([0])).toEqual({ y: 1 });
-        expect(two.draw([0])).toEqual({ y: 100 });
+        expect(one.draw({ s: 0 })).toEqual({ y: 1 });
+        expect(two.draw({ s: 0 })).toEqual({ y: 100 });
         // And neither sees the other's frames.
-        expect(one.draw([1])).toEqual({ y: 2 });
-        expect(two.draw([1])).toEqual({ y: 101 });
+        expect(one.draw({ s: 1 })).toEqual({ y: 2 });
+        expect(two.draw({ s: 1 })).toEqual({ y: 101 });
     });
 
     test('the host table has no file:line', async () => {
@@ -775,10 +814,10 @@ describe('wasm: builtins', () => {
             'out field m = mix(0.000000849608113639988, -0.00000013595015957434953, t)';
         const bytecode = await compileOf(source);
         const instance = instanceOf(bytecode);
-        const frame = instance.draw([0.06497559696435928]);
+        const frame = instance.draw({ t: 0.06497559696435928 });
         expect(frame.m).toBe(7.855708190618316e-7);
         // And the interpreter agrees, bit for bit.
-        expect(instance.draw([0.06497559696435928])).toEqual(
+        expect(instance.draw({ t: 0.06497559696435928 })).toEqual(
             evaluate(bytecode, [0.06497559696435928]),
         );
     });
@@ -794,7 +833,7 @@ describe('wasm: builtins', () => {
             [],
         );
         const instance = instanceOf(await compileOf('out field a = max(sqrt(-1), 1)'));
-        expect(Number.isNaN(instance.draw([]).a as number)).toBe(true);
+        expect(Number.isNaN(instance.draw({}).a as number)).toBe(true);
     });
 });
 
@@ -816,7 +855,8 @@ describe('wasm: delta', () => {
             const instance = instanceOf(bytecode);
             const oracle = init(bytecode, {});
             for (const state of states) {
-                expect(instance.draw(state)).toEqual(oracle.draw(state));
+                const values = asValuesKeys(bytecode.dynamicFields, state);
+                expect(instance.draw(values)).toEqual(oracle.draw(values));
             }
             replayed++;
         }
@@ -831,7 +871,8 @@ describe('wasm: delta', () => {
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
         for (const state of seededStates(400, 1, 0, 6)) {
-            expect(instance.draw(state)).toEqual(oracle.draw(state));
+            const values = asValuesKeys(bytecode.dynamicFields, state);
+            expect(instance.draw(values)).toEqual(oracle.draw(values));
         }
     });
 
@@ -842,9 +883,9 @@ describe('wasm: delta', () => {
         await agree(source, {}, [[0], [3], [5], [1], [4]]);
         const bytecode = await compileOf(source);
         const instance = instanceOf(bytecode);
-        instance.draw([0]);
-        instance.draw([3]); // both rise
-        instance.draw([5]); // both hold: a is 2, b is 2
+        instance.draw({ time: 0 });
+        instance.draw({ time: 3 }); // both rise
+        instance.draw({ time: 5 }); // both hold: a is 2, b is 2
         const entries = instance.snapshots();
         expect(entries).toHaveLength(2);
         expect(entries[0].values).toEqual({ time: 3 });
@@ -859,13 +900,14 @@ describe('wasm: delta', () => {
         const oracle = init(bytecode, {});
         const states = [[0], [2], [5], [1], [5], [2]];
         for (const state of states) {
-            expect(instance.draw(state)).toEqual(oracle.draw(state));
+            const values = asValuesKeys(bytecode.dynamicFields, state);
+            expect(instance.draw(values)).toEqual(oracle.draw(values));
         }
         // The reset, on both paths, in the same place.
         instance.reset();
         oracle.reset();
-        expect(instance.draw([5])).toEqual(oracle.draw([5])); // rising again: y is 0
-        expect(instance.draw([7])).toEqual(oracle.draw([7])); // and 2 after it
+        expect(instance.draw({ time: 5 })).toEqual(oracle.draw({ time: 5 })); // rising again: y is 0
+        expect(instance.draw({ time: 7 })).toEqual(oracle.draw({ time: 7 })); // and 2 after it
         expect(instance.snapshots()).toEqual(oracle.snapshots());
     });
 
@@ -876,8 +918,9 @@ describe('wasm: delta', () => {
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
         for (const state of [[0, 9], [3, 7]]) {
-            instance.draw(state);
-            oracle.draw(state);
+            const values = asValuesKeys(bytecode.dynamicFields, state);
+            instance.draw(values);
+            oracle.draw(values);
         }
         // The second frame rises: the snapshot takes 7.
         const entries = instance.snapshots();
@@ -891,10 +934,10 @@ describe('wasm: delta', () => {
         const text = await readFile(new URL('../examples/delta.moveby', import.meta.url), 'utf8');
         const bytecode = await compileOf(text);
         const instance = instanceOf(bytecode);
-        instance.draw([0.5]); // everything off
-        instance.draw([1.5]); // clock's block rises, walk's does not
+        instance.draw({ time: 0.5 }); // everything off
+        instance.draw({ time: 1.5 }); // clock's block rises, walk's does not
         expect(instance.snapshots().map((e) => e.index)).toEqual([1]);
-        instance.draw([3]); // both on
+        instance.draw({ time: 3 }); // both on
         expect(instance.snapshots().map((e) => e.index)).toEqual([0, 1]);
     });
 
@@ -904,8 +947,9 @@ describe('wasm: delta', () => {
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
         for (const state of seededStates(400, 1, 0, 6)) {
-            instance.draw(state);
-            oracle.draw(state);
+            const values = asValuesKeys(bytecode.dynamicFields, state);
+            instance.draw(values);
+            oracle.draw(values);
             expect(instance.snapshots()).toEqual(oracle.snapshots());
         }
     });
@@ -917,10 +961,10 @@ describe('wasm: delta', () => {
         const bytecode = await compileOf(source);
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
-        instance.draw([0]);
-        oracle.draw([0]);
-        instance.draw([3]); // both rise
-        oracle.draw([3]);
+        instance.draw({ time: 0 });
+        oracle.draw({ time: 0 });
+        instance.draw({ time: 3 }); // both rise
+        oracle.draw({ time: 3 });
         const entries = instance.snapshots();
         expect(entries).toHaveLength(2);
         expect(entries[0].index).toBe(0);
@@ -933,8 +977,8 @@ describe('wasm: delta', () => {
         const bytecode = await compileOf(text);
         const instance = instanceOf(bytecode);
         const oracle = init(bytecode, {});
-        instance.draw([3]);
-        oracle.draw([3]);
+        instance.draw({ time: 3 });
+        oracle.draw({ time: 3 });
         for (const entries of [instance.snapshots(), oracle.snapshots()]) {
             for (const entry of entries) {
                 // An entry has `index` and `values`, nothing else.
@@ -1264,7 +1308,7 @@ describe('wasm: transcendentals and examples', () => {
         const instance = instanceOf(bytecode);
         for (const a of [1, -1]) {
             for (const b of [NaN, Infinity, -Infinity]) {
-                expect(instance.draw([a, b])).toEqual({ p: 1 });
+                expect(instance.draw({ a: a, b: b })).toEqual({ p: 1 });
             }
         }
     });
@@ -1383,7 +1427,10 @@ describe('wasm: skip unchanged leaves', () => {
             // its frames are `evaluate`'s for a program with no delta (`test/compile.test.ts`).
             const oracle = init(bytecode, {});
             const instance = instanceOf(bytecode);
-            for (const state of frames) expect(instance.draw(state)).toEqual(oracle.draw(state));
+            for (const state of frames) {
+                const values = asValuesKeys(bytecode.dynamicFields, state);
+                expect(instance.draw(values)).toEqual(oracle.draw(values));
+            }
         }
         await agree(MULTI, { k: 3 }, changingFrames(200, 3));
     });
@@ -1403,20 +1450,20 @@ describe('wasm: skip unchanged leaves', () => {
         expect([m.words[out], m.words[out + 1]]).toEqual([999, 6]);
         // Through the loader: the same state again gives the stored record.
         const instance = instanceOf(bytecode);
-        expect(instance.draw([1, 2])).toEqual({ x: 2, y: 3 });
-        expect(instance.draw([1, 2])).toEqual({ x: 2, y: 3 });
+        expect(instance.draw({ a: 1, b: 2 })).toEqual({ x: 2, y: 3 });
+        expect(instance.draw({ a: 1, b: 2 })).toEqual({ x: 2, y: 3 });
     });
 
     test('+0 to -0 runs the leaves that read the slot', async () => {
         const bytecode = await compileOf('dynamic { a, b }\nout field x = a\nout field y = b');
         const instance = loadWasm(bytesOf(bytecode)).init({});
-        expect(instance.draw([0, 1])).toEqual({ x: 0, y: 1 });
-        expect(instance.draw([-0, 1])).toEqual({ x: -0, y: 1 });
+        expect(instance.draw({ a: 0, b: 1 })).toEqual({ x: 0, y: 1 });
+        expect(instance.draw({ a: -0, b: 1 })).toEqual({ x: -0, y: 1 });
         const debug = toWasm(bytecode, { stats: true });
         if (!debug.ok) throw new Error(debug.diagnostic.message);
         const counted = loadWasm(debug.bytes).init({}) as ReturnType<typeof init>;
-        counted.draw([0, 1]);
-        counted.draw([-0, 1]);
+        counted.draw({ a: 0, b: 1 });
+        counted.draw({ a: -0, b: 1 });
         expect(counted.stats()).toEqual({
             x: { runs: 2, skips: 0, calls: 0 },
             y: { runs: 1, skips: 1, calls: 0 },
@@ -1467,9 +1514,9 @@ describe('wasm: skip unchanged leaves', () => {
         const counted = loadWasm(debug.bytes).init({}) as ReturnType<typeof init>;
         const oracle = init(bytecode, {});
         for (const instance of [counted, oracle]) {
-            instance.draw([5]);
+            instance.draw({ t: 5 });
             instance.reset();
-            expect(instance.draw([5])).toEqual({ y: 0 });
+            expect(instance.draw({ t: 5 })).toEqual({ y: 0 });
         }
         expect(counted.stats()).toEqual({ y: { runs: 1, skips: 1, calls: 0 } });
         expect(counted.stats()).toEqual(oracle.stats());
@@ -1495,7 +1542,10 @@ describe('wasm: skip unchanged leaves', () => {
             if (!debug.ok) throw new Error(debug.diagnostic.message);
             const counted = loadWasm(debug.bytes).init(statics) as ReturnType<typeof init>;
             const oracle = init(bytecode, statics);
-            for (const state of frames) expect(counted.draw(state)).toEqual(oracle.draw(state));
+            for (const state of frames) {
+                const values = asValuesKeys(bytecode.dynamicFields, state);
+                expect(counted.draw(values)).toEqual(oracle.draw(values));
+            }
             expect(counted.stats()).toEqual(oracle.stats());
         };
         for (const name of EXAMPLES) {

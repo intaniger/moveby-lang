@@ -63,44 +63,45 @@ FieldDecl:
     'out' 'field' name=ID '=' value=Expression;
 
 // A named result that is a record of numeric properties. One leaf per property, named
-// `name.property`. The kind says what the object is: a bare name must be a declared static
-// input; a call names its kind and carries literal arguments the language does not check.
+// `name.property`. The kind says what the object is: a call names its kind and carries
+// arguments the language does not check — a literal, or the path of a `using` leaf whose
+// value the kind binds.
 ObjectDecl:
-    'object' name=ID '=' kind=ObjectKind '{' properties+=ObjectProperty
+    'object' name=ID '=' kind=CallKind '{' properties+=ObjectProperty
     (',' properties+=ObjectProperty)* '}';
 
 ObjectProperty:
     name=ID '=' value=Expression;
 
-ObjectKind:
-    CallKind | NameKind;
-
-NameKind:
-    name=ID;
-
 CallKind:
-    name=ID '(' args+=KindArg (',' args+=KindArg)* ')';
+    name=ID '(' (args+=KindArg (',' args+=KindArg)*)? ')';
 
-// A call-kind argument is a literal only: a NUMBER or a STRING. `-1` is not a literal, so
-// `cell(-1)` does not parse — the minus would need an expression, and kinds take none.
+// A call-kind argument is a NUMBER or a STRING literal, or the path of a declared `using`
+// leaf: `image(moveby.asset.tree)`. `-1` is not a literal, so `cell(-1)` does not parse —
+// the minus would need an expression, and kinds take none.
 KindArg:
-    value=NUMBER | value=STRING;
+    value=NUMBER | value=STRING | path+=ID ('.' path+=ID)*;
 
-// The record the host supplies every frame, declared once. Field order is the wire order:
-// the host writes the fields in this order, and `LoadState(i)` reads the i-th.
+// The record the host supplies every frame, declared once. The declaration holds members,
+// and a member is a bare leaf or a named group that holds members to any depth. Leaf order
+// is the wire order, depth first: the host writes one slot per leaf in this order, and
+// `LoadInput(i)` reads the i-th.
 DynamicDecl:
-    'dynamic' '{' fields+=DynamicField (',' fields+=DynamicField)* '}';
+    'dynamic' '{' fields+=InputField (',' fields+=InputField)* '}';
 
-DynamicField:
-    name=ID;
+// One member of an input declaration. A group holds at least one member; the compiler
+// rejects the empty form.
+InputField:
+    name=ID (group=InputGroup)?;
+
+InputGroup:
+    '{' fields+=InputField (',' fields+=InputField)* '}';
 
 // The values the host supplies once, at init. They are appended to the input record after
-// the dynamic inputs, so a read costs the same `LoadState` a dynamic input costs.
+// the dynamic inputs, so a read costs the same `LoadState` a dynamic input costs. Members
+// follow the same shape as `dynamic`: leaves and groups, to any depth.
 UsingDecl:
-    'using' '{' fields+=UsingField (',' fields+=UsingField)* '}';
-
-UsingField:
-    name=ID;
+    'using' '{' fields+=InputField (',' fields+=InputField)* '}';
 
 // Take named functions from another file. There is no `export`: every top-level
 // function is importable.
@@ -171,7 +172,7 @@ Primary infers Expression:
     {infer Delta} 'delta' operand=Primary
     | {infer Call} callee=ID '(' (args+=Expression (',' args+=Expression)*)? ')'
     | {infer NumberLiteral} value=NUMBER
-    | {infer Ref} name=ID ('.' property=ID)?
+    | {infer Ref} name=ID ('.' sub+=ID)*
     | '(' Expression ')';
 
 hidden terminal WS: /\s+/;

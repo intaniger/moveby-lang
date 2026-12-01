@@ -35,20 +35,23 @@ The last column holds one of:
 | OUT-09 | an output named `__proto__` | present with its value | outputs.feature |
 | OUT-10 | a property named `__proto__` | present with its value | outputs.feature |
 | OUT-11 | names that start like a keyword, and lowercase `when` | ordinary names | outputs.feature |
-| OBJ-01 | a call kind | `$kind` is the call name, `$args` the literals, numbers as `f32` | outputs.feature |
+| OBJ-01 | a call kind | `$kind` is the number of the call name, `$args` the values, numbers as `f32` | outputs.feature |
 | OBJ-02 | quotes, commas, comment marks, non-ASCII, spaces in a kind string | carried unchanged | outputs.feature |
 | OBJ-03 | a backslash in a kind string | **pinned**: read as an escape | outputs.feature |
-| OBJ-04 | a name kind | `$kind` is the static value, no `$args` | outputs.feature |
-| OBJ-05 | the static value of a name kind at its extremes | rounded to `f32`, `-0`, `NaN`, infinities carried | outputs.feature |
-| OBJ-06 | two objects of one static kind | each has the value and its own properties | outputs.feature |
-| OBJ-07 | a call name that repeats a builtin or a function | not checked | outputs.feature |
+| OBJ-04 | a `using` argument | the bound value in `$args`, beside `$kind` as the number | outputs.feature |
+| OBJ-05 | a `using` argument's value at its extremes | rounded to `f32`, `-0`, `NaN`, infinities carried | outputs.feature |
+| OBJ-06 | two objects of one `using` argument | each has the value and its own properties | outputs.feature |
+| OBJ-07 | a call name that repeats a builtin or a function | not checked; the number follows the name order | outputs.feature |
 | OUT-12 | a frame of a program with inputs, functions, bindings and a `WHEN` | equal to the frame of a program of constants with the same outputs (§03) | outputs.feature |
 | OUT-13 | an object named like an object built-in | present, with its `$kind`, and a dotted read reaches it | outputs.feature |
-| OBJ-08 | a bare kind or a call kind named like an object built-in | `$kind` is the static value, or the call name | outputs.feature |
-| OBJ-09 | a bare kind named like an undeclared object built-in | not a declared using input | outputs.feature |
+| OBJ-08 | a call kind named like an object built-in | `$kind` is the number | outputs.feature |
+| OBJ-09 | a bare kind | a parse diagnostic: the call's own paren is what the parser asks for | outputs.feature |
 | OBJ-10 | a line break inside a kind string | carried unchanged (§01: "carried literally") | outputs.feature |
 | OBJ-11 | a kind number below half the smallest `f32`, at the smallest, at the largest | `0`, `2^-149`, `f32` max | outputs.feature |
 | OBJ-12 | a kind number above the `f32` range | **pinned** with NUM-02: infinity, no diagnostic | outputs.feature |
+| KIND-01 | the kind enum: the manifest lists the names in name order, and a name's index is its number | two kinds give two numbers, in name order | outputs.feature |
+| KIND-02 | a kind with no argument | `$args` is `[]` | outputs.feature |
+| KIND-03 | a dynamic input as a kind argument | refused: the value must be fixed for the life of an instance | outputs.feature |
 
 ## Reads and name resolution
 
@@ -85,7 +88,7 @@ The last column holds one of:
 | WHEN-07 | a dotted sibling read in a `WHEN` | the sibling | when.feature |
 | WHEN-08 | readers of an overridden output, before and after it in the file | see the override, and the rest value when it is off | when.feature |
 | WHEN-09 | a binding in a condition or value | stays in its expression | when.feature |
-| WHEN-10 | an override on an object with a name kind | the property changes, `$kind` does not | when.feature |
+| WHEN-10 | an override on an object with a `using` argument | the property changes, `$kind` and `$args` do not | when.feature |
 | WHEN-11 | a target that is not an output: a function, an input, an object, an inherited name, a missing property | a diagnostic that names the target | when.feature |
 | WHEN-12 | a `WHEN` that reads its own target, directly or through a reader or a sibling | a cycle diagnostic | when.feature |
 | WHEN-13 | a bare property name in a condition | unknown name | when.feature |
@@ -294,7 +297,8 @@ instance's cache and counts, the new sentence, the Rust walk and the differentia
 - §3.5 size: MEMO-16 (fifty leaves skipped by a change in another slot). The verifier's
   ceilings are not reached, as before.
 - §3.6 host input: every row sends every declared value. A missing value is NA-04, an extra
-  one and a sub-`f32` change are NA-14, a value of the wrong type stays GAP-04.
+  one and a sub-`f32` change are NA-14, and a value of the wrong type is closed at the API by
+  this plan (GAP-04; NEST-14/15 in vitest).
 - §3.7 lifecycle and purity: MEMO-17 (one frame deep), MEMO-18 (a second `init`), MEMO-19 (a
   fresh frame), MEMO-09 (the same state twice), and PURE-01..08 unchanged. The cache gets its
   own cases, as the section asks of a cache: its scope is one instance and one frame back.
@@ -582,6 +586,126 @@ compared equal to its saved copy afterwards):
 | IN-19 | an input's name is not a key of the frame | absent, beside a present output | inputs.feature |
 | IN-20 | the editor highlights, completes and hovers the new keywords | the sync test: every word literal of the Langium grammar is highlighted, hovered and completed | n/a: no sentence reads a TextMate rule or a hover table. `test/editor.test.ts`, `editor extension` |
 | IN-21 | every example gives the same `toWasm` bytes before and after the rename | the SHA-256 digest of each example's module bytes, recorded before the first edit at `6fc695d` (`test/fixtures/example-module-digests.json`) | n/a: no sentence reads a module. `test/compile.test.ts`, `rename: keywords` and `rename: api` |
+
+## Nested inputs — groups of keys (`nested-inputs.md`, phase 1)
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| NEST-01 | a group's leaves are read by path, each from its own slot | the value the table gives each path | nested.feature |
+| NEST-02 | a path of three levels reads its own leaf | the leaf's value | nested.feature |
+| NEST-03 | `delta camera.x` measures the leaf's own slot across a rising edge | 0 on the edge, the difference after it | nested.feature |
+| NEST-04 | a group under `using` binds its leaves by path | the value bound at init | nested.feature |
+| NEST-05 | a bare group names no value | `…is a group of inputs, so it cannot be used as a value`, beside the good twin's leaf read | nested.feature |
+| NEST-06 | a group and an object with one name | `…is declared more than once` — the one top-level namespace | nested.feature |
+| NEST-07 | a path that names no leaf: a member the group does not hold, a step past a leaf, a step past a property | `names no leaf of the group`, or the leaf/property message | nested.feature |
+| NEST-08 | an empty group | a parse diagnostic — a group holds at least one member | nested.feature |
+| NEST-09 | one slot per leaf, depth first; the dotted names in the bytecode and the manifest | `dynamic` = `["position", "camera.x", "camera.y"]`, `using` = `["anchor", "atlas.tree", "atlas.oak"]` | n/a: no sentence reads a slot table. `test/compile.test.ts`, `nested: source` |
+| NEST-10 | a program without a group gives the same bytecode as before | the same `toWasm` bytes for every example, against the digests recorded before the first edit | n/a: no sentence reads a module. `test/compile.test.ts`, `rename: api` |
+| NEST-11 | the editor outline shows a group, with its members nested, and completes a leaf by its path | the sync test: the scan names every ID of a group, the outline nests it, completions carry the dotted path | n/a: no sentence reads an outline. `test/editor.test.ts`, `editor core` |
+| NEST-12 | the snapshot report of a block that measures a group leaf | keyed by the path: `values["camera.x"]` | n/a: no sentence reads `snapshots()`. `test/compile.test.ts`, `nested: source` |
+| NEST-13 | `init` takes one nested object for the using leaves, shaped as the declaration is | the bound value, reached through the group; the object shape is vitest's `nested: host` | nested.feature |
+| NEST-14 | a leaf that is missing, or holds anything but a number, at `draw` | `dynamic_missing`, with the leaf's path; a refused frame leaves the instance as it was | n/a: the dynamic table refuses a short or mistyped row (NA-04). `test/compile.test.ts`, `nested: host` |
+| NEST-15 | a using leaf that is not a number, at `init` | `using_missing`, with the leaf's path | n/a: the using table sends numbers only. `test/compile.test.ts`, `nested: host` |
+| NEST-16 | a key that the program does not declare, at either call | ignored, and never read: a getter on it does not run | n/a: the steps refuse an undeclared name. `test/compile.test.ts`, `nested: host` |
+
+### How the nested-inputs rows were derived (`nested-inputs.md`, built 2026-12-01)
+
+**Coverage.** The §3 matrix for the two new forms.
+
+- *Form cards (§2.1).* `dynamic { … }` / `using { … }` — grammar `InputField`/`InputGroup`
+  (`src/moveby-lang.langium:94-101`), empty group refused at parse (NEST-08, IN-13's family);
+  meaning: docs/02 §02, leaf order is the wire order, depth first; lowering: stage 1 flattens
+  to dotted leaf paths (NEST-09, vitest), the module and the Rust runtime see flat slots;
+  result: no frame key (OUT-05); diagnostics: NEST-05, 06, 07, 14, IN-18; no new reserved word.
+  `object = kind(args)` — grammar `CallKind` only, an argument is a literal or a path; a bare
+  kind is refused at parse (OBJ-09), an expression argument too (DIAG-05); meaning: docs/02
+  §02, the name is any identifier and unchecked, an argument is a literal or a `using` path;
+  lowering: the enum in `manifest.kinds`, `$kind` is the index (KIND-01), a using argument
+  reads its slot at frame build (OBJ-04); result: `$kind` number, `$args` values (OBJ-01);
+  diagnostics: DIAG-04, KIND-03; no new reserved word.
+- §3.1 numbers — OBJ-05 (a using argument at the `f32` extremes: `-0`, `NaN`, the infinities,
+  the `16777217` rounding edge), OBJ-11/12 (a literal at the small end and over the range).
+  The slot values re-pin IN-04. The truth edge does not apply: no new comparison.
+- §3.2 names — IN-10..12 re-pin the inherited names through the new paths: a dynamic input
+  named `constructor` or `__proto__` is an own key at `draw`, and the draw step builds it
+  with `defineProperty`. KIND-03 and DIAG-04 probe the argument table. The kind name itself
+  reaches no table: OBJ-07/08.
+- §3.3 syntax — IN-13 gained the group rows (an empty group, an unclosed group, a missing
+  comma inside a group), DIAG-05 the argument rows, DIAG-07 keeps the malformed object rows.
+  The empty argument list left DIAG-07: `text()` is legal now (KIND-02).
+- §3.4 choice edges — the enum has no threshold; its order is KIND-01. Path depth is unbounded:
+  NEST-02 pins three levels, and the parse was measured to depth 64 and width 200 in a fresh
+  process (a test-design finding below), with no D12-shaped growth.
+- §3.5 size — the measurement above. D12 (parse time of nested calls) was probed on its new
+  sibling, the declaration rules, and does not reproduce there at the sizes measured.
+- §3.6 host input — every scenario sends every declared value. A missing dynamic leaf is
+  NEST-14 and cannot be sent: the step refuses a short table (NA-04). A missing using leaf is
+  IN-05/06/12. An extra key is NEST-16 (vitest). A wrong-typed leaf stays GAP-04. The API reads
+  by path, not by position, so the order cell has no case.
+- §3.7 lifecycle — IN-08/09 re-pin (a second init with a nested table). The memo's change test
+  now compares `f32` slots, because the plan writes `f32` to each slot: the sub-`f32` pin in
+  `test/compile.test.ts`, `draw skips unchanged leaves`, was rewritten (a requirement change,
+  not a defect), and NA-14's table-rounding note stands.
+- §3.8 stage order — DIAG-23/24 re-pin with the new argument check in the collect stage;
+  OBJ-09 shows the parse hiding it.
+- §3.9 result contract — OBJ-01/04, KIND-02, OUT-06/13. `$kind` is never a string now: the
+  harness case that checked a number against a string `$kind` was rewritten to check it
+  against a string `$args` (HARN-14's scenario; a requirement change).
+- §3.10 values from values — no new read shape; RD rows stand.
+- §3.11 two ways to one result — every scenario runs on both backends; NEST-01..13 pass
+  identically on `evaluate` and on the module. `draw` against `evaluate` stays NA-16.
+- §3.12 form added — rows first per phase, the whole suite green at each boundary, no new
+  reserved word, and the examples untouched (they already used call kinds). The example
+  module digests were re-recorded at the phase-2 boundary: the kind entry became a call with
+  a number and the host table's format moved to version 2. From that boundary the bytes are
+  a regression pin (NEST-10), and the regenerated differential is byte-identical.
+
+**Traceability.** Each Requirement of the plan, to its rows:
+
+| requirement | rows |
+|-------------|------|
+| a declaration can hold groups to any depth | NEST-01, 02, 13; the slot order: NEST-09 |
+| a path reads one leaf; a bare group is a diagnostic | NEST-01, 05, 07 |
+| `init` and `draw` take nested objects on both paths | NEST-04, 13; both backends: every scenario |
+| a missing leaf, or a leaf that is not a number, throws a stable code with the path | NEST-14 (vitest; the suite cannot send one) |
+| every object kind is a call; a bare kind is a diagnostic | OBJ-01, 09; the argument check: DIAG-04, KIND-03 |
+| the manifest gives the number of each kind name | KIND-01; the manifest shape: vitest `kinds: calls` |
+| an argument can name a `using` leaf; `$args` holds its value | OBJ-04, 05, 06, KIND-02 |
+| the module and the Rust runtime see flat slots | NEST-10; the differential byte-identical |
+| a program without a group gives the same `toWasm` bytes as before | NEST-09 (bytecode, vitest); the module digests re-pinned at the phase-2 boundary (above) |
+| `draw` reads only the paths of the plan, once per frame | NEST-16 (vitest) |
+
+**Gaps.** No new gap. GAP-04 (a wrong-typed leaf the steps cannot send) stands, and now names
+NEST-14 as its vitest owner.
+
+**Defects.** None found in the compiler, the evaluator or the module. No `@bug` scenario.
+
+**Disagreements.** `e2e/METHODOLOGY.md` §3.9 said `$kind` is "a number for a name kind and a
+string for a call kind" — fork O′'s rule, which this plan reverses. The plan wins (the
+owner's decision of 2026-12-01); the bullet now states the number rule. The handbook's kind
+sections and the README host contract were rewritten to the same decision in phase 2 and 3.
+
+**Negative controls**, each red where it had to be, then restored:
+NC1 — NEST-01's `y is 456` flipped to `457` ("y is 457, expected 456"); NC2 — KIND-01's two
+numbers swapped (red on both assertions); NC3 — OBJ-04's `[17]` flipped to `[18]`; NC4 —
+NEST-03's delta `y is 3` flipped to `4`; NC5 — one module digest perturbed (both byte-identity
+tests red), then restored, and the regenerated differential checked byte-identical.
+
+**Test-design findings.**
+1. HARN-14's "number where the frame holds a string" could not survive the reversal: no frame
+   value is a string any more except inside `$args`. The scenario now checks a number against
+   `$args`, which is where the one string lives. Its `Fails with:` line moved with it.
+2. The draw step refuses a short dynamic table (NA-04) while the init step passes a short
+   using table through, so `using_missing` stays checkable from a scenario (IN-05). The
+   asymmetry is the design: a draw refusal has no stable code a scenario could reach, because
+   the table cannot produce one.
+3. The boundary now rounds to `f32` ("write `f32` to each slot"), so the leaf-memo pin "a
+   value that differs only below `f32` precision runs the leaf again" reversed: the slot is
+   the `f32` value, and an indistinguishable change is no change. The pin was rewritten, not
+   deleted, and its new form bounds the cache from below (it must not re-run on no change).
+4. The declaration rules parse a 64-level group and a 21-segment kind argument in
+   milliseconds; D12's growth is specific to nested call expressions and does not reproduce
+   on its new sibling at the sizes measured.
 
 ### The rename of 2026-12-01 (`inputs-rename.md`)
 
@@ -959,8 +1083,8 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | DIAG-01 | no output | a diagnostic | diagnostics.feature |
 | DIAG-02 | each duplicate declaration | a diagnostic that names it | diagnostics.feature |
 | DIAG-03 | one name in two top-level declarations, each pair | the one-namespace diagnostic, with its rule | diagnostics.feature |
-| DIAG-04 | a bare kind that is no using input | a diagnostic that states the rule | diagnostics.feature |
-| DIAG-05 | a call-kind argument that is no literal, or none, or two with no comma | a parse diagnostic | diagnostics.feature |
+| DIAG-04 | a kind argument that names no `using` leaf: nothing by that path, a dynamic input, a `let`, an output | a diagnostic that states the rule, with `file:line` | diagnostics.feature |
+| DIAG-05 | a call-kind argument that is no literal: an expression, a stray comma, a call | a parse diagnostic. An empty argument list is legal (KIND-02), and a bare path is a legal shape — its leaf is checked at DIAG-04 | diagnostics.feature |
 | DIAG-06 | an unterminated string, an escaped quote, two kinds of quote | a lexer diagnostic | diagnostics.feature |
 | DIAG-07 | a malformed object: no kind, no `=`, no name, a property with no value, a dotted property, no block, no close | a parse diagnostic | diagnostics.feature |
 | DIAG-08 | each reserved word in each of the fourteen name slots | a parse diagnostic. `interpolate`: INT-09 | diagnostics.feature |
@@ -1154,11 +1278,11 @@ Requirement.
 | one record per frame: fields at the top level, objects as records | OUT-01..05, OUT-12 |
 | `init` throws `using_missing`, with the name | IN-05..07, IN-12; the name: NA-02 |
 | a bare read of a using input, a dynamic input, a field, a zero-parameter `let`; a dotted read | IN-01..03, RD-01, RD-03, RD-11 |
-| a bare kind that is no using input is a compile error | DIAG-04, OBJ-09 |
+| a bare kind is refused; a kind argument names a `using` leaf | OBJ-09, DIAG-04 |
 | a bare property name in its block reads the sibling | RD-02, RD-04, RD-05, RD-14 |
-| `$args` on a call kind in every frame, none on a name kind | OBJ-01, OBJ-04, OUT-06 |
+| `$args` on every object, in every frame: literals and `using` values | OBJ-01, OBJ-04..06, KIND-02, OUT-06 |
 | a bare name in a `WHEN` reads a local or a top-level name, never a sibling | WHEN-06, WHEN-09, WHEN-13, WHEN-15 |
-| `$kind` on every object: a number, or the call name | OBJ-01, OBJ-04..06, OBJ-08 |
+| `$kind` on every object: the number of its call name | OBJ-01, OBJ-04..08, KIND-01 |
 | a cycle through leaves names the cycle in source terms | DIAG-13, WHEN-12 |
 | the later of two holding `WHEN` blocks sets the value | WHEN-04 |
 | the manifest | n/a: NA-01 |
@@ -1439,11 +1563,11 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | NA-11 | anything that needs input and output, an identity or a clock | n/a: a program is a pure function of its inputs |
 | GAP-02 | a compile that throws spoils the next compile. **Defect D10** | gap P1: the throwing step ends the scenario. No test in the tree |
 | GAP-03 | parse time doubles and more with each level of nested calls. **Defect D12** | gap P1: no sentence states a time. No test in the tree |
-| GAP-04 | a static value of the wrong type, such as `null` or a string | gap P3: the TypeScript types forbid it, and `init` does not check it |
+| GAP-04 | a static value of the wrong type, such as `null` or a string — closed at the API by `nested-inputs`: `init` refuses a leaf that is not a number (`using_missing`), as `draw` refuses one (`dynamic_missing`); NEST-14/15 hold it in vitest | gap P3: the steps cannot send one, so no scenario exercises it |
 | GAP-05 | the `at` of a diagnostic | gap P3: no sentence reads it |
 | GAP-06 | a catalogue row whose id is not of the form `XX-99`: `cases:check` skips it and reports nothing (`e2e/scripts/cases.mjs:14`, `:22`) | gap P3: found 2026-11-30, when eight `FOLD-N` rows were invisible to the count. A row that names a feature file is still caught, through its scenario; an `n/a` or `gap` row of another shape is not. No test for the checker |
 | NA-12 | `stats()` is a fresh copy, and a later `draw` does not change it | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
-| NA-13 | a host that writes into its state array between two draws, or into a frame it was given | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
+| NA-13 | a host that writes into its state object between two draws, or into a frame it was given | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-14 | a state value that changes only below `f32` precision; an extra state value that changes | n/a: the state table rounds to `f32`, and sends exactly the declared fields. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-15 | `reset()` with the leaf cache: the change test is built after the snapshot step | n/a: no sentence resets an instance. `test/compile.test.ts`, `draw skips unchanged leaves` and `delta: host` |
 | NA-16 | `draw` against the stateless `evaluate`: 200 seeded frames of every example, bit for bit | n/a: no sentence calls `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves` and `draw reads stored leaves`. The Rust side is NA-06 |

@@ -206,6 +206,29 @@ describe('editor core', () => {
         expect(core.propertiesOf(scan, 'sun').map((p) => p.name)).toEqual(['x', 'y']);
         expect(core.propertiesOf(scan, 'nope')).toEqual([]);
     });
+
+    test('a group shows its members nested, and completes by path', () => {
+        const scan = core.scanDeclarations(
+            ['dynamic { position, camera { x, y } }', 'using { atlas { tree } }', 'out field y = 1'].join('\n'),
+        );
+        // The outline: the group is a member of `dynamic`, its leaves nested under it.
+        const camera = scan.dynamicFields[1];
+        expect(camera.name).toBe('camera');
+        expect(camera.children?.map((c) => c.name)).toEqual(['x', 'y']);
+        const dynamic = scan.symbols.find((s) => s.kind === 'dynamic');
+        expect(dynamic?.children?.map((c) => c.kind)).toEqual(['dynamic-input', 'input-group']);
+        expect(dynamic?.children?.[1].children?.map((c) => c.kind)).toEqual(['dynamic-input', 'dynamic-input']);
+        const using = scan.symbols.find((s) => s.kind === 'using');
+        expect(using?.children?.[0].kind).toBe('input-group');
+        // A nested leaf completes by its path; the group's own name is not offered (a
+        // bare group is a diagnostic).
+        const labels = core.docCompletions(scan).map((i) => i.label);
+        expect(labels).toEqual(['position', 'camera.x', 'camera.y', 'atlas.tree', 'y']);
+        // The scan names every declared ID, group and leaf, so the navigation helpers
+        // find a nested member's own characters.
+        const y = camera.children?.[1];
+        expect(y).toEqual({ name: 'y', line: 0, col: 32, end: 33 });
+    });
 });
 
 describe('editor navigation', () => {
@@ -290,14 +313,36 @@ describe('editor navigation', () => {
         expect(core.referencesAt(scan, links, 1, 22)).toEqual([]);
     });
 
+    test('a dotted input read goes to its own segment, and references gather both', async () => {
+        const source = ['dynamic { camera { x, y } }', 'out field a = camera.x + camera.y'].join('\n');
+        const scan = core.scanDeclarations(source);
+        const links = await linksOf(source);
+        // The read of `x` in `camera.x` goes to the leaf's own ID, not to the group.
+        expect(core.definitionAt(links, 1, 21)?.target).toEqual(at(0, 19, 20));
+        // The read of the group name goes to the group's ID.
+        expect(core.definitionAt(links, 1, 14)?.target).toEqual(at(0, 10, 16));
+        // From the group: itself, then every read of it.
+        expect(core.referencesAt(scan, links, 0, 10)).toEqual([
+            at(0, 10, 16),
+            at(1, 14, 20),
+            at(1, 25, 31),
+        ]);
+        // From the leaf `x`: itself, then its read.
+        expect(core.referencesAt(scan, links, 0, 19)).toEqual([at(0, 19, 20), at(1, 21, 22)]);
+    });
+
     /** Every declaration span the scanner finds, in the links' shape. */
-    const declaredSpans = (scan: ReturnType<typeof core.scanDeclarations>): any[] => [
-        ...scan.dynamicFields,
-        ...scan.usingInputs,
-        ...scan.outFields,
-        ...scan.functions,
-        ...scan.objects.flatMap((o) => [o, ...o.properties]),
-    ].map((n) => ({ start: { line: n.line, character: n.col }, end: { line: n.line, character: n.end } }));
+    const declaredSpans = (scan: ReturnType<typeof core.scanDeclarations>): any[] => {
+        const flat = (list: any[]): any[] =>
+            list.flatMap((n) => (n.children ? [n, ...flat(n.children)] : [n]));
+        return [
+            ...flat(scan.dynamicFields),
+            ...flat(scan.usingInputs),
+            ...scan.outFields,
+            ...scan.functions,
+            ...scan.objects.flatMap((o) => [o, ...o.properties]),
+        ].map((n) => ({ start: { line: n.line, character: n.col }, end: { line: n.line, character: n.end } }));
+    };
 
     test('every target of every link in every example is a declaration the scanner names', async () => {
         for (const file of readdirSync(join(repo, 'examples')).filter((f) => f.endsWith('.moveby'))) {

@@ -225,9 +225,10 @@ for (const file of files) {
         }
         const instance = init(b, {});
         const seqCases = leaves.map(() => []);
+        const [name] = b.dynamicFields;
         for (let i = 0; i <= SAMPLES; i++) {
             const s = Math.fround(lo + ((hi - lo) * i) / SAMPLES);
-            const frame = instance.draw([s]);
+            const frame = instance.draw({ [name]: s });
             leaves.forEach((leaf, li) => seqCases[li].push([s, readLeaf(frame, leaf.label)]));
         }
         // One want list per sample: the leaves of that frame, in output order.

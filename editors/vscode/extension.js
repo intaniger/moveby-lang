@@ -20,6 +20,7 @@ const SYMBOL_KINDS = {
     'object-property': vscode.SymbolKind.Property,
     'dynamic-input': vscode.SymbolKind.Field,
     'using-input': vscode.SymbolKind.Field,
+    'input-group': vscode.SymbolKind.Struct,
     when: vscode.SymbolKind.Event,
 };
 

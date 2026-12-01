@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { Given, When, type DataTable } from '@cucumber/cucumber';
 import { compileSource, InitError } from '../../src/index.js';
 import { backendOf, instantiate } from '../support/backend.js';
-import { readInputs, toStateRecord } from '../support/inputs.js';
+import { readInputs, toStateRecord, toUsingValues } from '../support/inputs.js';
 import type { MovebyWorld } from '../support/world.js';
 
 const EXAMPLES = new URL('../../examples/', import.meta.url);
@@ -47,11 +47,11 @@ When('the program is compiled', async function (this: MovebyWorld) {
 
 function initialise(world: MovebyWorld, table?: DataTable): void {
     const { bytecode, manifest } = world.requireCompiled();
-    const statics = readInputs(table, manifest.using, 'using input');
+    const statics = toUsingValues(readInputs(table, manifest.using, 'using input'), manifest.using);
     try {
-        // `fromEntries` makes an own property even for the name `__proto__`.
+        // The nested object `init` takes, built from the table's paths.
         const backend = backendOf(world.parameters);
-        world.setInstance(instantiate(backend, bytecode, Object.fromEntries(statics)));
+        world.setInstance(instantiate(backend, bytecode, statics));
     } catch (error) {
         if (!(error instanceof InitError)) throw error;
         world.setFailure({ stage: 'initialisation', error, asserted: false });

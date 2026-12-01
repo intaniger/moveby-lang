@@ -6,8 +6,9 @@ A program declares its inputs and its results. The inputs are a dynamic record, 
 supplies every frame, and `using` values, which the host supplies once, at init. The
 results are **named outputs**: numeric `out field` values, and `object` records of numeric
 properties. Evaluating a program yields **one record per frame** — each output under its name,
-each object carrying `$kind`. Strings appear only as a call kind's literal arguments, carried
-into the result untouched; there are no other strings, no collections, and no effects. A
+each object carrying `$kind`, the number of its call name. Strings appear only as a call
+kind's literal arguments, carried into the result untouched; there are no other strings, no
+collections, and no effects. A
 `WHEN` block value can measure a dynamic input with `delta`, which is the one thing that makes a
 frame depend on the frames drawn before it — the instance holds that one snapshot table, and
 everything else stays a pure function of its inputs.
@@ -20,7 +21,7 @@ let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
 out field camera_y = 2
 
-object tree_1 = tree {
+object tree_1 = image(tree) {
     x = road_width / 2, y = 0, z = 20,
     scale = 1 + 0.2 sin(0.7 position)
 }
@@ -185,10 +186,12 @@ orders of magnitude.
 ## A host of the WebAssembly module
 
 `toWasm(bytecode)` gives one `.wasm` file per program. It has no imports, one fixed memory, and
-a custom section `moveby.host` with the table a host needs: the dynamic and using names in
+a custom section `moveby.host` with the table a host needs: the dynamic and using leaf paths in
 order, the `out[]` offset, each leaf's path, each object's kind and each `delta` block. In
-JavaScript, `loadWasm(bytes).init(statics).draw(state)` gives the same records as `evaluate`,
-bit for bit. A host in another language writes that wrapper again from the table, and keeps
+JavaScript, `loadWasm(bytes).init(values).draw(values)` gives the same records as `evaluate`,
+bit for bit — both calls take one nested object shaped as the declaration is, and a missing
+leaf throws a stable code (`using_missing` at init, `dynamic_missing` per frame). A host in
+another language writes that wrapper again from the table, and keeps
 this contract, which the module cannot enforce because it never traps:
 
 - Call `$init` once, with the using inputs in the table's order, before the first `$fill`.

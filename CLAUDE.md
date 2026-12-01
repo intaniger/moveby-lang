@@ -630,18 +630,18 @@ program, and the last value of each leaf. A program is a mathematical function, 
 owns everything else.
 
 ```
-dynamic { position }                the record the host supplies every frame
-using { tree }                      the values the host supplies once, at init
+dynamic { position, camera { x, y } }   the record the host supplies every frame
+using { moveby { asset { tree } } }     the values the host supplies once, at init
 
 let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
-out field camera_y = 2              a numeric output
+out field camera_y = 2                  a numeric output
 
-object tree_1 = tree {              an object: a record of properties
+object tree_1 = image(moveby.asset.tree) {   an object: a record of properties
     x = 4, y = 0, z = 20, scale = 1
-}
+}                                       a kind argument names a using leaf
 
-object hello = text("HELLO") {      a call kind carries literal arguments
+object hello = text("HELLO") {          a call kind carries literal arguments
     x = 0, y = 6, z = tree_1.z + 30
 }
 
@@ -752,10 +752,11 @@ them for simpler code, name the trade-off and let the owner decide.
    paths over every example. `.claude/tasks/fold.md` states the rules.
 
 8. **Every error is a compile-time or verify-time error.** The exceptions are
-   `EvalError::InputTooShort`, a property of the call, and `InitError` with the stable code
-   `using_missing` on the TypeScript surface, a property of the init call that binds
-   the using inputs. Errors leave the runtime as stable string codes, never as a panic and
-   never as a formatted message.
+   `EvalError::InputTooShort`, a property of the call, `InitError` with the stable code
+   `using_missing` on the TypeScript surface, and `DrawError` with the stable code
+   `dynamic_missing` beside it — both properties of the host calls that bind the inputs,
+   one at init, one per frame. Errors leave the runtime as stable string codes, never as a
+   panic and never as a formatted message.
 
 ### The open decision — do not settle this by implementation
 

@@ -224,6 +224,9 @@ Feature: Inputs — the dynamic inputs of each frame, and the using inputs of in
       | dynamic { a, }           | Expecting            |
       | dynamic { a b }          | Expecting            |
       | dynamic { 1 }            | Expecting            |
+      | dynamic { camera { } }   | Expecting            |
+      | dynamic { camera { x }   | Expecting            |
+      | dynamic { camera { x y } } | Expecting          |
       | state a                | Expecting            |
       | dynamic { a, b           | Expecting            |
       | dynamic { a; b }         | unexpected character |
@@ -232,6 +235,7 @@ Feature: Inputs — the dynamic inputs of each frame, and the using inputs of in
       | using { a, }    | Expecting            |
       | using a                | Expecting            |
       | using { c d }   | Expecting            |
+      | using { atlas { tree, oak | Expecting          |
       | static { a }           | Expecting            |
       | input { a }            | Expecting            |
       | input static { a }     | Expecting            |
@@ -354,7 +358,7 @@ Feature: Inputs — the dynamic inputs of each frame, and the using inputs of in
       | input | 4 |
     And frame "f" is drawn
     Then in frame "f", frame.x is 4
-    And in frame "f", frame.$kind is "text"
+    And in frame "f", frame.$kind is 0
 
   @IN-18
   Scenario: a second declaration of one kind is the collect stage's refusal

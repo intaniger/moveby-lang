@@ -232,8 +232,7 @@ The frame is the language's output. Check its shape, not only its values:
 
 - each field at the top level, each object beside them, each property inside its object;
 - no key that the program did not declare, and no inherited key;
-- `$kind` on every object, a number for a name kind and a string for a call kind;
-- `$args` on a call kind only, with each number rounded to `f32`;
+- `$kind` on every object, the number of its call name; `$args` beside it, always present
 - a key that is absent means nothing on its own. In the same frame, check a key that is present:
   `o.v` present, beside `x` absent.
 

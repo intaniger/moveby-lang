@@ -76,15 +76,15 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | object n = text("n") { v = 1 } | object n = text("n") { v = 1 } |
 
   @DIAG-04
-  Scenario Outline: a bare kind names a declared using input
+  Scenario Outline: a kind argument names a declared using leaf
     Given the program:
       """
       <declaration>
-      object o = k { v = 1 }
+      object o = image(k) { v = 1 }
       """
     When the program is compiled
-    Then compilation fails with "`k` is not a declared using input"
-    And compilation fails with "A bare kind names a using input"
+    Then compilation fails with "`k` is"
+    And compilation fails with "A kind argument names a using"
 
     Examples:
       | declaration |
@@ -94,7 +94,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | out field k2 = 1 |
 
   @DIAG-05
-  Scenario Outline: a call-kind argument is a literal, and the list is not empty
+  Scenario Outline: a call-kind argument is a literal
     Given the program:
       """
       dynamic { s }
@@ -111,9 +111,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
 
     Examples:
       | arguments |
-      |           |
       | -1        |
-      | s         |
       | 1 + 1     |
       | 1,        |
       | cell(1)   |
@@ -171,7 +169,6 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | object o = text("o")                      |
       | object o = text("o") { o.v = 1 }          |
       | object o = text("o") { v = 1              |
-      | object o = text() { v = 1 }               |
 
   # Every slot that declares or reads a name, with each reserved word. Each row first compiles
   # its good twin, with the ordinary name `ok` in the slot, so a typo in the row cannot pass.
@@ -199,7 +196,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let dynamic = 1 in 1                            |
       | an object         | object ok = text("o") { v = 1 }                              | object dynamic = text("o") { v = 1 }                          |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { dynamic = 1 }                          |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = dynamic { v = 1 }                |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(dynamic) { v = 1 }                   |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = dynamic(1) { v = 1 }                               |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { dynamic = 2 }                        |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.dynamic        |
@@ -213,7 +210,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let using = 1 in 1                             |
       | an object         | object ok = text("o") { v = 1 }                              | object using = text("o") { v = 1 }                           |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { using = 1 }                           |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = using { v = 1 }                |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(using) { v = 1 }                   |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = using(1) { v = 1 }                                |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { using = 2 }                         |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.using         |
@@ -227,7 +224,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let out = 1 in 1                               |
       | an object         | object ok = text("o") { v = 1 }                              | object out = text("o") { v = 1 }                             |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { out = 1 }                             |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = out { v = 1 }                  |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(out) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = out(1) { v = 1 }                                  |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { out = 2 }                           |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.out           |
@@ -241,7 +238,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let field = 1 in 1                             |
       | an object         | object ok = text("o") { v = 1 }                              | object field = text("o") { v = 1 }                           |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { field = 1 }                           |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = field { v = 1 }                |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(field) { v = 1 }                   |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = field(1) { v = 1 }                                |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { field = 2 }                         |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.field         |
@@ -255,7 +252,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let object = 1 in 1                            |
       | an object         | object ok = text("o") { v = 1 }                              | object object = text("o") { v = 1 }                          |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { object = 1 }                          |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = object { v = 1 }               |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(object) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = object(1) { v = 1 }                               |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { object = 2 }                        |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.object        |
@@ -269,7 +266,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let WHEN = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object WHEN = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { WHEN = 1 }                            |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = WHEN { v = 1 }                 |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(WHEN) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = WHEN(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { WHEN = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.WHEN          |
@@ -283,7 +280,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let let = 1 in 1                               |
       | an object         | object ok = text("o") { v = 1 }                              | object let = text("o") { v = 1 }                             |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { let = 1 }                             |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = let { v = 1 }                  |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(let) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = let(1) { v = 1 }                                  |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { let = 2 }                           |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.let           |
@@ -297,7 +294,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let in = 1 in 1                                |
       | an object         | object ok = text("o") { v = 1 }                              | object in = text("o") { v = 1 }                              |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { in = 1 }                              |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = in { v = 1 }                   |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(in) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = in(1) { v = 1 }                                   |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { in = 2 }                            |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.in            |
@@ -311,7 +308,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let if = 1 in 1                                |
       | an object         | object ok = text("o") { v = 1 }                              | object if = text("o") { v = 1 }                              |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { if = 1 }                              |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = if { v = 1 }                   |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(if) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = if(1) { v = 1 }                                   |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { if = 2 }                            |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.if            |
@@ -325,7 +322,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let then = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object then = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { then = 1 }                            |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = then { v = 1 }                 |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(then) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = then(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { then = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.then          |
@@ -339,7 +336,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let else = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object else = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { else = 1 }                            |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = else { v = 1 }                 |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(else) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = else(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { else = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.else          |
@@ -353,7 +350,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let import = 1 in 1                            |
       | an object         | object ok = text("o") { v = 1 }                              | object import = text("o") { v = 1 }                          |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { import = 1 }                          |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = import { v = 1 }               |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(import) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = import(1) { v = 1 }                               |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { import = 2 }                        |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.import        |
@@ -367,7 +364,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a binding         | out field y = let ok = 1 in 1                                | out field y = let from = 1 in 1                              |
       | an object         | object ok = text("o") { v = 1 }                              | object from = text("o") { v = 1 }                            |
       | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { from = 1 }                            |
-      | a bare kind       | using { ok } object o = ok { v = 1 }                  | using { k } object o = from { v = 1 }                 |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(from) { v = 1 }                  |
       | a call kind       | object o = ok(1) { v = 1 }                                   | object o = from(1) { v = 1 }                                 |
       | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { from = 2 }                          |
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.from          |
@@ -481,10 +478,10 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | object o = text("o") { v = 1 } out field y = o.nope      | `o` has no property `nope`    |
       | out field y = nope.v                                     | `nope` is not a declared object |
       | out field a = 1 out field y = a.v                        | `a` is not a declared object  |
-      | dynamic { s } out field y = s.v                            | `s` is not a declared object  |
+      | dynamic { s } out field y = s.v                            | `s` is one input leaf, and a leaf holds no members |
       | object o = text("o") { v = 1 } out field y = o           | `o` is an object, so it cannot be used as a value |
       | object o = text("o") { v = 1 } object p = text("p") { w = v } | unknown name `v`         |
-      | using { k } out field y = k.v                     | `k` is not a declared object  |
+      | using { k } out field y = k.v                     | `k` is one input leaf, and a leaf holds no members  |
       | let g = 1 out field y = g.v                              | `g` is not a declared object  |
       | let g a = a out field y = g.v                            | `g` is not a declared object  |
       | object o = text("o") { v = 1 } out field y = v           | unknown name `v`              |
@@ -523,7 +520,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | object o = text("o") { a = b, b = a }                       | `o.a` is recursive (o.a → o.b → o.a) |
       | object a = text("a") { x = b.x } object b = text("b") { x = a.x } | `a.x` is recursive (a.x → b.x → a.x) |
       | let f = y out field y = f                                   | is recursive                  |
-      | using { s } object o = s { s = s }                   | `o.s` is recursive (o.s → o.s) |
+      | using { s } object o = image(s) { s = s }            | `o.s` is recursive (o.s → o.s) |
       | let f a = a out field y = f(y)                              | `y` is recursive (y → y)      |
       | out field y = if 0 then y else 1                            | `y` is recursive (y → y)      |
 
@@ -700,7 +697,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | program                                          | message                          |
       | dynamic { a, a } out field y = y                   | duplicate dynamic input `a`        |
       | let f = f let f = 1 out field y = 1              | duplicate function `f`           |
-      | object o = k { v = o.v }                         | `k` is not a declared using input |
+      | object o = image(k) { v = o.v }                   | `k` is not a declared using leaf  |
       | out field y = nope WHEN 1 { z = 1 }              | `z` names no output              |
       | out field y = y + nope                           | `y` is recursive (y → y)         |
       | out field y = y + max(1)                         | `y` is recursive (y → y)         |
@@ -721,7 +718,7 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | program                                                 | first                       | second                         |
       | dynamic { a, a } out field y = 1 WHEN 1 { z = 1 }         | duplicate dynamic input `a`   | `z` names no output            |
       | dynamic { a, a }                                          | duplicate dynamic input `a`   | a program declares no output   |
-      | object o = k { v = 1 } object o = k { v = 2 }           | `k` is not a declared using input | `o` is declared more than once |
+      | object o = image(k) { v = 1 } object o = image(k) { v = 2 } | `k` is not a declared using leaf | `o` is declared more than once |
       | out field y = nope + max(1)                             | unknown name `nope`         | `max` takes 2 argument(s), got 1 |
       | let g a = a out field y = g + nope                      | `g` is a function           | unknown name `nope`            |
       | let g a b = a out field y = max(1) + g(1)               | `max` takes 2 argument(s), got 1 | `g` takes 2 argument(s), got 1 |

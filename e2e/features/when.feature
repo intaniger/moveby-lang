@@ -159,19 +159,20 @@ Feature: WHEN — an override applies while its condition holds
     Then in frame "f", y is 5
 
   @WHEN-10
-  Scenario: a WHEN sets a property of an object with a name kind and leaves $kind alone
+  Scenario: a WHEN sets a property of an object with a using argument and leaves $kind alone
     Given the program:
       """
-      using { tree }
-      object o = tree { v = 1 }
+      using { atlas { tree } }
+      object o = image(atlas.tree) { v = 1 }
       WHEN 1 { o.v = 2 }
       """
     When the program is compiled
     And the program is initialised with using:
-      | tree | 9 |
+      | atlas.tree | 9 |
     And frame "f" is drawn
     Then in frame "f", o.v is 2
-    And in frame "f", o.$kind is 9
+    And in frame "f", o.$kind is 0
+    And in frame "f", o.$args is [9]
 
   @WHEN-11
   Scenario Outline: a target must name an output that exists

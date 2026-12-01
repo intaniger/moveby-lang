@@ -44,7 +44,7 @@ let ramp a b = clamp((position - a) / (b - a), 0, 1)
 
 out field camera_y = 2
 
-object tree_1 = tree {
+object tree_1 = image(tree) {
     x = road_width / 2, y = 0, z = 20,
     scale = 1 + 0.2 sin(0.7 position)
 }
@@ -59,10 +59,11 @@ WHEN position > 30 { hello.alpha = 0.5, camera_y = 3 }
 ```
 
 Read four things from it. `0.2 sin(0.7 position)` is implicit multiplication. `tree_1.z` is a
-dotted read of another output's property, and it costs a call. `text("HELLO")` is a call kind:
-the language knows no call name, so the arguments are carried literally into the result. The
-two `WHEN` blocks sit at the top level, outside every object block, and the later one wins
-where both conditions hold.
+dotted read of another output's property, and it costs a call. Every kind is a call:
+`image(tree)` binds the using leaf `tree`, and `text("HELLO")` carries its argument
+literally — the language knows no call name, so the name is only a tag. The two `WHEN`
+blocks sit at the top level, outside every object block, and the later one wins where both
+conditions hold.
 
 ---
 
@@ -76,9 +77,21 @@ Seven forms appear at the top level. `src/moveby-lang.langium:44`
 dynamic { s, t, clock }
 ```
 
-The record the host supplies every frame. **Input order is the wire order.** The host writes
-the inputs in this order, and the instruction `LoadInput(i)` reads the i-th one.
+The record the host supplies every frame, one nested object shaped as the declaration is:
+a number per leaf, a group of them per group. **Leaf order is the wire order.** The host's
+values land in that order, and the instruction `LoadInput(i)` reads the i-th leaf. A leaf
+that is missing, or holds anything but a number, throws `DrawError` with the stable code
+`dynamic_missing` and the leaf's path; a key the program does not declare is ignored.
 `src/moveby-lang.langium:91`
+
+```moveby-lang
+dynamic { position, camera { x, y } }
+out field y = camera.x
+```
+
+```js
+instance.draw({ position: 405, camera: { x: 0, y: 2 } })
+```
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
@@ -97,8 +110,9 @@ out field value = road_width / 2
 
 The values the host supplies once, at init. They are appended to the input record **after the
 dynamic inputs**, so a read costs the same `LoadInput`. The host binds them with
-`init(bytecode, statics)`; a declared using input with no value throws `InitError` with the
-stable code `using_missing` and the name. `src/moveby-lang.langium:99`, `src/evaluate.ts:61`
+`init(bytecode, values)`, one nested object shaped as the declaration is. A declared leaf
+that is missing, or holds anything but a number, throws `InitError` with the stable code
+`using_missing` and the leaf's path. `src/moveby-lang.langium:99`, `src/evaluate.ts:61`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
@@ -122,29 +136,33 @@ A program that declares no output is rejected: nothing would be computed. `src/c
 
 ```moveby-lang
 using { tree }
-object tree_1 = tree { x = 1, y = 0 }
+object tree_1 = image(tree) { x = 1, y = 0 }
 ```
 
 A named result that is a record of numeric properties. One leaf per property, and the leaf is
 named `object.property` — `tree_1.x` above. The `ID` terminal cannot spell a dot, so no user
 name can ever collide with a leaf. `src/moveby-lang.langium:68`
 
-The **kind** says what the object is. A bare kind must be a declared using input; a call kind
-names its kind and carries literal arguments the language does not check.
-`src/moveby-lang.langium:75`, kind check at `src/compile.ts:429`
+The **kind** is a call: `name(argument, …)`. The name is any identifier, and the language
+checks neither the name nor the argument count — moveby checks both from the manifest (§07).
+An argument is a literal, or the path of a declared `using` leaf, whose bound value the kind
+carries.
+`src/moveby-lang.langium:75`, argument check at `src/compile.ts:897`
 
 ```moveby-lang
+using { atlas { tree } }
 object hello = text("HELLO") { x = 0, y = 6 }
+object art   = image(atlas.tree) { x = 0 }
 ```
 
-A call-kind argument is a literal only: a `NUMBER` or a `STRING`. `-1` is not a literal, so
-`cell(-1)` does not parse. `src/moveby-lang.langium:86`
+A literal argument is a `NUMBER` or a `STRING`. `-1` is not a literal, so `cell(-1)` does not
+parse. `src/moveby-lang.langium:86`
 
 | Rule | Where it is checked | What it rejects |
 |------|---------------------|-----------------|
-| No duplicate property in one object | `src/compile.ts:389` | `object t = tree { x = 1, x = 2 }` |
-| A bare kind is a declared using input | `src/compile.ts:429` | `object t = tree { … }` with no `using { tree }` |
-| One top-level namespace | `src/compile.ts:413` | An object and a `let` with one name |
+| No duplicate property in one object | `src/compile.ts:839` | `object t = text("t") { x = 1, x = 2 }` |
+| A kind argument names a `using` leaf | `src/compile.ts:897` | `image(nope)` with no such leaf; `image(camera)` where `camera` is a group; a dynamic input |
+| One top-level namespace | `src/compile.ts:877` | An object and a `let` with one name |
 
 ### `let <name> <params…> = <expr>`
 
@@ -200,7 +218,7 @@ condition holds after a frame on which it did not. On the rising edge itself, `d
 `0`. A falling edge drops the snapshot, and the next rising edge takes a new one.
 
 A frame of a program that uses `delta` depends on the frames drawn before it. The instance
-holds one snapshot per pair of block and field; `init(bytecode, statics)` gives you one, and
+holds one snapshot per pair of block and field; `init(bytecode, values)` gives you one, and
 `instance.reset()` drops every snapshot, so the next frame that holds is a rising edge again.
 `instance.snapshots()` reports the blocks that are on, in file order, as
 `{ index: 1, values: { time: 2 } }` — a copy, which the host can read but not write, save or
@@ -244,27 +262,29 @@ capital spelling; the other keywords are lowercase.
 ## 03 · The result of one frame
 
 `evaluate(bytecode, input)` returns the result record: fields at the top level, beside the
-objects. Each object carries `$kind`, and an object with a call kind carries `$args` too.
-`src/evaluate.ts:83`
+objects. Each object carries `$kind`, and each `$args` beside it. `src/evaluate.ts:83`
 
 ```
 {
   "camera_y": 2,
-  "tree_1": { "$kind": 17, "x": 8, "y": 0, "z": 20, "scale": 1.2 },
-  "hello":  { "$kind": "text", "$args": ["HELLO"], "x": 0, "y": 6, "z": 50,
+  "tree_1": { "$kind": 0, "$args": [17], "x": 8, "y": 0, "z": 20, "scale": 1.2 },
+  "hello":  { "$kind": 1, "$args": ["HELLO"], "x": 0, "y": 6, "z": 50,
               "alpha": 0, "height": 3 }
 }
 ```
 
-`$kind` is the using input's value for a bare kind, and the call name for a call kind. `$args`
-holds the call kind's literal arguments, with numbers rounded to `f32`. A bare kind has no
-`$args` key, so a page checks that the key exists before it reads it. No expression can read
-either key: the `ID` terminal has no `$`.
+`$kind` is the number of the object's call name: its index in the manifest's `kinds` list,
+which holds the program's kind names in name order. `$args` holds each argument's value —
+a literal as written, and for a using argument the value bound at init — with numbers
+rounded to `f32`. A kind with no argument gives `[]`. Every value of a frame is a number,
+except the string literals in `$args`. No expression can read either key: the `ID`
+terminal has no `$`.
 
 The manifest beside the bytecode lists the same declarations for a host that validates the
-program against its own rules: `dynamic`, `using`, one entry per output with its type, kind,
-property names and `file:line`, and one entry per `delta` block as `{ index, at }` in file
-order — the map from a `snapshots()` entry's `index` to the block's line. `src/compile.ts:623`
+program against its own rules: `kinds`, `dynamic`, `using`, one entry per output with its
+type, kind, property names and `file:line`, and one entry per `delta` block as
+`{ index, at }` in file order — the map from a `snapshots()` entry's `index` to the
+block's line. `src/compile.ts:623`
 
 ---
 
@@ -442,8 +462,7 @@ names a function — a call never reads a sibling or an output.
 ### `object.property` — a dotted read
 
 ```moveby-lang
-using { tree }
-object tree_1 = tree { z = 20 }
+object tree_1 = text("t") { z = 20 }
 object hello = text("HELLO") { z = tree_1.z + 30 }
 ```
 
@@ -620,7 +639,7 @@ The sibling rule has consequences worth stating:
 - A shadowed zero-parameter `let` stays reachable as `name()`. A call always names a function.
 - A shadowed dynamic input, using input or field has no spelling inside that block.
 - A `let` function body never sees a sibling. The rule follows the position in the source.
-- The kind slot is not a read. It always names a using input or a call.
+- The kind slot is not a read. It is always a call; its argument is a literal or a using path.
 
 A **dotted** name `tree_1.z` always names the object's property, in every scope.
 

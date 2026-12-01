@@ -29,13 +29,16 @@
 // Nothing here uses a wasm builder library: the encoder below owns LEB128 and the section
 // layout by hand, so the backend adds no dependency.
 
-import type { Bytecode, Diagnostic, Op } from './compile.js';
+import type { Bytecode, Diagnostic, KindValue, ObjectKind, Op } from './compile.js';
 import {
     buildFrame,
     buildSnapshots,
-    EvaluateError,
+    DrawError,
     InitError,
+    inputPlanOf,
+    readInputValues,
     type DrawResult,
+    type DrawValues,
     type FrameOutput,
     type Instance,
     type SnapshotEntry,
@@ -246,13 +249,15 @@ class Body {
 
 /** The custom section's name. */
 const HOST_SECTION = 'moveby.host';
-/** The binary form's version. */
-const HOST_VERSION = 1;
+/** The binary form's version. Version 2 keeps one kind form: every kind is a call. */
+const HOST_VERSION = 2;
 
-/** An object's kind as the host table carries it: the same shape as `ObjectKind`. */
-export type HostKind =
-    | { type: 'name'; slot: number }
-    | { type: 'call'; name: string; args: (number | string)[] };
+/**
+ * An object's kind as the host table carries it: the same shape as the bytecode's
+ * `ObjectKind`. One form — every kind is a call — and an argument is tagged beside each
+ * literal: the value of `using` slot `i`.
+ */
+export type HostKind = ObjectKind;
 
 /** One object of the host table: its leaves are `leaves[firstLeaf .. firstLeaf+leafCount)`. */
 export interface HostObject {
@@ -305,10 +310,7 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
                 name: out.name,
                 firstLeaf: leaves.length,
                 leafCount: out.properties.length,
-                kind:
-                    out.kind.type === 'name'
-                        ? { type: 'name', slot: out.kind.slot }
-                        : { type: 'call', name: out.kind.name, args: out.kind.args },
+                kind: out.kind,
             });
             for (const p of out.properties) leaves.push(`${out.name}.${p.name}`);
         }
@@ -336,9 +338,10 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
  *     table    = version:u  dynamic:vec(str)  using:vec(str)  outOffset:u  leaves:vec(str)
  *                objects:vec(object)  blocks:vec(block)  flags:u  [countsOffset:u]
  *     object   = name:str  firstLeaf:u  leafCount:u  kind
- *     kind     = 0x00 slot:u                        a name kind: a using input's slot
- *              | 0x01 name:str  args:vec(arg)       a call kind
- *     arg      = 0x00 f32  |  0x01 str
+ *     kind     = 0x01 name:str  id:u  args:vec(arg)    every kind is a call
+ *     arg      = 0x00 f32                        a number literal
+ *              | 0x01 str                        a string literal
+ *              | 0x02 slot:u                     the value of using slot `slot`
  *     block    = when:u  fields:vec(field)
  *     field    = name:str  snap:u
  *     vec(x)   = count:u, then count × x
@@ -361,21 +364,22 @@ export function encodeHostTable(table: HostTable): Uint8Array {
         w.utf8(o.name);
         w.u32(o.firstLeaf);
         w.u32(o.leafCount);
-        if (o.kind.type === 'name') {
-            w.byte(0x00);
-            w.u32(o.kind.slot);
-        } else {
-            w.byte(0x01);
-            w.utf8(o.kind.name);
-            w.u32(o.kind.args.length);
-            for (const a of o.kind.args) {
-                if (typeof a === 'number') {
+        w.byte(0x01);
+        w.utf8(o.kind.name);
+        w.u32(o.kind.id);
+        w.u32(o.kind.args.length);
+        for (const a of o.kind.args) {
+            if (a.kind === 'literal') {
+                if (typeof a.value === 'number') {
                     w.byte(0x00);
-                    w.f32(a);
+                    w.f32(a.value);
                 } else {
                     w.byte(0x01);
-                    w.utf8(a);
+                    w.utf8(a.value);
                 }
+            } else {
+                w.byte(0x02);
+                w.u32(a.slot);
             }
         }
     }
@@ -453,13 +457,21 @@ export function decodeHostTable(bytes: Uint8Array): HostTable {
         const firstLeaf = u32();
         const leafCount = u32();
         const tag = byte();
-        if (tag === 0x00) return { name, firstLeaf, leafCount, kind: { type: 'name', slot: u32() } };
-        if (tag === 0x01) {
-            const kindName = str();
-            const args = vec((): number | string => (byte() === 0x00 ? f32v() : str()));
-            return { name, firstLeaf, leafCount, kind: { type: 'call', name: kindName, args } };
+        if (tag !== 0x01) {
+            throw new LoadError(`the host table holds an unknown kind tag 0x${tag.toString(16)}`);
         }
-        throw new LoadError(`the host table holds an unknown kind tag 0x${tag.toString(16)}`);
+        const kindName = str();
+        const id = u32();
+        const args = vec((): KindValue => {
+            const argTag = byte();
+            if (argTag === 0x00) return { kind: 'literal', value: f32v() };
+            if (argTag === 0x01) return { kind: 'literal', value: str() };
+            if (argTag === 0x02) return { kind: 'using', slot: u32(), path: '' };
+            throw new LoadError(
+                `the host table holds an unknown argument tag 0x${argTag.toString(16)}`,
+            );
+        });
+        return { name, firstLeaf, leafCount, kind: { type: 'call', name: kindName, id, args } };
     });
     const blocks = vec((): HostBlock => {
         const when = u32();
@@ -2282,17 +2294,17 @@ function readHostTable(module: WebAssembly.Module): HostTable {
     return decodeHostTable(new Uint8Array(sections[0]));
 }
 
-/** One instantiated module, bound to its static values. */
+/** One instantiated module, bound to its using values. */
 function initInstance(
     module: WebAssembly.Module,
     table: HostTable,
     statics: UsingValues,
 ): WasmInstance {
-    // An own key only: `constructor` and `toString` sit on `Object.prototype`, and a read
-    // through the chain would find them and hide the fault.
-    for (const name of table.using) {
-        if (!Object.hasOwn(statics, name)) throw new InitError(name);
-    }
+    // The same rule the interpreter's `init` applies, on the same nested object: a
+    // declared leaf that is missing, or holds anything but a number, throws.
+    const usingPlan = inputPlanOf(table.using);
+    const dynamicPlan = inputPlanOf(table.dynamic);
+    const usingValues = readInputValues(usingPlan, statics, (path) => new InitError(path));
     const instance = new WebAssembly.Instance(module, {});
     const memory = instance.exports.$memory as WebAssembly.Memory;
     const words = new Float32Array(memory.buffer);
@@ -2302,7 +2314,7 @@ function initInstance(
         $fill: (...values: number[]) => void;
         $reset: () => void;
     };
-    exports.$init(...table.using.map((name) => f32(statics[name])));
+    exports.$init(...usingValues);
 
     const n = table.dynamic.length;
     const k = table.using.length;
@@ -2341,18 +2353,11 @@ function initInstance(
     const onBase = recordWidth + table.leaves.length + n;
 
     const instanceApi: WasmInstance = {
-        draw(state: readonly number[]): DrawResult {
-            // Exactly the declared fields, with the interpreter's message. The record the
-            // program needs counts the statics and the snapshot slots, as `draw` counts
-            // them, so the numbers in the message agree.
-            const given = Math.min(state.length, n);
-            const recordLength = given + k + snapshotCount;
-            if (recordLength < recordWidth) {
-                throw new EvaluateError(
-                    `input record has ${recordLength} value(s), the program needs ${recordWidth}`,
-                );
-            }
-            exports.$fill(...state.slice(0, n));
+        draw(values: DrawValues): DrawResult {
+            // The same plan the interpreter's `draw` follows: one read per declared leaf,
+            // before `$fill` writes the record (commitment 8). A missing leaf throws.
+            const dynamics = readInputValues(dynamicPlan, values, (path) => new DrawError(path));
+            exports.$fill(...dynamics);
             return buildFrame(outputs, words, (leaf) => words[outBase + leaf]);
         },
         reset(): void {

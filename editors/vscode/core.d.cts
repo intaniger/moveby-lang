@@ -5,6 +5,8 @@ export interface NameSpan {
     line: number;
     col: number;
     end: number;
+    /** The members a group holds, when this member is one. */
+    children?: NameSpan[];
 }
 
 export interface FunctionDecl extends NameSpan {
@@ -15,7 +17,7 @@ export interface ObjectDecl extends NameSpan {
     properties: NameSpan[];
 }
 
-export type SymbolKindName = 'dynamic' | 'using' | 'out-field' | 'function' | 'object' | 'object-property' | 'when';
+export type SymbolKindName = 'dynamic' | 'using' | 'out-field' | 'function' | 'object' | 'object-property' | 'when' | 'dynamic-input' | 'using-input' | 'input-group';
 
 export interface SymbolEntry {
     kind: SymbolKindName;

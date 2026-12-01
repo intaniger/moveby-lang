@@ -69,7 +69,7 @@ Feature: Constant folding — a constant is computed in f32, one instruction at 
     And frame "one" is drawn
     Then in frame "one", box.x is 1024
     And in frame "one", box.y is 7
-    And in frame "one", box.$kind is "thing"
+    And in frame "one", box.$kind is 0
     And in frame "one", box.$args is [1]
 
   # clamp(5, 0, 4): the builtin is computed on the folded argument.

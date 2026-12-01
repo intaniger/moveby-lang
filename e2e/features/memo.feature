@@ -498,7 +498,7 @@ Feature: Skipped leaves — a leaf whose read-set did not change is not run agai
     And frame "two" is drawn with dynamic:
       | s | 2 |
     Then frames "one" and "two" are equal
-    And in frame "two", o.$kind is "text"
+    And in frame "two", o.$kind is 0
     And in frame "two", o.$args is ["o", 1]
     And in frame "two", o.v is 2
     And o.v has 1 run, 1 skip and 0 calls

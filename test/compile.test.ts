@@ -8,12 +8,16 @@ import {
     evaluate,
     init,
     InitError,
+    DrawError,
+    loadWasm,
     parse,
     toWasm,
     type Bytecode,
+    type DrawValues,
     type Link,
     type Nullary,
     type Op,
+    type UsingValues,
 } from '../src/index.js';
 import {
     cosf,
@@ -49,6 +53,21 @@ async function errorsOf(source: string): Promise<string[]> {
  * union would demand a narrowing check on every read.
  */
 const run = (b: Bytecode, state: number[] = []): any => evaluate(b, state);
+
+/** The nested values object a `draw` call takes, from one flat sweep row. */
+const asValues = (names: readonly string[], state: readonly number[]): any => {
+    const out: any = {};
+    names.forEach((name, i) => {
+        const segments = name.split('.');
+        let level = out;
+        for (const segment of segments.slice(0, -1)) {
+            if (level[segment] === undefined) level[segment] = {};
+            level = level[segment];
+        }
+        level[segments.at(-1)!] = state[i];
+    });
+    return out;
+};
 
 /** Equal under `Object.is` per number, with the same own keys at every level. */
 function same(a: unknown, b: unknown): boolean {
@@ -192,18 +211,27 @@ describe('outputs: fields', () => {
 describe('objects', () => {
     test('an object returns a record of its properties', async () => {
         const b = await build(`
-            using { tree }
-            object tree_1 = tree { x = 1, y = 2, scale = 3 }
+            using { asset { tree } }
+            object tree_1 = image(asset.tree) { x = 1, y = 2, scale = 3 }
             out field base = 0
         `);
-        // Every object carries $kind: the static input's value, in every frame.
-        expect(run(b, [17])).toEqual({ base: 0, tree_1: { $kind: 17, x: 1, y: 2, scale: 3 } });
+        // Every object carries $kind, the number of its call name, and $args holds the
+        // using leaf's bound value, in every frame.
+        expect(run(b, [17])).toEqual({
+            base: 0,
+            tree_1: { $kind: 0, $args: [17], x: 1, y: 2, scale: 3 },
+        });
         // One leaf per property, named `object.property`, laid out in declaration order.
         expect(b.outputs).toEqual([
             {
                 name: 'tree_1',
                 type: 'object',
-                kind: { type: 'name', slot: 0 },
+                kind: {
+                    type: 'call',
+                    name: 'image',
+                    id: 0,
+                    args: [{ kind: 'using', slot: 0, path: 'asset.tree' }],
+                },
                 properties: [
                     { name: 'x', func: 0, reads: [] },
                     { name: 'y', func: 1, reads: [] },
@@ -230,57 +258,50 @@ describe('objects', () => {
     test('an object expression reads the input record like any expression', async () => {
         const b = await build(`
             dynamic { position }
-            using { tree, road_width }
-            object tree_1 = tree { x = road_width / 2, y = position + 1 }
+            using { road_width }
+            object tree_1 = text("t") { x = road_width / 2, y = position + 1 }
         `);
-        expect(run(b, [10, 1, 8]).tree_1).toEqual({ $kind: 1, x: 4, y: 11 });
-    });
-
-    test('a bare kind must be a declared using input', async () => {
-        const errors = await errorsOf('object t = tree { x = 1 }');
-        expect(errors[0]).toMatch(/`tree` is not a declared using input/);
-        expect(errors[0]).toMatch(/using input/);
+        expect(run(b, [10, 8]).tree_1).toEqual({ $kind: 0, $args: ['t'], x: 4, y: 11 });
     });
 
     test('a call kind takes literal arguments and is not checked', async () => {
         // `text` is declared nowhere: the language knows no call name. The arguments stay
         // literals, a NUMBER or a STRING.
         const b = await build('object hello = text("HELLO") { x = 0, y = 6 }');
-        expect(run(b, []).hello).toEqual({ $kind: 'text', $args: ['HELLO'], x: 0, y: 6 });
+        expect(run(b, []).hello).toEqual({ $kind: 0, $args: ['HELLO'], x: 0, y: 6 });
         const numeric = await build('object marker = cell(17) { x = 1 }');
-        expect(run(numeric, []).marker).toEqual({ $kind: 'cell', $args: [17], x: 1 });
+        expect(run(numeric, []).marker).toEqual({ $kind: 0, $args: [17], x: 1 });
     });
 
     test('a duplicate property is rejected', async () => {
-        const errors = await errorsOf('using { tree }\nobject t = tree { x = 1, x = 2 }');
+        const errors = await errorsOf('object t = text("t") { x = 1, x = 2 }');
         expect(errors).toContain('duplicate property `x` in `t`');
     });
 
     test('object is a reserved word', async () => {
         const asLet = await errorsOf('let object = 1\nout field value = 1');
         expect(asLet.length).toBeGreaterThan(0);
-        const asProperty = await errorsOf('using { tree }\nobject t = tree { object = 1 }');
+        const asProperty = await errorsOf('object t = text("t") { object = 1 }');
         expect(asProperty.length).toBeGreaterThan(0);
     });
 
     test('an object and a let with one name are rejected', async () => {
-        const errors = await errorsOf('let t = 1\nobject t = tree { x = 2 }');
+        const errors = await errorsOf('let t = 1\nobject t = text("t") { x = 2 }');
         expect(errors.join(' ')).toMatch(/`t` is declared more than once/);
     });
 
     test('a let named tree_1_z does not collide with the leaf of tree_1.z', async () => {
         // The ID terminal cannot spell a dot, so no user name can ever collide with a leaf.
         const source = `
-            using { tree }
             let tree_1_z = 5
-            object tree_1 = tree { z = tree_1_z() }
+            object tree_1 = text("t") { z = tree_1_z() }
         `;
         const b = await build(source);
         // The call folds and the `let` has no caller left, so the two names share the layout
         // only without the fold.
         expect((await unfolded(source)).funcs.map((f) => f.name)).toEqual(['tree_1.z', 'tree_1_z']);
         expect(b.funcs.map((f) => f.name)).toEqual(['tree_1.z']);
-        expect(run(b, [1]).tree_1).toEqual({ $kind: 1, z: 5 });
+        expect(run(b, []).tree_1).toEqual({ $kind: 0, $args: ['t'], z: 5 });
     });
 });
 
@@ -289,13 +310,12 @@ describe('objects', () => {
 describe('reads', () => {
     test('one object reads another object\'s property', async () => {
         const source = `
-            using { tree }
-            object tree_1 = tree { z = 20 }
+            object tree_1 = text("t") { z = 20 }
             object hello = text("HELLO") { z = tree_1.z + 30 }
         `;
         const b = await build(source);
-        expect(run(b, [1]).tree_1).toEqual({ $kind: 1, z: 20 });
-        expect(run(b, [1]).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
+        expect(run(b, []).tree_1).toEqual({ $kind: 0, $args: ['t'], z: 20 });
+        expect(run(b, []).hello).toEqual({ $kind: 0, $args: ['HELLO'], z: 50 });
         // The read is a plain call to the other leaf. `tree_1.z` is a constant, so stage 5b
         // runs it at compile time and the reader holds one Push instead of the call.
         const plain = await unfolded(source);
@@ -327,7 +347,7 @@ describe('reads', () => {
             let spot_z = 20
             object hello = text("HELLO") { z = spot_z + 30 }
         `);
-        expect(run(b, []).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
+        expect(run(b, []).hello).toEqual({ $kind: 0, $args: ['HELLO'], z: 50 });
     });
 
     test('a zero-parameter let can still be called', async () => {
@@ -335,17 +355,17 @@ describe('reads', () => {
             let spot_z = 20
             object hello = text("HELLO") { z = spot_z() + 30 }
         `);
-        expect(run(b, []).hello).toEqual({ $kind: 'text', $args: ['HELLO'], z: 50 });
+        expect(run(b, []).hello).toEqual({ $kind: 0, $args: ['HELLO'], z: 50 });
     });
 
     test('a read of an unknown property names the object and the property', async () => {
         const unknownObject = await errorsOf(
-            'using { tree }\nobject t = tree { z = tree_9.q + 1 }',
+            'object t = text("t") { z = tree_9.q + 1 }',
         );
         expect(unknownObject.join(' ')).toMatch(/`tree_9` is not a declared object/);
         expect(unknownObject.join(' ')).toMatch(/`q`/);
         const unknownProperty = await errorsOf(
-            'using { tree }\nobject t = tree { z = t.q + 1 }',
+            'object t = text("t") { z = t.q + 1 }',
         );
         expect(unknownProperty.join(' ')).toMatch(/`t` has no property `q`/);
     });
@@ -362,37 +382,34 @@ describe('reads', () => {
 
     test('a property that reads its own bare name is a cycle', async () => {
         // `x = x + 1` does not read a top-level `x`: inside the block, `x` is the sibling.
-        const errors = await errorsOf('using { tree }\nobject t = tree { x = x + 1 }');
+        const errors = await errorsOf('object t = text("t") { x = x + 1 }');
         expect(errors.join(' ')).toMatch(/`t\.x` is recursive \(t\.x → t\.x\)/);
     });
 
     test('a bare sibling name reads the sibling property', async () => {
         const b = await build(`
             dynamic { x }
-            using { tree }
-            object t = tree { x = 3, y = x + 1 }
+            object t = text("t") { x = 3, y = x + 1 }
         `);
         // `x` inside the block is the sibling, not the state field.
-        expect(run(b, [99, 1]).t).toEqual({ $kind: 1, x: 3, y: 4 });
+        expect(run(b, [99]).t).toEqual({ $kind: 0, $args: ['t'], x: 3, y: 4 });
     });
 
     test('a sibling shadows a top-level let of the same name', async () => {
         const b = await build(`
             let height = 10
-            using { tree }
-            object t = tree { height = 1, y = height, z = height() }
+            object t = text("t") { height = 1, y = height, z = height() }
         `);
         // The bare read takes the sibling; the call still names the function.
-        expect(run(b, [1]).t).toEqual({ $kind: 1, height: 1, y: 1, z: 10 });
+        expect(run(b, []).t).toEqual({ $kind: 0, $args: ['t'], height: 1, y: 1, z: 10 });
     });
 
     test('a local let binding shadows a sibling', async () => {
         // The name is read only inside the `let … in` body, so no binding can leak past it.
         const b = await build(`
-            using { tree }
-            object t = tree { x = 2, y = let x = 5 in x }
+            object t = text("t") { x = 2, y = let x = 5 in x }
         `);
-        expect(run(b, [1]).t).toEqual({ $kind: 1, x: 2, y: 5 });
+        expect(run(b, []).t).toEqual({ $kind: 0, $args: ['t'], x: 2, y: 5 });
     });
 });
 
@@ -412,8 +429,8 @@ describe('using inputs', () => {
         expect(run(b, [3, 4]).value).toBe(7);
         // And through init, with the static bound once and the state supplied per call.
         const instance = init(b, { road_width: 4 });
-        expect(instance.draw([3])).toEqual({ value: 7 });
-        expect(instance.draw([10])).toEqual({ value: 14 });
+        expect(instance.draw({ position: 3 })).toEqual({ value: 7 });
+        expect(instance.draw({ position: 10 })).toEqual({ value: 14 });
     });
 
     test('a using input takes the slot after the last dynamic input', async () => {
@@ -457,14 +474,14 @@ describe('using inputs', () => {
             out field value = road_width * 2
         `);
         const instance = init(b, { road_width: 5, nope: 99 });
-        expect(instance.draw([]).value).toBe(10);
+        expect(instance.draw({}).value).toBe(10);
     });
 
     test('a using value is rounded to f32 at init', async () => {
         const f32 = Math.fround;
         const b = await build('using { r }\nout field value = r');
         const instance = init(b, { r: 0.1 });
-        expect(instance.draw([]).value).toBe(f32(0.1));
+        expect(instance.draw({}).value).toBe(f32(0.1));
     });
 
     test('a using input and a dynamic input with one name are rejected', async () => {
@@ -484,7 +501,7 @@ describe('rename: keywords', () => {
         `);
         expect(run(b, [3, 4]).value).toBe(7);
         const instance = init(b, { road_width: 4 });
-        expect(instance.draw([3])).toEqual({ value: 7 });
+        expect(instance.draw({ position: 3 })).toEqual({ value: 7 });
     });
 
     test('state { x } is a parse diagnostic', async () => {
@@ -499,7 +516,7 @@ describe('rename: keywords', () => {
         const errors = await errorsOf('static input { x }\nout field y = x');
         expect(errors.join(' ')).toMatch(/Expecting token of type 'EOF'/);
         const b = await build('using { x }\nout field y = x');
-        expect(init(b, { x: 4 }).draw([]).y).toBe(4);
+        expect(init(b, { x: 4 }).draw({}).y).toBe(4);
     });
 
     test('state, static and input are ordinary names', async () => {
@@ -512,10 +529,11 @@ describe('rename: keywords', () => {
         expect(run(b, [3, 4])).toEqual({ y: 10 });
     });
 
-    test('every example gives the same module bytes as before the rename', async () => {
-        // The digests were recorded at 6fc695d, before any edit of this plan. The rename
-        // changes no value and no byte: the host table stores no field name of the
-        // TypeScript object, and the format version does not move (plan, Architecture).
+    test('every example gives the same module bytes as at the kinds-as-calls boundary', async () => {
+        // The digests were recorded at 6fc695d for the rename, and re-recorded at the
+        // nested-inputs phase-2 boundary: the kind entry became a call with a number, and
+        // the host table's format version moved to 2 (the plan's breaking change). From
+        // here the bytes are a regression pin, not the rename's identity claim.
         const digests = JSON.parse(
             await readFile(new URL('./fixtures/example-module-digests.json', import.meta.url), 'utf8'),
         ) as Record<string, string>;
@@ -573,7 +591,9 @@ describe('rename: api', () => {
         expect(bytecode.code[0]).toEqual({ op: 'LoadInput', index: 0 });
     });
 
-    test('every example gives the same module bytes as before the rename', async () => {
+    test('every example gives the same module bytes as at the kinds-as-calls boundary', async () => {
+        // The digests were re-recorded at the nested-inputs phase-2 boundary (the host
+        // table's format moved to 2). They pin the bytes from here on.
         const digests = JSON.parse(
             await readFile(new URL('./fixtures/example-module-digests.json', import.meta.url), 'utf8'),
         ) as Record<string, string>;
@@ -586,6 +606,258 @@ describe('rename: api', () => {
             const digest = createHash('sha256').update(bytes.bytes).digest('hex');
             expect(digest, `${file}: the module bytes changed`).toBe(digests[file]);
         }
+    });
+});
+
+// ── nested inputs: groups of keys ───────────────────────────────────────────────
+
+describe('nested: source', () => {
+    async function bound(source: string, statics: Record<string, number> = {}) {
+        const b = await build(source);
+        return { b, instance: init(b, statics) };
+    }
+
+    test('a group gives one slot per leaf, depth first', async () => {
+        const b = await build(`
+            dynamic { position, camera { x, y } }
+            using { anchor, atlas { tree, oak } }
+            out field y = camera.y + atlas.oak
+        `);
+        // The dotted name is the leaf's key in the bytecode, the manifest and the host table.
+        expect(b.dynamicFields).toEqual(['position', 'camera.x', 'camera.y']);
+        expect(b.usingInputs).toEqual(['anchor', 'atlas.tree', 'atlas.oak']);
+        expect(b.recordWidth).toBe(6);
+        // The frame is the flat record in wire order, as before: the slots follow the
+        // declaration, depth first.
+        expect(run(b, [405, 0, 2, 1, 2, 17]).y).toBe(19);
+    });
+
+    test('camera.x reads its own slot', async () => {
+        // A nested leaf and a top-level leaf can share a name: each path reads its own slot.
+        const b = await build(`
+            dynamic { x, camera { x } }
+            out field y = x * 100 + camera.x
+        `);
+        expect(b.dynamicFields).toEqual(['x', 'camera.x']);
+        expect(b.code).toEqual([
+            { op: 'LoadInput', index: 0 },
+            { op: 'Push', value: 100 },
+            { op: 'Mul' },
+            { op: 'LoadInput', index: 1 },
+            { op: 'Add' },
+            { op: 'Ret' },
+        ]);
+        expect(run(b, [3, 7]).y).toBe(307);
+    });
+
+    test('a path of three levels reads its slot', async () => {
+        const b = await build(`
+            dynamic { a { b { c, d } } }
+            out field y = a.b.c - a.b.d
+        `);
+        expect(b.dynamicFields).toEqual(['a.b.c', 'a.b.d']);
+        expect(run(b, [10, 4]).y).toBe(6);
+    });
+
+    test('delta camera.x is legal', async () => {
+        const { b, instance } = await bound(`
+            dynamic { t, camera { x } }
+            out field y = 0
+            WHEN t > 0 { y = delta camera.x }
+        `);
+        expect(b.blocks[0].fields).toEqual([{ name: 'camera.x', slot: 1, snap: 2 }]);
+        expect(instance.draw({ t: 1, camera: { x: 5 } })).toEqual({ y: 0 }); // rising edge: the snapshot is camera.x = 5
+        expect(instance.draw({ t: 1, camera: { x: 8 } })).toEqual({ y: 3 });
+        expect(instance.snapshots()).toEqual([{ index: 0, values: { 'camera.x': 5 } }]);
+        // The warning walk follows the path too: a condition that reads the delta'd leaf.
+        const warned = await compileSource(`
+            dynamic { t, camera { x } }
+            out field y = 0
+            WHEN camera.x > 1 { y = delta camera.x }
+        `);
+        if (!warned.ok) throw new Error(warned.errors.map((e) => e.message).join('; '));
+        expect(warned.warnings[0]?.message).toMatch(/reads `camera\.x`/);
+    });
+
+    test('a bare group is a diagnostic that states the first-order rule', async () => {
+        const errors = await errorsOf('dynamic { camera { x, y } }\nout field y = camera');
+        expect(errors.join(' ')).toMatch(/`camera` is a group of inputs, so it cannot be used as a value/);
+        expect(errors.join(' ')).toMatch(/first-order/);
+        // The positive control beside it: the leaf by its path.
+        const b = await build('dynamic { camera { x, y } }\nout field y = camera.x');
+        expect(run(b, [1, 2])).toEqual({ y: 1 });
+    });
+
+    test('a group and an object with one name are a diagnostic', async () => {
+        const errors = await errorsOf(`
+            dynamic { camera { x } }
+            object camera = text("S") { v = 1 }
+        `);
+        expect(errors.join(' ')).toMatch(/`camera` is declared more than once/);
+        expect(errors.join(' ')).toMatch(/one top-level namespace/);
+        // Within one declaration, a name is a leaf or a group, never both.
+        const twice = await errorsOf('dynamic { a, a { x } }\nout field y = 1');
+        expect(twice.join(' ')).toMatch(/duplicate dynamic input `a`/);
+        // Across the two declarations, one name is one member too.
+        const cross = await errorsOf('dynamic { a { x } }\nusing { a { y } }\nout field y = 1');
+        expect(cross.join(' ')).toMatch(/`a` is declared more than once/);
+    });
+
+    test('a path that names no leaf is a diagnostic', async () => {
+        const noLeaf = await errorsOf('dynamic { camera { x, y } }\nout field y = camera.z');
+        expect(noLeaf.join(' ')).toMatch(/`camera\.z` names no leaf of the group `camera`/);
+        const pastLeaf = await errorsOf('dynamic { t }\nout field y = t.x');
+        expect(pastLeaf.join(' ')).toMatch(/`t` is one input leaf, and a leaf holds no members/);
+        const pastProperty = await errorsOf('object o = text("o") { v = 1 }\nout field y = o.v.w');
+        expect(pastProperty.join(' ')).toMatch(/names too many levels/);
+    });
+
+    test('an empty group fails to parse', async () => {
+        const errors = await errorsOf('dynamic { camera { } }\nout field y = 1');
+        expect(errors.join(' ')).toMatch(/Expecting/);
+        // A group holds at least one member; the good twin beside the refusal.
+        const b = await build('dynamic { camera { x } }\nout field y = 1');
+        expect(run(b, [1])).toEqual({ y: 1 });
+    });
+
+    test('a program without a group gives the same bytecode as before', async () => {
+        const b = await build(`
+            dynamic { a, b }
+            using { u, v }
+            out field value = a + b + u + v
+        `);
+        expect(b.dynamicFields).toEqual(['a', 'b']);
+        expect(b.usingInputs).toEqual(['u', 'v']);
+        expect(b.recordWidth).toBe(4);
+        expect(run(b, [1, 2, 10, 20]).value).toBe(33);
+        expect(b.code).toEqual([
+            { op: 'LoadInput', index: 0 },
+            { op: 'LoadInput', index: 1 },
+            { op: 'Add' },
+            { op: 'LoadInput', index: 2 },
+            { op: 'Add' },
+            { op: 'LoadInput', index: 3 },
+            { op: 'Add' },
+            { op: 'Ret' },
+        ]);
+    });
+});
+
+// ── nested inputs: the host's objects ───────────────────────────────────────────
+
+describe('nested: host', () => {
+    async function bound(source: string, statics: UsingValues = {}) {
+        const b = await build(source);
+        return { b, instance: init(b, statics) };
+    }
+
+    test('draw takes a nested object and gives the frame of the array record', async () => {
+        const b = await build(`
+            dynamic { position, camera { x, y } }
+            using { k }
+            out field y = 100position + 10camera.x + camera.y + k
+        `);
+        const instance = init(b, { k: 5 });
+        // The same frame `evaluate` gives for the flat record, bit for bit.
+        expect(instance.draw({ position: 4, camera: { x: 5, y: 6 } })).toEqual({ y: 461 });
+        expect(evaluate(b, [4, 5, 6, 5])).toEqual({ y: 461 });
+    });
+
+    test('a missing leaf throws the new code with its path', async () => {
+        const { instance } = await bound('dynamic { position, camera { x, y } }\nout field y = 1');
+        try {
+            instance.draw({ position: 4, camera: { x: 5 } });
+            expect.unreachable('draw must throw');
+        } catch (e) {
+            const drawError = e as DrawError;
+            expect(drawError.code).toBe('dynamic_missing');
+            expect(drawError.path).toBe('camera.y');
+            expect(drawError.message).toMatch(/`camera\.y`/);
+        }
+    });
+
+    test('a group that holds a number is a missing leaf', async () => {
+        const { instance } = await bound('dynamic { camera { x, y } }\nout field y = camera.x');
+        expect(() => instance.draw({ camera: 5 })).toThrow(DrawError);
+        try {
+            instance.draw({ camera: 5 });
+            expect.unreachable('draw must throw');
+        } catch (e) {
+            expect((e as DrawError).path).toBe('camera.x');
+        }
+    });
+
+    test('a string or an object at a leaf is a missing leaf', async () => {
+        const { instance } = await bound('dynamic { camera { x, y } }\nout field y = camera.x');
+        // A leaf of the wrong type is off the type, on purpose: the host sent it.
+        const wrong = { camera: { x: 'a', y: 2 } } as unknown as DrawValues;
+        expect(() => instance.draw(wrong)).toThrow(/`camera\.x`/);
+        const grouped = { camera: { x: {}, y: 2 } } as unknown as DrawValues;
+        expect(() => instance.draw(grouped)).toThrow(/`camera\.x`/);
+    });
+
+    test('NaN and Infinity at a leaf are values', async () => {
+        const b = await build('dynamic { camera { x } }\nout field y = camera.x + 1');
+        const instance = init(b, {});
+        expect(instance.draw({ camera: { x: NaN } }).y).toBeNaN();
+        expect(instance.draw({ camera: { x: Infinity } }).y).toBe(Infinity);
+    });
+
+    test('init refuses a using leaf that is not a number', async () => {
+        const b = await build('using { atlas { tree } }\nout field y = atlas.tree');
+        for (const bad of [{ 'atlas.tree': 'x' }, { atlas: { tree: {} } }, {}] as UsingValues[]) {
+            try {
+                init(b, bad);
+                expect.unreachable('init must throw');
+            } catch (e) {
+                const initError = e as InitError;
+                expect(initError.code).toBe('using_missing');
+                expect(initError.name).toBe('atlas.tree');
+            }
+        }
+    });
+
+    test('a key that the program does not declare is ignored', async () => {
+        const { instance } = await bound('dynamic { s }\nusing { k }\nout field y = s + k', { k: 5 });
+        // Extra keys, inherited names: the plan reads its own paths and nothing else.
+        expect(instance.draw({ s: 1, extra: 9, constructor: 8 } as DrawValues).y).toBe(6);
+    });
+
+    test('init takes a nested object for using inputs', async () => {
+        const b = await build('using { atlas { tree } }\nout field y = atlas.tree');
+        expect(init(b, { atlas: { tree: 17 } }).draw({}).y).toBe(17);
+    });
+
+    test('the wasm path and evaluate give the same frames for one nested object', async () => {
+        const b = await build(`
+            dynamic { position, camera { x, y } }
+            using { atlas { tree } }
+            object o = image(atlas.tree) { v = camera.y }
+            out field y = camera.x
+        `);
+        const bytes = toWasm(b);
+        if (!bytes.ok) throw new Error(bytes.diagnostic.message);
+        const values = { position: 4, camera: { x: 5, y: 6 } };
+        const statics = { atlas: { tree: 17 } };
+        const instance = init(b, statics);
+        const wasm = loadWasm(bytes.bytes).init(statics);
+        expect(wasm.draw(values)).toEqual(instance.draw(values));
+        expect(wasm.draw(values)).toEqual({ o: { $kind: 0, $args: [17], v: 6 }, y: 5 });
+    });
+
+    test('a frame does not read a key that the plan does not hold', async () => {
+        const { instance } = await bound('dynamic { s }\nout field y = s');
+        const seen: string[] = [];
+        const values = {
+            s: 1,
+            get extra() {
+                seen.push('extra');
+                return 9;
+            },
+        };
+        instance.draw(values);
+        expect(seen).toEqual([]);
+        expect(instance.draw(values).y).toBe(1);
     });
 });
 
@@ -678,30 +950,27 @@ describe('when', () => {
         // The block sits outside every object block: `height` is the top-level `height`.
         const b = await build(`
             let height = 10
-            using { tree }
-            object t = tree { height = 1, y = 0 }
+            object t = text("t") { height = 1, y = 0 }
             WHEN 1 { t.y = height }
         `);
-        expect(run(b, [1]).t.y).toBe(10);
+        expect(run(b, []).t.y).toBe(10);
         // The sibling would be written dotted.
         const dotted = await build(`
             let height = 10
-            using { tree }
-            object t = tree { height = 1, y = 0 }
+            object t = text("t") { height = 1, y = 0 }
             WHEN 1 { t.y = t.height }
         `);
-        expect(run(dotted, [1]).t.y).toBe(1);
+        expect(run(dotted, []).t.y).toBe(1);
     });
 
     test('in the same leaf, the rest value still reads the sibling', async () => {
         const b = await build(`
             let height = 10
-            using { tree }
-            object t = tree { height = 1, y = height }
+            object t = text("t") { height = 1, y = height }
             WHEN 0 { t.y = height }
         `);
         // The condition is false, so the rest value applies — and it reads the sibling.
-        expect(run(b, [1]).t.y).toBe(1);
+        expect(run(b, []).t.y).toBe(1);
     });
 
     test('a WHEN value and the rest value with one bare name resolve to different targets, and neither is a cycle', async () => {
@@ -710,26 +979,23 @@ describe('when', () => {
         // program. It compiles, and each read takes its own target.
         const b = await build(`
             let height = 10
-            using { tree }
-            object t = tree { height = 1, y = height }
+            object t = text("t") { height = 1, y = height }
             WHEN 0 { t.y = height }
         `);
-        expect(run(b, [1]).t.y).toBe(1);
+        expect(run(b, []).t.y).toBe(1);
         const flipped = await build(`
             let height = 10
-            using { tree }
-            object t = tree { height = 1, y = height }
+            object t = text("t") { height = 1, y = height }
             WHEN 1 { t.y = height }
         `);
-        expect(run(flipped, [1]).t.y).toBe(10);
+        expect(run(flipped, []).t.y).toBe(10);
     });
 
     test('a let in a WHEN condition does not reach the rest value', async () => {
         // `u` is a binding of the condition's own scope. If it leaked into the leaf's other
         // expression, the rest value would read it — instead it is an unknown name.
         const errors = await errorsOf(`
-            using { tree }
-            object t = tree { y = u }
+            object t = text("t") { y = u }
             WHEN let u = 1 in u { t.y = 2 }
         `);
         expect(errors).toEqual(['unknown name `u`']);
@@ -764,38 +1030,47 @@ describe('manifest', () => {
     test('each output has its type, kind, properties and line', async () => {
         const m = await manifestOf(`
             dynamic { position }
-            using { tree }
             out field camera_y = 2
-            object tree_1 = tree { x = 0, y = 0 }
+            object tree_1 = text("t") { x = 0, y = 0 }
         `);
         expect(m.outputs).toEqual([
-            { name: 'camera_y', type: 'field', at: 'scene.moveby:4' },
+            { name: 'camera_y', type: 'field', at: 'scene.moveby:3' },
             {
                 name: 'tree_1',
                 type: 'object',
-                kind: { name: 'tree' },
+                kind: { name: 'text', id: 0, args: ['t'] },
                 properties: ['x', 'y'],
-                at: 'scene.moveby:5',
+                at: 'scene.moveby:4',
             },
         ]);
     });
 
-    test('a call kind\'s literal arguments appear in the manifest', async () => {
+    test('a call kind\'s arguments appear in the manifest, literals and using paths', async () => {
         const m = await manifestOf(`
+            using { atlas { tree } }
             object hello = text("HELLO") { x = 0 }
+            object art = image(atlas.tree) { x = 0 }
         `);
+        expect(m.kinds).toEqual(['image', 'text']);
         expect(m.outputs).toEqual([
             {
                 name: 'hello',
                 type: 'object',
-                kind: { name: 'text', args: ['HELLO'] },
+                kind: { name: 'text', id: 1, args: ['HELLO'] },
                 properties: ['x'],
-                at: 'scene.moveby:2',
+                at: 'scene.moveby:3',
+            },
+            {
+                name: 'art',
+                type: 'object',
+                kind: { name: 'image', id: 0, args: [{ using: 'atlas.tree' }] },
+                properties: ['x'],
+                at: 'scene.moveby:4',
             },
         ]);
         // The quotes are the STRING terminal's, not the argument's.
         const hello = m.outputs[0] as Extract<typeof m.outputs[0], { type: 'object' }>;
-        expect(hello.kind.args?.[0]).toBe('HELLO');
+        expect(hello.kind.args[0]).toBe('HELLO');
     });
 
     test('the manifest maps each block\'s index to its file:line, in file order', async () => {
@@ -814,25 +1089,93 @@ describe('manifest', () => {
     });
 });
 
-// ── the kind entry ──────────────────────────────────────────────────────────────
+// ── kinds: every kind is a call ─────────────────────────────────────────────────
 
-describe('kind entry', () => {
-    test('a name kind\'s $kind is its static input\'s value in every frame', async () => {
-        const b = await build(`
-            dynamic { position }
-            using { kind_id }
-            object t = kind_id { x = 1 }
-        `);
-        expect(run(b, [0, 17]).t.$kind).toBe(17);
-        expect(run(b, [50, 42]).t.$kind).toBe(42);
+describe('kinds: calls', () => {
+    test('a bare kind is a diagnostic that shows the call form', async () => {
+        const errors = await errorsOf('object t = tree { x = 1 }');
+        // The name parsed, and the call's own paren is what the diagnostic asks for:
+        // every kind is a call.
+        expect(errors[0]).toMatch(/Expecting token of type '\('/);
+        expect(errors[0]).toMatch(/`\{`/);
     });
 
-    test('a call kind\'s $kind is the call name as a string', async () => {
-        const b = await build('object hello = text("HELLO") { x = 0 }');
-        const frame = run(b, []);
-        expect(frame.hello.$kind).toBe('text');
-        // And it is in every frame, not just the first.
-        expect(run(b, []).hello.$kind).toBe('text');
+    test('the manifest lists the kind names in name order, and the index is the number', async () => {
+        const result = await compileSource(`
+            using { a }
+            object sun = text("SUN") { x = 0 }
+            object art = image(a) { x = 0 }
+            object pin = marker() { x = 0 }
+        `);
+        if (!result.ok) throw new Error(result.errors.map((e) => e.message).join('; '));
+        // `image` < `marker` < `text` in name order; a name's index is its number.
+        expect(result.manifest.kinds).toEqual(['image', 'marker', 'text']);
+        const kinds = result.manifest.outputs.map((o) => (o.type === 'object' ? o.kind : null));
+        expect(kinds.map((k) => k!.name)).toEqual(['text', 'image', 'marker']);
+        expect(kinds.map((k) => k!.id)).toEqual([2, 0, 1]);
+    });
+
+    test('$kind is the number of the object\'s call name in every frame', async () => {
+        const b = await build(`
+            object sun = text("SUN") { x = 0 }
+            object pin = marker() { x = 0 }
+        `);
+        // `marker` sorts before `text`, so `pin` is 0 and `sun` is 1 — in every frame.
+        expect(run(b, []).pin).toEqual({ $kind: 0, $args: [], x: 0 });
+        expect(run(b, []).sun).toEqual({ $kind: 1, $args: ['SUN'], x: 0 });
+    });
+
+    test('a using path argument gives the value bound at init in $args', async () => {
+        const b = await build(`
+            using { atlas { tree } }
+            object art = image(atlas.tree) { x = 0 }
+        `);
+        // The stateless oracle reads the bound value from the record's slot.
+        expect(run(b, [17]).art).toEqual({ $kind: 0, $args: [17], x: 0 });
+        // And init binds the leaf once; $args holds the bound value in every frame.
+        const instance = init(b, { atlas: { tree: 17 } });
+        expect(instance.draw({}).art).toEqual({ $kind: 0, $args: [17], x: 0 });
+        // A using value is rounded to f32, as the input record is.
+        const rounded = await build('using { v }\nobject art = image(v) { x = 0 }');
+        const frame = init(rounded, { v: 0.1 }).draw({}) as { art: { $args: number[] } };
+        expect(frame.art.$args).toEqual([Math.fround(0.1)]);
+    });
+
+    test('an argument that names no using leaf is a diagnostic with file:line', async () => {
+        const errors = await errorsOf('object art = image(nope) { x = 0 }');
+        expect(errors.join(' ')).toMatch(/`nope` is not a declared using leaf/);
+        expect(errors.join(' ')).toMatch(/names a using input by its path/);
+    });
+
+    test('a dynamic input as an argument is a diagnostic', async () => {
+        const errors = await errorsOf('dynamic { t }\nobject art = image(t) { x = 0 }');
+        expect(errors.join(' ')).toMatch(/`t` is a dynamic input/);
+        expect(errors.join(' ')).toMatch(/fixed for the life of an instance/);
+        // A group name is not a leaf either.
+        const group = await errorsOf('using { camera { x } }\nobject art = image(camera) { x = 0 }');
+        expect(group.join(' ')).toMatch(/`camera` is not a declared using leaf/);
+    });
+
+    test('a kind with no argument parses', async () => {
+        const b = await build('object pin = marker() { x = 1 }');
+        expect(run(b, []).pin).toEqual({ $kind: 0, $args: [], x: 1 });
+    });
+
+    test('the wasm path and evaluate give the same $kind and $args', async () => {
+        const b = await build(`
+            using { atlas { tree } }
+            object art = image(atlas.tree) { v = 1 }
+            object s = text("S") { v = 2 }
+        `);
+        const bytes = toWasm(b);
+        if (!bytes.ok) throw new Error(bytes.diagnostic.message);
+        const instance = init(b, { atlas: { tree: 17 } });
+        const wasm = loadWasm(bytes.bytes).init({ atlas: { tree: 17 } });
+        expect(wasm.draw({})).toEqual(instance.draw({}));
+        expect(wasm.draw({})).toEqual({
+            art: { $kind: 0, $args: [17], v: 1 },
+            s: { $kind: 1, $args: ['S'], v: 2 },
+        });
     });
 
     test('a call kind\'s $args holds its literal arguments in every frame', async () => {
@@ -846,21 +1189,13 @@ describe('kind entry', () => {
         expect(run(b, []).marker.$args).not.toEqual([0.1, 17]);
     });
 
-    test('a name kind has no $args', async () => {
-        const b = await build(`
-            using { tree }
-            object t = tree { x = 1 }
-        `);
-        expect('$args' in run(b, [1]).t).toBe(false);
-    });
-
     test('$kind as a property name is a parse error', async () => {
-        const errors = await errorsOf('using { tree }\nobject t = tree { $kind = 1 }');
+        const errors = await errorsOf('object t = text("t") { $kind = 1 }');
         expect(errors.length).toBeGreaterThan(0);
     });
 
     test('$args as a property name is a parse error', async () => {
-        const errors = await errorsOf('using { tree }\nobject t = tree { $args = 1 }');
+        const errors = await errorsOf('object t = text("t") { $args = 1 }');
         expect(errors.length).toBeGreaterThan(0);
     });
 });
@@ -1818,10 +2153,10 @@ describe('delta: one block', () => {
         expect(b.funcs[b.blocks[0].cond].name).toBe('$when_0');
         expect(b.blocks[0].fields).toEqual([{ name: 'time', slot: 0, snap: 1 }]);
         expect(b.recordWidth).toBe(2);
-        expect(instance.draw([0]).y).toBe(0);
-        expect(instance.draw([2]).y).toBe(0); // rising edge: the snapshot is time = 2
-        expect(instance.draw([3]).y).toBe(1);
-        expect(instance.draw([5]).y).toBe(3);
+        expect(instance.draw({ time: 0 }).y).toBe(0);
+        expect(instance.draw({ time: 2 }).y).toBe(0); // rising edge: the snapshot is time = 2
+        expect(instance.draw({ time: 3 }).y).toBe(1);
+        expect(instance.draw({ time: 5 }).y).toBe(3);
     });
 
     test('a falling edge drops the snapshot', async () => {
@@ -1830,12 +2165,12 @@ describe('delta: one block', () => {
             out field y = 0
             WHEN time > 1 { y = delta time }
         `);
-        expect(instance.draw([2]).y).toBe(0); // rising, snapshot 2
-        expect(instance.draw([3]).y).toBe(1);
-        expect(instance.draw([1]).y).toBe(0); // falling
+        expect(instance.draw({ time: 2 }).y).toBe(0); // rising, snapshot 2
+        expect(instance.draw({ time: 3 }).y).toBe(1);
+        expect(instance.draw({ time: 1 }).y).toBe(0); // falling
         // The next true frame is a rising edge again: a fresh snapshot, so delta is 0.
-        expect(instance.draw([2]).y).toBe(0);
-        expect(instance.draw([3]).y).toBe(1);
+        expect(instance.draw({ time: 2 }).y).toBe(0);
+        expect(instance.draw({ time: 3 }).y).toBe(1);
     });
 
     test('a NaN condition is on, and -0 is off', async () => {
@@ -1844,11 +2179,11 @@ describe('delta: one block', () => {
             out field y = 0
             WHEN c { y = delta t }
         `);
-        expect(instance.draw([NaN, 5]).y).toBe(0); // NaN is true: rising
-        expect(instance.draw([NaN, 9]).y).toBe(4);
-        expect(instance.draw([-0, 9]).y).toBe(0); // -0 is false: falling
-        expect(instance.draw([NaN, 2]).y).toBe(0); // rising again, snapshot 2
-        expect(instance.draw([NaN, 4]).y).toBe(2);
+        expect(instance.draw({ c: NaN, t: 5 }).y).toBe(0); // NaN is true: rising
+        expect(instance.draw({ c: NaN, t: 9 }).y).toBe(4);
+        expect(instance.draw({ c: -0, t: 9 }).y).toBe(0); // -0 is false: falling
+        expect(instance.draw({ c: NaN, t: 2 }).y).toBe(0); // rising again, snapshot 2
+        expect(instance.draw({ c: NaN, t: 4 }).y).toBe(2);
     });
 
     test('delta inside a let … in of a block value is legal', async () => {
@@ -1857,9 +2192,9 @@ describe('delta: one block', () => {
             out field y = 0
             WHEN time > 1 { y = let d = delta time in d * 2 }
         `);
-        expect(instance.draw([0]).y).toBe(0);
-        expect(instance.draw([2]).y).toBe(0);
-        expect(instance.draw([4]).y).toBe(4);
+        expect(instance.draw({ time: 0 }).y).toBe(0);
+        expect(instance.draw({ time: 2 }).y).toBe(0);
+        expect(instance.draw({ time: 4 }).y).toBe(4);
     });
 
     test('1.5 * delta time and 2delta time are products', async () => {
@@ -1869,18 +2204,20 @@ describe('delta: one block', () => {
             out field b = 0
             WHEN time > 1 { a = 1.5 * delta time, b = 2delta time }
         `);
-        expect(instance.draw([0])).toEqual({ a: 0, b: 0 });
-        expect(instance.draw([5])).toEqual({ a: 0, b: 0 }); // rising: delta is 0
-        expect(instance.draw([6])).toEqual({ a: 1.5, b: 2 });
+        expect(instance.draw({ time: 0 })).toEqual({ a: 0, b: 0 });
+        expect(instance.draw({ time: 5 })).toEqual({ a: 0, b: 0 }); // rising: delta is 0
+        expect(instance.draw({ time: 6 })).toEqual({ a: 1.5, b: 2 });
     });
 
-    test('delta tree_1.z is a compiler diagnostic, not a parse error', async () => {
+    test('delta o.v is a compiler diagnostic, not a parse error', async () => {
         const errors = await errorsOf(`
             object o = text("o") { v = 1 }
             WHEN 1 { o.v = delta o.v }
         `);
-        // The rule text is the compiler's, so the form parsed and the check rejected it.
-        expect(errors.join(' ')).toMatch(/`delta` takes a bare dynamic-input name/);
+        // The rule text is the compiler's, so the form parsed and the check rejected it:
+        // a path is legal since the nested-inputs plan, but it must name a dynamic leaf.
+        expect(errors.join(' ')).toMatch(/must name a dynamic input/);
+        expect(errors.join(' ')).toMatch(/names an object's property/);
         expect(errors.join(' ')).not.toMatch(/Expecting/);
     });
 
@@ -1896,10 +2233,10 @@ describe('delta: one block', () => {
         // One slot per pair of block and field; two blocks never share a slot.
         expect(b.blocks[0].fields[0].snap).not.toBe(b.blocks[1].fields[0].snap);
         expect(b.recordWidth).toBe(3);
-        expect(instance.draw([0])).toEqual({ a: 0, b: 0 });
-        expect(instance.draw([2])).toEqual({ a: 0, b: 0 }); // block a rises
-        expect(instance.draw([3])).toEqual({ a: 1, b: 0 }); // block b rises
-        expect(instance.draw([5])).toEqual({ a: 3, b: 2 });
+        expect(instance.draw({ time: 0 })).toEqual({ a: 0, b: 0 });
+        expect(instance.draw({ time: 2 })).toEqual({ a: 0, b: 0 }); // block a rises
+        expect(instance.draw({ time: 3 })).toEqual({ a: 1, b: 0 }); // block b rises
+        expect(instance.draw({ time: 5 })).toEqual({ a: 3, b: 2 });
     });
 
     test('delta outside a WHEN value is a diagnostic', async () => {
@@ -1938,9 +2275,9 @@ describe('delta: one block', () => {
             out field y = 0
             WHEN time > 1 { y = walk(delta time) }
         `);
-        expect(instance.draw([0]).y).toBe(0);
-        expect(instance.draw([2]).y).toBe(0);
-        expect(instance.draw([4]).y).toBe(4);
+        expect(instance.draw({ time: 0 }).y).toBe(0);
+        expect(instance.draw({ time: 2 }).y).toBe(0);
+        expect(instance.draw({ time: 4 }).y).toBe(4);
     });
 
     test('delta is a reserved word', async () => {
@@ -1965,9 +2302,9 @@ describe('delta: one block', () => {
         expect(asRead.join(' ')).toMatch(/Expecting/);
     });
 
-    test('a state array longer than declared does not move a static input', async () => {
-        // Defect D8: the record used to append the static values after the whole state
-        // array, so one element too many moved every static slot.
+    test('a key the program does not declare changes no slot', async () => {
+        // Defect D8's shape, on the object: an extra key must not move a static slot. The
+        // plan reads only the declared paths, so an extra key is never read.
         const { instance } = await bound(
             `
             dynamic { s }
@@ -1978,9 +2315,9 @@ describe('delta: one block', () => {
         `,
             { k: 10 },
         );
-        expect(instance.draw([1])).toEqual({ y: 10, d: 0 });
-        expect(instance.draw([1, 99])).toEqual({ y: 10, d: 0 });
-        expect(instance.draw([1, 99, 5])).toEqual({ y: 10, d: 0 });
+        expect(instance.draw({ s: 1 })).toEqual({ y: 10, d: 0 });
+        expect(instance.draw({ s: 1, extra: 99 })).toEqual({ y: 10, d: 0 });
+        expect(instance.draw({ s: 1, extra: 99, more: 5 })).toEqual({ y: 10, d: 0 });
     });
 
     test('a program with no delta keeps its bytecode and its record width', async () => {
@@ -2016,11 +2353,11 @@ describe('delta: order', () => {
             WHEN time > 1 { clock = delta time }
         `);
         expect(b.blocks.map((e) => b.funcs[e.cond].name)).toEqual(['$when_1', '$when_0']);
-        expect(instance.draw([0])).toEqual({ clock: 0, walk: 0 });
-        expect(instance.draw([2])).toEqual({ clock: 0, walk: 0 }); // clock rises
-        expect(instance.draw([3])).toEqual({ clock: 1, walk: 0 }); // 1 > 1 is false
-        expect(instance.draw([4])).toEqual({ clock: 2, walk: 0 }); // walk rises this frame
-        expect(instance.draw([5])).toEqual({ clock: 3, walk: 1 });
+        expect(instance.draw({ time: 0 })).toEqual({ clock: 0, walk: 0 });
+        expect(instance.draw({ time: 2 })).toEqual({ clock: 0, walk: 0 }); // clock rises
+        expect(instance.draw({ time: 3 })).toEqual({ clock: 1, walk: 0 }); // 1 > 1 is false
+        expect(instance.draw({ time: 4 })).toEqual({ clock: 2, walk: 0 }); // walk rises this frame
+        expect(instance.draw({ time: 5 })).toEqual({ clock: 3, walk: 1 });
     });
 
     test('a chain of three blocks turns on in one frame', async () => {
@@ -2042,10 +2379,10 @@ describe('delta: order', () => {
             '$when_1',
             '$when_0',
         ]);
-        expect(instance.draw([0])).toEqual({ a: 0, b: 0, c: 0 });
-        expect(instance.draw([2])).toEqual({ a: 5, b: 5, c: 5 }); // all three rise here
-        expect(instance.draw([3])).toEqual({ a: 6, b: 6, c: 6 });
-        expect(instance.draw([9])).toEqual({ a: 12, b: 12, c: 12 });
+        expect(instance.draw({ time: 0 })).toEqual({ a: 0, b: 0, c: 0 });
+        expect(instance.draw({ time: 2 })).toEqual({ a: 5, b: 5, c: 5 }); // all three rise here
+        expect(instance.draw({ time: 3 })).toEqual({ a: 6, b: 6, c: 6 });
+        expect(instance.draw({ time: 9 })).toEqual({ a: 12, b: 12, c: 12 });
     });
 
     test('a loop between blocks is a recursion diagnostic', async () => {
@@ -2086,9 +2423,9 @@ describe('delta: warning', () => {
         // The behaviour is unchanged: the rise still restarts the measurement at 0.
         if (!r.ok) throw new Error('expected a clean compile, got:\n  ' + r.errors.map((e) => e.message).join('\n  '));
         const instance = init(r.bytecode, {});
-        expect(instance.draw([0]).y).toBe(0);
-        expect(instance.draw([60]).y).toBe(0);
-        expect(instance.draw([70]).y).toBe(10);
+        expect(instance.draw({ position: 0 }).y).toBe(0);
+        expect(instance.draw({ position: 60 }).y).toBe(0);
+        expect(instance.draw({ position: 70 }).y).toBe(10);
     });
 
     test('a read through a let and through an output gives the warning', async () => {
@@ -2170,11 +2507,11 @@ describe('delta: host', () => {
             WHEN time > 1 { y = delta time }
         `);
         const instance = init(b, {});
-        expect(instance.draw([2]).y).toBe(0); // rising at 2
-        expect(instance.draw([5]).y).toBe(3);
+        expect(instance.draw({ time: 2 }).y).toBe(0); // rising at 2
+        expect(instance.draw({ time: 5 }).y).toBe(3);
         instance.reset();
-        expect(instance.draw([5]).y).toBe(0); // rising again, snapshot 5
-        expect(instance.draw([6]).y).toBe(1);
+        expect(instance.draw({ time: 5 }).y).toBe(0); // rising again, snapshot 5
+        expect(instance.draw({ time: 6 }).y).toBe(1);
     });
 
     test('snapshots lists only blocks that are on, in file order', async () => {
@@ -2189,12 +2526,12 @@ describe('delta: host', () => {
         `);
         expect(b.blocks.map((e) => e.when)).toEqual([1, 0]);
         const instance = init(b, {});
-        expect(instance.draw([0])).toEqual({ clock: 0, walk: 0 });
+        expect(instance.draw({ time: 0 })).toEqual({ clock: 0, walk: 0 });
         expect(instance.snapshots()).toEqual([]); // both off
-        expect(instance.draw([2])).toEqual({ clock: 0, walk: 0 }); // clock's block rises
+        expect(instance.draw({ time: 2 })).toEqual({ clock: 0, walk: 0 }); // clock's block rises
         expect(instance.snapshots()).toHaveLength(1);
         expect(instance.snapshots()[0].values).toEqual({ time: 2 });
-        expect(instance.draw([4])).toEqual({ clock: 2, walk: 0 }); // walk's block rises
+        expect(instance.draw({ time: 4 })).toEqual({ clock: 2, walk: 0 }); // walk's block rises
         const both = instance.snapshots();
         expect(both).toHaveLength(2);
         // File order: the walk's block (index 0, line 5) before the clock's (index 1, line 6).
@@ -2212,7 +2549,7 @@ describe('delta: host', () => {
         `);
         const instance = init(b, {});
         expect(instance.snapshots()).toEqual([]);
-        instance.draw([2]);
+        instance.draw({ time: 2 });
         expect(instance.snapshots()).toHaveLength(1);
         instance.reset();
         expect(instance.snapshots()).toEqual([]);
@@ -2225,7 +2562,7 @@ describe('delta: host', () => {
             WHEN time > 1 { y = delta time }
         `);
         const instance = init(b, {});
-        instance.draw([2]);
+        instance.draw({ time: 2 });
         const copy = instance.snapshots();
         copy[0].values.time = 999;
         copy[0].index = 99;
@@ -2234,7 +2571,7 @@ describe('delta: host', () => {
         expect(instance.snapshots()).toHaveLength(1);
         expect(instance.snapshots()[0].index).toBe(0);
         // And the frame still reads the real snapshot.
-        expect(instance.draw([3]).y).toBe(1);
+        expect(instance.draw({ time: 3 }).y).toBe(1);
     });
 
     test('two blocks on one line give two entries', async () => {
@@ -2243,8 +2580,8 @@ describe('delta: host', () => {
         );
         expect(b.blocks[0].at).toBe(b.blocks[1].at);
         const instance = init(b, {});
-        instance.draw([0]);
-        instance.draw([3]); // both rise here
+        instance.draw({ time: 0 });
+        instance.draw({ time: 3 }); // both rise here
         const entries = instance.snapshots();
         expect(entries).toHaveLength(2);
         // One line, two blocks: the file index tells them apart.
@@ -2261,7 +2598,17 @@ describe('delta: host', () => {
             WHEN other > 0 { y = delta __proto__ }
         `);
         const instance = init(b, {});
-        instance.draw([7, 1]); // rising: the snapshot takes 7
+        // The host builds the key as an own property: a literal's `__proto__` key would
+        // set the prototype, and the plan's own-key read would find nothing.
+        const values: DrawValues = {};
+        Object.defineProperty(values, '__proto__', {
+            value: 7,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+        });
+        values.other = 1;
+        instance.draw(values); // rising: the snapshot takes 7
         const entries = instance.snapshots();
         expect(entries).toHaveLength(1);
         expect(Object.hasOwn(entries[0].values, '__proto__')).toBe(true);
@@ -2345,7 +2692,7 @@ describe('draw skips unchanged leaves', () => {
     test('the first frame runs every leaf', async () => {
         const b = await build('dynamic { a, b }\nout field x = a\nout field y = b');
         const instance = init(b, {});
-        instance.draw([1, 2]);
+        instance.draw({ a: 1, b: 2 });
         expect(instance.stats()).toEqual({
             x: { runs: 1, skips: 0, calls: 0 },
             y: { runs: 1, skips: 0, calls: 0 },
@@ -2360,8 +2707,8 @@ describe('draw skips unchanged leaves', () => {
             object o = text("o") { v = b }
         `);
         const instance = init(b, { k: 10 });
-        const first = instance.draw([1, 2]);
-        const again = instance.draw([1, 2]);
+        const first = instance.draw({ a: 1, b: 2 });
+        const again = instance.draw({ a: 1, b: 2 });
         expect(again).toEqual(first);
         expect(instance.stats()).toEqual({
             x: { runs: 1, skips: 1, calls: 0 },
@@ -2378,8 +2725,8 @@ describe('draw skips unchanged leaves', () => {
             out field z = a + b
         `);
         const instance = init(b, {});
-        instance.draw([1, 2]);
-        expect(instance.draw([1, 5])).toEqual({ x: 10, y: 50, z: 6 });
+        instance.draw({ a: 1, b: 2 });
+        expect(instance.draw({ a: 1, b: 5 })).toEqual({ x: 10, y: 50, z: 6 });
         expect(instance.stats()).toEqual({
             x: { runs: 1, skips: 1, calls: 0 },
             y: { runs: 2, skips: 0, calls: 0 },
@@ -2390,9 +2737,9 @@ describe('draw skips unchanged leaves', () => {
     test('a host that mutates one state array in place between draws gets the new value', async () => {
         const b = await build('dynamic { a }\nout field x = a');
         const instance = init(b, {});
-        const state = [1];
+        const state = { a: 1 };
         instance.draw(state);
-        state[0] = 3;
+        state.a = 3;
         expect(instance.draw(state).x).toBe(3);
         expect(instance.stats().x).toEqual({ runs: 2, skips: 0, calls: 0 });
     });
@@ -2400,33 +2747,33 @@ describe('draw skips unchanged leaves', () => {
     test('+0 to -0 is a change; NaN to NaN is not', async () => {
         const b = await build('dynamic { s }\nout field inv = 1 / s');
         const instance = init(b, {});
-        expect(instance.draw([0]).inv).toBe(Infinity);
-        expect(instance.draw([-0]).inv).toBe(-Infinity);
-        expect(instance.draw([NaN]).inv).toBeNaN();
-        expect(instance.draw([NaN]).inv).toBeNaN();
+        expect(instance.draw({ s: 0 }).inv).toBe(Infinity);
+        expect(instance.draw({ s: -0 }).inv).toBe(-Infinity);
+        expect(instance.draw({ s: NaN }).inv).toBeNaN();
+        expect(instance.draw({ s: NaN }).inv).toBeNaN();
         expect(instance.stats().inv).toEqual({ runs: 3, skips: 1, calls: 0 });
     });
 
-    test('a short state still throws, also after a cached frame, and changes no count', async () => {
+    test('a missing leaf still throws, also after a cached frame, and changes no count', async () => {
         const b = await build('dynamic { a, b }\nout field y = a + b');
         const instance = init(b, {});
-        expect(() => instance.draw([1])).toThrow(/needs 2/);
+        expect(() => instance.draw({ a: 1 })).toThrow(/`b`/);
         expect(instance.stats().y).toEqual({ runs: 0, skips: 0, calls: 0 });
-        instance.draw([1, 2]);
-        expect(() => instance.draw([1])).toThrow(/needs 2/);
+        instance.draw({ a: 1, b: 2 });
+        expect(() => instance.draw({ a: 1 })).toThrow(/`b`/);
         expect(instance.stats().y).toEqual({ runs: 1, skips: 0, calls: 0 });
         // The refused frame is not "the frame before": the next full frame compares with the
         // last full one.
-        instance.draw([1, 2]);
+        instance.draw({ a: 1, b: 2 });
         expect(instance.stats().y).toEqual({ runs: 1, skips: 1, calls: 0 });
     });
 
     test('stats gives a fresh copy that a later draw does not change', async () => {
         const b = await build('dynamic { a }\nout field x = a');
         const instance = init(b, {});
-        instance.draw([1]);
+        instance.draw({ a: 1 });
         const before = instance.stats();
-        instance.draw([2]);
+        instance.draw({ a: 2 });
         expect(before).toEqual({ x: { runs: 1, skips: 0, calls: 0 } });
         expect(instance.stats()).toEqual({ x: { runs: 2, skips: 0, calls: 0 } });
         expect(instance.stats()).not.toBe(instance.stats());
@@ -2435,7 +2782,7 @@ describe('draw skips unchanged leaves', () => {
     test('a call from another leaf adds to calls, not to runs', async () => {
         const b = await build('dynamic { s }\nout field a = s\nout field b = a + 1');
         const instance = init(b, {});
-        expect(instance.draw([1])).toEqual({ a: 1, b: 2 });
+        expect(instance.draw({ s: 1 })).toEqual({ a: 1, b: 2 });
         // `draw` ran `a` once. `b` then read it through a `Call` that found nothing in the
         // memo, because a run started by `draw` leaves nothing there.
         expect(instance.stats()).toEqual({
@@ -2447,31 +2794,32 @@ describe('draw skips unchanged leaves', () => {
     test('each frame is a fresh record; mutating one changes no later frame', async () => {
         const b = await build('dynamic { s }\nobject o = text("o") { v = s }');
         const instance = init(b, {});
-        const first: any = instance.draw([1]);
+        const first: any = instance.draw({ s: 1 });
         first.o.v = 99;
         first.o.$args.push('x');
-        const again = instance.draw([1]);
-        expect(again).toEqual({ o: { $kind: 'text', $args: ['o'], v: 1 } });
+        const again = instance.draw({ s: 1 });
+        expect(again).toEqual({ o: { $kind: 0, $args: ['o'], v: 1 } });
         expect(again.o).not.toBe(first.o);
     });
 
-    test('a host value that differs only below f32 precision runs the leaf again', async () => {
-        // The change test reads the record as the host wrote it. Two values with one `f32`
-        // look changed, so the leaf runs again and gives the same value. Safe, never stale.
+    test('a host value that differs only below f32 precision is the same slot', async () => {
+        // The plan writes f32 to each slot. Two values with one `f32` write the same slot,
+        // so the leaf skips, and the frame is the same value it stored.
         const b = await build('dynamic { s }\nout field y = s');
         const instance = init(b, {});
         const first = Math.fround(0.1);
-        instance.draw([first]);
-        expect(instance.draw([first + 1e-12]).y).toBe(first);
-        expect(instance.stats().y).toEqual({ runs: 2, skips: 0, calls: 0 });
+        instance.draw({ s: first });
+        expect(instance.draw({ s: first + 1e-12 }).y).toBe(first);
+        expect(instance.stats().y).toEqual({ runs: 1, skips: 1, calls: 0 });
     });
 
-    test('an extra state value that changes runs nothing', async () => {
-        // `draw` takes exactly the declared fields (D8), so a value beyond them is not compared.
+    test('an extra key that changes runs nothing', async () => {
+        // `draw` reads only the declared paths (D8's rule, on the object), so a value under
+        // an undeclared key is not compared.
         const b = await build('dynamic { a }\nout field x = a');
         const instance = init(b, {});
-        instance.draw([1, 9]);
-        expect(instance.draw([1, 7]).x).toBe(1);
+        instance.draw({ a: 1, extra: 9 });
+        expect(instance.draw({ a: 1, extra: 7 }).x).toBe(1);
         expect(instance.stats().x).toEqual({ runs: 1, skips: 1, calls: 0 });
     });
 
@@ -2484,11 +2832,11 @@ describe('draw skips unchanged leaves', () => {
             WHEN time > 1 { y = delta a }
         `);
         const instance = init(b, {});
-        expect(instance.draw([5, 7]).y).toBe(0); // the rising edge, at a = 7
-        expect(() => instance.draw([5])).toThrow(/needs 3/);
+        expect(instance.draw({ time: 5, a: 7 }).y).toBe(0); // the rising edge, at a = 7
+        expect(() => instance.draw({ time: 5 })).toThrow(/`a`/);
         expect(instance.snapshots().map((entry) => entry.values)).toEqual([{ a: 7 }]);
         expect(instance.stats().y).toEqual({ runs: 1, skips: 0, calls: 0 });
-        expect(instance.draw([5, 9]).y).toBe(2); // 9 - 7: the snapshot taken before
+        expect(instance.draw({ time: 5, a: 9 }).y).toBe(2); // 9 - 7: the snapshot taken before
     });
 
     test('after reset, each frame equals the frame of a fresh instance', async () => {
@@ -2496,12 +2844,12 @@ describe('draw skips unchanged leaves', () => {
         // step rewrites the snapshot slots, and a leaf that reads one runs again.
         const b = await build('dynamic { time }\nout field y = 0\nWHEN time > 1 { y = delta time }');
         const instance = init(b, {});
-        instance.draw([2]);
-        instance.draw([5]);
+        instance.draw({ time: 2 });
+        instance.draw({ time: 5 });
         instance.reset();
         const fresh = init(b, {});
         for (const time of [5, 6, 0, 3]) {
-            expect(instance.draw([time])).toEqual(fresh.draw([time]));
+            expect(instance.draw({ time: time })).toEqual(fresh.draw({ time: time }));
         }
     });
 
@@ -2553,7 +2901,7 @@ describe('draw skips unchanged leaves', () => {
             for (let frame = 0; frame < 200; frame++) {
                 // Each frame changes a random subset of the slots, and some change none.
                 state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
-                const got = instance.draw(state);
+                const got = instance.draw(asValues(b.dynamicFields, state));
                 // The record `draw` ran on: the state and the statics, stepped for `delta`.
                 const record = [...state, ...tail];
                 if (b.blocks.length > 0) step(b, memory, record);
@@ -2577,8 +2925,8 @@ describe('draw reads stored leaves', () => {
     test('a changed field that reads an unchanged field does not run it', async () => {
         const b = await build('dynamic { s, t }\nout field a = s\nout field b = a + t');
         const instance = init(b, {});
-        instance.draw([1, 1]);
-        expect(instance.draw([1, 5])).toEqual({ a: 1, b: 6 });
+        instance.draw({ s: 1, t: 1 });
+        expect(instance.draw({ s: 1, t: 5 })).toEqual({ a: 1, b: 6 });
         // The first frame's read entered `a` once, because a run started by `draw` leaves
         // nothing in the memo. The second frame read the stored value.
         expect(instance.stats()).toEqual({
@@ -2590,8 +2938,8 @@ describe('draw reads stored leaves', () => {
     test('a changed property that reads an unchanged sibling does not run it', async () => {
         const b = await build('dynamic { s, t }\nobject o = text("o") { a = s, b = a + t }');
         const instance = init(b, {});
-        instance.draw([1, 1]);
-        expect(instance.draw([1, 5])).toEqual({ o: { $kind: 'text', $args: ['o'], a: 1, b: 6 } });
+        instance.draw({ s: 1, t: 1 });
+        expect(instance.draw({ s: 1, t: 5 })).toEqual({ o: { $kind: 0, $args: ['o'], a: 1, b: 6 } });
         expect(instance.stats()).toEqual({
             'o.a': { runs: 1, skips: 1, calls: 1 },
             'o.b': { runs: 2, skips: 0, calls: 0 },
@@ -2616,7 +2964,7 @@ describe('draw reads stored leaves', () => {
         for (let frame = 0; frame < 200; frame++) {
             state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
             const before = instance.stats();
-            const got = instance.draw(state);
+            const got = instance.draw(asValues(b.dynamicFields, state));
             const expected = evaluate(b, state);
             expect(
                 same(got, expected),
@@ -2950,7 +3298,7 @@ describe('fold: constants', () => {
             let state = Array.from({ length: folded.dynamicFields.length }, () => pooled(rand));
             for (let frame = 0; frame < 200; frame++) {
                 state = state.map((v) => (rand() < 0.5 ? pooled(rand) : v));
-                expect(same(a.draw(state), b.draw(state))).toBe(true);
+                expect(same(a.draw(asValues(folded.dynamicFields, state)), b.draw(asValues(folded.dynamicFields, state)))).toBe(true);
             }
         }
     });
@@ -3086,9 +3434,9 @@ describe('fold: bindings', () => {
         ]);
         expect(b.blocks).toHaveLength(1);
         const instance = init(b, {});
-        expect(instance.draw([3]).y).toBe(0);
+        expect(instance.draw({ s: 3 }).y).toBe(0);
         expect(instance.snapshots()).toEqual([]);
-        expect(instance.draw([10]).y).toBe(10);
+        expect(instance.draw({ s: 10 }).y).toBe(10);
         expect(instance.snapshots()).toEqual([{ index: 0, values: { s: 10 } }]);
     });
 
@@ -3097,8 +3445,8 @@ describe('fold: bindings', () => {
         const cond = b.funcs[b.blocks[0].cond];
         expect(b.code.slice(cond.entry, cond.entry + cond.len)).toEqual([push(1), RET]);
         const instance = init(b, {});
-        expect(instance.draw([3]).y).toBe(0);
-        expect(instance.draw([8]).y).toBe(5);
+        expect(instance.draw({ s: 3 }).y).toBe(0);
+        expect(instance.draw({ s: 8 }).y).toBe(5);
         expectForwardJumps(b);
     });
 
@@ -3214,7 +3562,7 @@ describe('fold: calls', () => {
         const b = await build('object o = thing(1) { a = 4 + 3, b = a * 2 }');
         expect(codeOf(b, 'o.a')).toEqual([push(7), RET]);
         expect(codeOf(b, 'o.b')).toEqual([push(14), RET]);
-        expect(run(b).o).toEqual({ $kind: 'thing', $args: [1], a: 7, b: 14 });
+        expect(run(b).o).toEqual({ $kind: 0, $args: [1], a: 7, b: 14 });
     });
 
     test('a diamond of constant calls runs each function once', async () => {
@@ -3379,7 +3727,7 @@ describe('fold: dead functions', () => {
         expect(b.funcs.map((f) => f.name)).toEqual(['y', '$when_0']);
         expect(b.blocks.map((x) => x.cond)).toEqual([1]);
         expect(codeOf(b, '$when_0')).toEqual([push(1), RET]);
-        expect(init(b, {}).draw([3]).y).toBe(0);
+        expect(init(b, {}).draw({ s: 3 }).y).toBe(0);
         expectClosed(b);
     });
 

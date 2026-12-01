@@ -75,42 +75,48 @@ function scanDeclarations(text) {
         whenBlocks: [],
     };
 
-    /** The names between `{` and its closing `}`, on one line or over many. */
-    const namesInside = (startLine, openEnd) => {
-        const names = [];
-        const line = lines[startLine];
-        const close = line.indexOf('}', openEnd);
-        if (close !== -1) {
-            const inner = line.slice(openEnd, close);
-            let offset = 0;
-            for (const part of inner.split(',')) {
-                const m = /^\s*([_a-zA-Z]\w*)/.exec(part);
-                if (m) {
-                    const col = openEnd + offset + m[0].indexOf(m[1]);
-                    names.push({ name: m[1], line: startLine, col, end: col + m[1].length });
-                }
-                offset += part.length + 1;
-            }
-            return { names, endLine: startLine };
-        }
-        let j = startLine + 1;
-        while (j < lines.length) {
-            const l = lines[j];
-            const closeIdx = l.indexOf('}');
-            const body = closeIdx === -1 ? l : l.slice(0, closeIdx);
-            let offset = 0;
-            for (const part of body.split(',')) {
-                const m = /^\s*([_a-zA-Z]\w*)/.exec(part);
-                if (m) {
-                    const col = offset + m[0].indexOf(m[1]);
-                    names.push({ name: m[1], line: j, col, end: col + m[1].length });
-                }
-                offset += part.length + 1;
-            }
-            if (closeIdx !== -1) return { names, endLine: j };
+    /** Skip whitespace from (line, col) forward, over as many lines as it takes. */
+    const skipSpace = (j, col) => {
+        for (;;) {
+            const line = lines[j] ?? '';
+            while (col < line.length && /\s/.test(line[col])) col++;
+            if (col < line.length || j + 1 >= lines.length) return { j, col };
             j++;
+            col = 0;
         }
-        return { names, endLine: j };
+    };
+
+    /**
+     * The members between `{` and its matching `}`, on one line or over many. A member is
+     * a bare name, or a group: `name { … }`, whose members are scanned the same way. The
+     * scan stops at the `}` it cannot consume, so the caller steps past it.
+     */
+    const membersInside = (startLine, openEnd) => {
+        const members = [];
+        let { j, col } = skipSpace(startLine, openEnd);
+        for (;;) {
+            const line = lines[j] ?? '';
+            if (line[col] === undefined || line[col] === '}') return { members, endLine: j, col };
+            const m = /^([_a-zA-Z]\w*)/.exec(line.slice(col));
+            if (!m) return { members, endLine: j, col };
+            const name = { name: m[1], line: j, col, end: col + m[1].length };
+            col += m[1].length;
+            ({ j, col } = skipSpace(j, col));
+            if ((lines[j] ?? '')[col] === '{') {
+                const nested = membersInside(j, col + 1);
+                members.push({ ...name, children: nested.members });
+                j = nested.endLine;
+                col = nested.col + 1; // past the group's own close brace
+            } else {
+                members.push(name);
+            }
+            ({ j, col } = skipSpace(j, col));
+            if ((lines[j] ?? '')[col] === ',') {
+                ({ j, col } = skipSpace(j, col + 1));
+                continue;
+            }
+            return { members, endLine: j, col };
+        }
     };
 
     /** The `name = …` pairs of an object body, on one line or over many. */
@@ -151,21 +157,32 @@ function scanDeclarations(text) {
         return { props, endLine: j };
     };
 
+    /** One outline entry per member: a leaf keeps `leafKind`; a group nests its members. */
+    const symbolEntry = (member, leafKind) => ({
+        kind: member.children ? 'input-group' : leafKind,
+        name: member.name,
+        line: member.line,
+        endLine: member.line,
+        col: member.col,
+        end: member.end,
+        ...(member.children ? { children: member.children.map((c) => symbolEntry(c, leafKind)) } : {}),
+    });
+
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         let m;
 
         if ((m = /^dynamic\s*\{/.exec(line))) {
-            const { names, endLine } = namesInside(i, m[0].length);
-            scan.dynamicFields.push(...names);
-            scan.symbols.push({ kind: 'dynamic', name: 'dynamic', line: i, endLine, col: 0, end: 7, children: names.map((n) => ({ kind: 'dynamic-input', name: n.name, line: n.line, endLine: n.line, col: n.col, end: n.end })) });
+            const { members, endLine } = membersInside(i, m[0].length);
+            scan.dynamicFields.push(...members);
+            scan.symbols.push({ kind: 'dynamic', name: 'dynamic', line: i, endLine, col: 0, end: 7, children: members.map((n) => symbolEntry(n, 'dynamic-input')) });
             continue;
         }
 
         if ((m = /^using\s*\{/.exec(line))) {
-            const { names, endLine } = namesInside(i, m[0].length);
-            scan.usingInputs.push(...names);
-            scan.symbols.push({ kind: 'using', name: 'using', line: i, endLine, col: 0, end: 5, children: names.map((n) => ({ kind: 'using-input', name: n.name, line: n.line, endLine: n.line, col: n.col, end: n.end })) });
+            const { members, endLine } = membersInside(i, m[0].length);
+            scan.usingInputs.push(...members);
+            scan.symbols.push({ kind: 'using', name: 'using', line: i, endLine, col: 0, end: 5, children: members.map((n) => symbolEntry(n, 'using-input')) });
             continue;
         }
 
@@ -233,11 +250,22 @@ function reservedCompletions() {
     return items;
 }
 
+/** One completion per input leaf: a bare leaf by its name, a group member by its path. */
+function inputCompletions(members, prefix, detail) {
+    const items = [];
+    for (const m of members) {
+        const path = prefix === '' ? m.name : `${prefix}.${m.name}`;
+        if (m.children) items.push(...inputCompletions(m.children, path, detail));
+        else items.push({ label: path, kind: 'field', detail });
+    }
+    return items;
+}
+
 /** The program's own names as completion entries: fields, objects, functions. */
 function docCompletions(scan) {
     const items = [];
-    for (const f of scan.dynamicFields) items.push({ label: f.name, kind: 'field', detail: 'dynamic input' });
-    for (const s of scan.usingInputs) items.push({ label: s.name, kind: 'field', detail: 'using input' });
+    items.push(...inputCompletions(scan.dynamicFields, '', 'dynamic input'));
+    items.push(...inputCompletions(scan.usingInputs, '', 'using input'));
     for (const f of scan.outFields) items.push({ label: f.name, kind: 'field', detail: 'field output' });
     for (const fn of scan.functions) {
         items.push({ label: fn.name, kind: 'function', detail: fn.detail ? `let — ${fn.detail}` : 'let' });
@@ -307,8 +335,20 @@ function declaredAt(scan, line, character) {
         start: { line: n.line, character: n.col },
         end: { line: n.line, character: n.end },
     });
-    for (const f of scan.dynamicFields) if (hit(f)) return spanOf(f);
-    for (const f of scan.usingInputs) if (hit(f)) return spanOf(f);
+    const hitIn = (members) => {
+        for (const n of members) {
+            if (hit(n)) return spanOf(n);
+            if (n.children) {
+                const found = hitIn(n.children);
+                if (found) return found;
+            }
+        }
+        return null;
+    };
+    for (const members of [scan.dynamicFields, scan.usingInputs]) {
+        const found = hitIn(members);
+        if (found) return found;
+    }
     for (const f of scan.outFields) if (hit(f)) return spanOf(f);
     for (const fn of scan.functions) if (hit(fn)) return spanOf(fn);
     for (const o of scan.objects) {
