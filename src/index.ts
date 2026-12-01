@@ -25,6 +25,7 @@ export * from './compile.js';
 export {
     buildFrame,
     evaluate,
+    EvaluateError,
     init,
     InitError,
     DrawError,
@@ -59,6 +60,7 @@ export {
     type WasmLoader,
     type WasmOptions,
 } from './wasm.js';
+export { verify, VerifyError, VERIFY_CODES, type VerifyCode, type VerifyResult } from './verify.js';
 
 /** Build the language services. One set is enough for a whole process. */
 export function createMovebyLangServices(): {

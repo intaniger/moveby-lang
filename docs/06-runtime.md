@@ -2,8 +2,10 @@
 
 # The evaluate band
 
-**Everything that happens on every call. No memory is allocated.** This part is the dispatch loop.
-It is the only code that runs more than once per program.
+**Everything that happens on every frame.** A program runs in one of two places: the WebAssembly
+module that `toWasm` writes, which is the delivery path, or `evaluate` and `init`, the
+interpreter in TypeScript, which is the reference. Both run the same verified bytecode
+(Part 5).
 
 [Index](README.md) · [1 Overview](01-overview.md) · [2 Language](02-language.md) ·
 [3 Compiler](03-compiler.md) · [4 Bytecode](04-bytecode.md) ·
@@ -14,297 +16,206 @@ It is the only code that runs more than once per program.
 
 ## Contents
 
-- [01 · The loop](#01--the-loop)
-- [02 · The three arrays and the three pointers](#02--the-three-arrays-and-the-three-pointers)
-- [03 · Why a program counter and not an iterator](#03--why-a-program-counter-and-not-an-iterator)
-- [04 · A call, step by step](#04--a-call-step-by-step)
-- [05 · A traced frame](#05--a-traced-frame)
-- [06 · The four guarantees](#06--the-four-guarantees)
-- [07 · The one runtime error](#07--the-one-runtime-error)
+- [01 · One module per program](#01--one-module-per-program)
+- [02 · The memory](#02--the-memory)
+- [03 · `$init`: the using inputs, once](#03--init-the-using-inputs-once)
+- [04 · `$fill`: one frame](#04--fill-one-frame)
+- [05 · What a module cannot hold](#05--what-a-module-cannot-hold)
+- [06 · The host table and the loader](#06--the-host-table-and-the-loader)
+- [07 · The errors of a frame](#07--the-errors-of-a-frame)
 - [08 · The reference evaluator in TypeScript](#08--the-reference-evaluator-in-typescript)
 - [09 · The snapshot step](#09--the-snapshot-step)
 - [10 · The leaf cache of the TypeScript instance](#10--the-leaf-cache-of-the-typescript-instance)
 
 ---
 
-## 01 · The loop
+## 01 · One module per program
 
-`run` is one `while`-shaped loop over a program counter. `runtime/src/eval.rs:83`
-
-```rust
-fn run(p: &Program, state: &[f32]) -> f32 {
-    let mut stack = [0.0f32; MAX_STACK];              // eval.rs:84
-    let mut frame = [0.0f32; MAX_FRAME];              // eval.rs:85
-    let mut calls = [Resume { pc: 0, fp: 0 }; MAX_CALLS];  // eval.rs:86
-
-    let mut top = 0usize;   // live operand count          eval.rs:88
-    let mut fp  = 0usize;   // base of the frame window     eval.rs:89
-    let mut rp  = 0usize;   // live return-stack entries     eval.rs:90
-    let mut pc  = p.funcs[0].entry as usize;                // eval.rs:91
-
-    loop {
-        match p.code[pc] { … }    // 31 arms, no wildcard   eval.rs:93
-    }
-}
-```
-
-Every arm does two things: it changes the operand stack, and it moves `pc`. The arithmetic arms
-add 1 to `pc`. The control-flow arms assign it.
-
----
-
-## 02 · The three arrays and the three pointers
-
-```
-   stack: [f32; 32]        operands                 bounded by Proof A
-   ┌────┬────┬────┬────┬───
-   │    │    │    │    │ …          top ──→ one past the live region
-   └────┴────┴────┴────┴───              the top VALUE is stack[top - 1]
-
-   frame: [f32; 64]        params + locals          bounded by Proof B
-   ┌─────────────┬─────────────┬───
-   │ main's win  │ callee's win│ …      fp ──→ base of the RUNNING window
-   └─────────────┴─────────────┴───           a local is frame[fp + slot]
-     ↑ fp = 0      ↑ fp = 0 + fp_delta
-
-   calls: [Resume; 16]     return sites            bounded by Proof B
-   ┌──────────────┬───
-   │ { pc, fp }   │ …              rp ──→ one past the live region
-   └──────────────┴───
-```
-
-All three are **stack-allocated inside `run`**, sized from the `pub const` ceilings in
-`runtime/src/verify.rs:29-37`. Total footprint: 32×4 + 64×4 + 16×8 = **512 bytes**.
-
-| Array | Size | Why this array and not a `Vec` |
-|-------|------|--------------------------------|
-| `stack` | 128 B | A `Vec` would allocate on first push. Proof A already bounds the depth, so a fixed array needs no growth path. |
-| `frame` | 256 B | The same argument. Proof B bounds it. |
-| `calls` | 128 B | Holds two words per entry. See §04 for why both are needed. |
-
-> ### The arrays are sized from the ceiling, not from the program
->
-> `run` allocates `MAX_STACK` slots even for a program that needs 3.
->
-> That wastes stack space. The alternative is to size from `Bounds`, which would need a `Vec` or a
-> const generic, and a `Vec` allocates.
->
-> 512 bytes on a call stack is cheaper than one heap allocation, so the ceiling wins. A host that
-> wants the real numbers reads `Verified::bounds()`, which reports what the program actually
-> needs. `runtime/src/eval.rs:65`
-
----
-
-## 03 · Why a program counter and not an iterator
-
-This is the one change that the branch instructions require.
-
-```rust
-// What a flat expression evaluator looks like — no branches, so an iterator works:
-for instr in &program.instrs {
-    match *instr { … }
-}
-
-// What moveby-lang needs — `pc` is assignable, so a jump is possible:
-let mut pc = p.funcs[0].entry as usize;
-loop {
-    match p.code[pc] {
-        Op::Jump(t)        => { pc = t as usize; }                     // eval.rs:250
-        Op::JumpIfFalse(t) => { top -= 1;
-                                pc = if stack[top] == 0.0 { t as usize }
-                                     else { pc + 1 }; }                // eval.rs:253
-        …
-    }
-}
-```
-
-**An iterator cannot jump.** `for instr in slice` yields each element once, in order. There is no
-way to redirect it to index 36. So the loop shape is not a style choice — it follows directly from
-having `Jump` in the instruction set.
-
-The cost is that every arm must now advance `pc` itself. A missing `pc += 1` is an infinite loop
-on that instruction, and the compiler gives no warning. That is the price of the assignable
-counter.
-
----
-
-## 04 · A call, step by step
-
-`Op::Call` does five things in order. `runtime/src/eval.rs:258`
+`toWasm(bytecode)` (`src/wasm.ts`) runs the verifier, checks the module rules (§05), and writes one
+WebAssembly module. The module has **no imports** and one memory of a fixed size that never grows.
+It carries its own `sin`, `cos`, `exp` and `pow`: the lists of `src/math.ts`, which are the
+language's definition of the four (Part 4).
 
 ```mermaid
-sequenceDiagram
-  participant S as stack
-  participant C as calls
-  participant F as frame
-  participant P as pc / fp
-
-  Note over S: arguments are on top, pushed left to right
-  S->>S: 1 · top -= arity
-  P->>C: 2 · push Resume { pc: pc+1, fp }
-  P->>P: 3 · fp += fp_delta
-  S->>F: 4 · copy arity values into frame[fp..fp+arity]
-  P->>P: 5 · pc = target
+flowchart LR
+  B["Bytecode"] --> V{"verify"}
+  V -->|refused| D1(["diagnostic, kind verify"])
+  V --> M{"module rules"}
+  M -->|refused| D2(["diagnostic: bad_branch_shape,<br/>a limit, or depth"])
+  M --> W[".wasm bytes<br/>code + memory + moveby.host"]
+  W -->|"loadWasm(bytes)"| L["loader"]
+  L -->|"init(using)"| I["$init"]
+  I --> F["draw(dynamic) → $fill → a frame"]
 ```
 
-**Fig 1** The order matters. Step 1 must come before step 4, because step 4 copies from the region
-step 1 just released. And step 3 must come before step 4, because step 4 writes at the new `fp`.
-`runtime/src/eval.rs:258-272`
+**Fig 1** A refusal is a diagnostic, not a throw. A program that a module cannot hold still runs on
+`init` and `evaluate`.
 
-`Op::Ret` undoes it. `runtime/src/eval.rs:274`
+Each program function becomes one wasm function. An `if` becomes a wasm `if … else … end` block:
+the module has no jump, only blocks, so `toWasm` translates the one branch shape the compiler
+writes (§05). No module holds a `loop`.
 
-```
-   rp == 0   →  the entry function has returned. Return stack[0].    eval.rs:275
-   rp  > 0   →  rp -= 1
-                pc = calls[rp].pc
-                fp = calls[rp].fp
-```
-
-**`Ret` does not move the result.** The callee's single value is already at the top of the operand
-stack, which is exactly where the caller's operand belongs. That is why `Call`'s net stack effect
-is "pop `arity`, push 1" and why Proof A can treat a call as one instruction.
-
-> ### The return stack saves two words, and one would be a real bug
->
-> `runtime/src/eval.rs:262` stores a `Resume { pc, fp }`.
->
-> A version that saved only `pc` would compile and pass most tests. `Ret` would restore where to
-> continue, but not **which frame window to continue in**. The caller would then read the callee's
-> locals.
->
-> The bug would appear only in a function that both calls something **and** has a local of its
-> own, because `fp_delta` is zero otherwise and the stale `fp` would happen to be right.
->
-> The test that would catch it is
-> `fpDelta is the caller frame size, so a caller with locals offsets the callee` in
-> `test/compile.test.ts`. It compiles `let main = let k = 5 in twice(k)`, where the caller's frame
-> is 1.
+The exports are `$init`, `$fill`, `$reset` and the memory. Their names hold a `$`, which no output
+name can spell, so an output named `fill` or `memory` does not collide.
 
 ---
 
-## 05 · A traced frame
+## 02 · The memory
 
-One call of `let main = if s < 10 then 1 else 2`, with `s = 30`. The bytecode is the one Part 3
-§08 asserts.
-
-| pc | instruction | stack after | top | what happened |
-|----|-------------|-------------|-----|---------------|
-| 0 | `LoadInput(0)` | `[30.0]` | 1 | read `s` from the record |
-| 1 | `Push(10)` | `[30.0, 10.0]` | 2 | — |
-| 2 | `Lt` | `[0.0]` | 1 | 30 < 10 is false, so `0.0` |
-| 3 | `JumpIfFalse(6)` | `[]` | 0 | pops the test; it is false, so `pc` becomes 6 |
-| 6 | `Push(2)` | `[2.0]` | 1 | the `else` arm |
-| 7 | `Ret` | `[2.0]` | 1 | `rp` is 0, so return `stack[0]` = **2.0** |
-
-Five instructions ran. Indices 4 and 5 — the `then` arm and its `Jump` — were never reached.
-
-That is the difference between a real branch and the arithmetic form in Part 4 §05. A
-`mix`/`step` encoding would have computed both arms and discarded one.
-
----
-
-## 06 · The four guarantees
-
-| Guarantee | Why it holds | What would break it |
-|-----------|--------------|---------------------|
-| **No allocation** | Three fixed arrays, stack-allocated. A call copies `arity` floats and writes two words. | Any `Vec`, `Box`, or `String` in the loop. |
-| **No panic** | Proof A bounds `top`. Proof B bounds `fp` and `rp`. So every index is in range by construction, and `run` returns `f32` rather than `Result`. | A new instruction whose prover arm disagrees with its evaluator arm. |
-| **The loop ends** | Jumps are forward-only, and the call graph is acyclic. `pc` cannot return to an index it already left inside one call. | Accepting a backward jump. There is no iteration counter to fall back on. |
-| **One pass, `O(instructions)`** | Each instruction costs one array index, one match arm, and one `pc` write. | Nothing in the current design. |
-
-`#![forbid(unsafe_code)]` at `runtime/src/lib.rs:42` keeps the first two honest. A bounds failure
-would be a Rust panic, not memory corruption — so a wrong proof is loud, not silent.
-
-> ### `run` returns `f32`, not `Result`, and that is a claim
->
-> Most evaluators return a result type. This one does not.
->
-> The signature is the claim: **every fault was already rejected.** A `Result` here would invite a
-> caller to handle an error that cannot occur, and it would hide which layer owns the guarantee.
->
-> The one fault that **can** occur at call time is handled one level up, in §07, because it is a
-> property of the call and not of the program.
-
----
-
-## 07 · The one runtime error
-
-`Verified::eval` checks the STATE record length, then calls `run`.
-`runtime/src/eval.rs:74`
-
-```rust
-pub fn eval(&self, state: &[f32]) -> Result<f32, EvalError> {
-    if state.len() < self.program.record_width as usize {
-        return Err(EvalError::InputTooShort);
-    }
-    Ok(run(&self.program, state))
-}
+```
+ byte 0            in[0 .. W)    the input record: dynamic inputs, using inputs, then the
+                                 snapshot slots the delta step writes
+ byte 4·W          out[0 .. L)   one f32 per leaf, in output-table order. It is also the
+                                 cache: a skipped leaf keeps its value
+ byte 4·(W + L)    private:      last[] (the dynamic inputs of the frame before),
+                                 on[] (one i32 per delta block),
+                                 given[] (one f32 per computed kind argument),
+                                 the memo (one i32 flag and one f32 per zero-argument function),
+                                 the math tables, and, in a debug build only,
+                                 counts[0 .. 3L): runs, skips and calls per leaf
 ```
 
-`EvalError` has exactly one variant. `runtime/src/eval.rs:34`
+Every address is a constant below the memory size, written into the code at translation. A
+`LoadInput(i)` is one `f32.load` at `4·i`. The verifier has already checked `i < W`, so no load
+leaves the record.
 
-| Code | When | Why it cannot be proven away |
-|------|------|------------------------------|
-| `input_too_short` | The caller passed fewer fields than the program declares | The record arrives at **call** time. `verify` sees the program, not the call. |
+The host reads `out[]` and `in[]`. It never writes the private region. A host that writes `out[]`,
+the memo or the tables changes a later value, and the module cannot refuse the write (WASM-10).
 
-Proof A already checked that every `LoadInput(i)` has `i < record_width`. So one length check at
-the top of `eval` covers every read in the whole program, and `run` needs no per-read guard.
+---
+
+## 03 · `$init`: the using inputs, once
+
+`$init` takes the `using` inputs as parameters, in the table's order, and writes them into the
+slots after the dynamic inputs. It is their only writer. It then:
+
+1. drops every `on[]` flag, so the next frame whose condition holds is a rising edge;
+2. sets `$fresh`, so the next `$fill` runs every leaf: no `using` slot needs a compare;
+3. computes each `computed` kind argument once into `given[]`. Such an argument reads only `using`
+   slots (Part 5 §05), which are now written.
+
+---
+
+## 04 · `$fill`: one frame
+
+`$fill` takes the dynamic inputs as parameters. It follows the rules of `Instance.draw` (§10):
+
+```
+1  each dynamic input: its change bit (Object.is against last[i]), then in[i] and last[i]
+2  each delta block, in table order: the condition; on a rising edge, the copy into the
+   snapshot slot, with that slot's change bit; then on[b]
+3  a fresh memo; each leaf whose reads did not change puts out[k] in its memo
+4  each leaf whose reads changed runs, in output order, into out[k]
+5  $fresh = 0
+```
+
+A leaf runs again only when a slot of its `reads` changed, or on the first `$fill` after `$init`.
+The verifier has checked each `reads` against the code (`read_set_mismatch`), so a skip never
+hides a change.
+
+The debug build (`toWasm(bytecode, { stats: true })`) adds the counters of `stats()`, and is
+otherwise the same code. The release build has no counters.
+
+---
+
+## 05 · What a module cannot hold
+
+The verifier's rules hold for both paths. A module has more rules, and `toWasm` refuses a program
+that breaks one with a diagnostic. The program still runs on `evaluate`.
+
+| `kind` | Rule | Why |
+|--------|------|-----|
+| `verify` | the verifier passes; the diagnostic carries its `code` | Part 5 |
+| `too_many_params` | no function of the module takes more than 1,000 parameters. `$fill` takes one per dynamic input, `$init` one per `using` input, a program function one per `let` parameter | an engine limit |
+| `too_many_locals` | no function has more than 50,000 locals, its parameters included. A program function holds its frame and four scratch locals; `$fill` holds one condition local and one change bit per dynamic input, snapshot slot and leaf | an engine limit |
+| `body_too_long` | no function body is longer than 7,654,321 bytes | an engine limit |
+| `bad_branch_shape` | a jump is legal only in the shape the compiler writes: the condition, `JumpIfFalse` to the second arm, the first arm, `Jump` to the join, the second arm | a module has blocks, not jumps |
+| `depth` | the costliest call path costs no more than half the stack Node gives a module (248,588 bytes). The message names the path | a deep chain would trap during a frame |
+
+The three limits come from the WebAssembly JavaScript Interface, §8, "Implementation-defined
+Limits". `toWasm` checks the parameter and local counts before it encodes anything, and each body
+before it writes the module. Over a limit, `loadWasm` would throw a `CompileError` with no stable
+code. The depth bound prices each frame at 20 + 4·(locals + height) bytes and walks the call graph,
+which Proof B has made a DAG.
+
+---
+
+## 06 · The host table and the loader
+
+The custom section `moveby.host` carries what a host needs and the code cannot hold: the wire
+names of the dynamic and `using` inputs, the offset of `out[]`, each leaf's path, each object's
+kind and arguments, each `delta` block's file index and snapshot slots, the debug flag, and the
+format version. `decodeHostTable` reads it, and `encodeHostTable` writes it.
+
+`loadWasm(bytes)` reads the section and gives the same surface the interpreter gives:
+
+```
+loadWasm(bytes).init(using)   → reads the using values by path, calls $init
+instance.draw(dynamic)        → reads the dynamic values by path, calls $fill,
+                                builds the frame from out[] with the interpreter's own builder
+instance.reset()              → $reset
+instance.snapshots()          → the same report helper as the interpreter
+instance.stats()              → the debug build only
+```
+
+The frame of a module and the frame of `init(…).draw` for the same values are equal, bit for bit
+(Part 7 §03).
+
+---
+
+## 07 · The errors of a frame
+
+No error is raised inside a frame. Each error of a call comes before `$init` or `$fill` writes
+anything, with a stable code:
+
+| Code | Raised by | When |
+|------|-----------|------|
+| `using_missing` | `init`, on either path | a declared `using` leaf has no number |
+| `dynamic_missing` | `draw`, on either path | a declared dynamic leaf has no number |
+| `input_too_short` | `evaluate` | the flat record is shorter than `recordWidth` |
+
+`VerifyError` and the `toWasm` diagnostics are properties of the program, not of a call (Part 5).
+A refused call leaves the instance as it was.
 
 ---
 
 ## 08 · The reference evaluator in TypeScript
 
-A second evaluator exists at `src/evaluate.ts:28`. It is not the shipped path.
+`src/evaluate.ts` is the interpreter: `evaluate(bytecode, record)` is stateless, and
+`init(bytecode, using)` gives an instance with the leaf cache (§10). It is the oracle of the
+module.
 
-| | Rust, `runtime/src/eval.rs` | TypeScript, `src/evaluate.ts` |
+| | the module, `src/wasm.ts` | the interpreter, `src/evaluate.ts` |
 |---|---|---|
-| Role | ships | reference, for tests and differential checking |
-| Arrays | fixed, 512 bytes | `number[]`, grows |
-| Termination | proven: forward jumps + acyclic graph | trusted: the compiler emits only forward jumps over an acyclic graph |
-| Precision | `f32` natively | `f64`, rounded through `Math.fround` at `src/evaluate.ts:18` |
+| Role | the delivery path | the reference, for tests and for hosts that want no wasm |
+| Memory | one fixed memory, never grows | `number[]`, grows |
+| Termination | verified: forward jumps, an acyclic call graph, no `loop` | verified: the same proofs |
+| Precision | `f32` natively | `f64`, rounded through `Math.fround` at each step |
 
-The TypeScript side exists so the front end can be tested without a Rust toolchain. Part 7 §03
-describes the harness that keeps the two together. Until 2026-11-30 this side also carried a
-fixed step ceiling of 1 000 000; D15 showed it firing on a legal program, whose work grows with
-the path count of its call graph and is therefore unbounded, so it came off — every error must
-come from compile or verify time.
+Until 2026-11-30 the interpreter also carried a fixed step ceiling of 1 000 000. D15 showed it
+firing on a legal program, whose work grows with the path count of its call graph and is
+therefore unbounded, so it came off: every error must come from compile or verify time.
 
-> ### The two evaluators are bit-exact except for five instructions
+> ### The two paths are bit-exact
 >
-> `src/evaluate.ts:18` rounds every arithmetic result with `Math.fround`, so `Add`, `Sub`, `Mul`,
-> `Div`, the comparisons, the branches and the calls all agree **bit for bit** with the Rust
-> runtime.
+> `src/evaluate.ts` rounds every arithmetic result with `Math.fround`, so `Add`, `Sub`, `Mul`,
+> `Div`, the comparisons, the branches and the calls agree **bit for bit** with the module, which
+> computes them in `f32`.
 >
-> `Sin`, `Cos`, `Sqrt`, `Exp` and `Pow` do not. The language defines `sin`, `cos`, `exp` and `pow`
-> as musl's `f32` algorithms, written as a list of exact operations in `src/math.ts`.
-> `evaluate` runs that list, and `toWasm` encodes it into the module, so those two agree bit
-> for bit. Rust's `f32::cos` and its siblings use a different algorithm. The
-> two can differ in the last bit.
->
-> **This is why the differential harness uses a relative tolerance and not equality.** The reason
-> is written at the top of the generated test file. Do not tighten it: a real fault — a wrong
-> branch, a wrong frame slot, a mispatched jump — moves the result by orders of magnitude, not by
-> one bit.
+> `Sin`, `Cos`, `Exp` and `Pow` agree too. The language defines them as musl's `f32` algorithms,
+> written as a list of exact operations in `src/math.ts`. `evaluate` runs that list, and `toWasm`
+> encodes it into the module. `Sqrt` is one IEEE operation on both. So every comparison of the two
+> paths is exact, and a difference is a fault.
 
 ---
 
 ## 09 · The snapshot step
 
-A program that uses `delta` gives frames that depend on the frames drawn before it. The runtime's
-share of that is `Verified::step`, which the host calls once per frame before it evaluates any
-output. `runtime/src/eval.rs`
+A program that uses `delta` gives frames that depend on the frames drawn before it. The instance
+runs the step once per frame, before it evaluates any output: inside `draw` on the interpreter
+(`src/evaluate.ts`), and as step 2 of `$fill` in the module (§04).
 
-```rust
-let mut snaps = Snapshots::new();          // the host keeps it between frames
-let mut record = vec![0.0; record_width];   // [ dynamic | using | room for snapshot slots ]
-loop {
-    record[0] = read_state_from_the_page();
-    v.step(&mut record, &mut snaps)?;
-    let y = v.eval(output, &record)?;
-}
-```
-
-`step` runs each block's condition function, in table order, with the same `!= 0.0` test the
+The step runs each block's condition function, in table order, with the same `!= 0` test the
 branches use: `NaN` is on, `-0` is off. On a **rising edge** — the first frame whose condition
 holds after a frame on which it did not — it copies each field's value into its snapshot. A block
 that is on gets its snapshot slots written from the stored values, so the outputs read a record
@@ -312,14 +223,10 @@ that is final before the first leaf runs. A block that is off writes nothing, so
 their stale values until the next rising edge overwrites them — and nothing reads them while the
 block is off, because every `delta` read sits behind the block's own condition.
 
-`Snapshots` is fixed memory: one flag per block, one stored value per snapshot slot, private
-fields, `reset()` and read accessors. `step` allocates nothing, and its only failure is a record
-that is too short — `InputTooShort`, the same one error `eval` has. Every index it touches is in
-range because the block-table check passed (Part 5 §05).
-
-The TypeScript instance at `src/evaluate.ts` does the same step inside `draw`, and holds the
-`Snapshots` for you. A program with no `delta` has no table, and its `draw` and frames are exactly
-what they were before.
+The instance holds one flag per block and one stored value per snapshot slot. `reset()` drops
+every flag. Every index the step touches is in range because the block-table check passed
+(Part 5 §05). A program with no `delta` has no table, and its `draw` and frames are exactly what
+they were before.
 
 ---
 
@@ -365,19 +272,15 @@ resets the totals. The behaviour suite pins them in `e2e/features/memo.feature`.
 The cost is one `Object.is` per input slot, one test per leaf and three counters per leaf in
 every frame. A host pays it also when it never reads the counts and gains no skip.
 
-The Rust runtime has the read-set and no cache. `Verified::reads(output)` gives a `SlotSet`: a
-bit per slot, in four words, because `LoadInput`'s index is one byte wide. The walk reads the
-verified code only, on two fixed sets, and allocates nothing. The runtime never takes a set from
-the `Program`: bytecode may arrive from a source it does not control, and a set that missed a
-slot would make a host keep a stale value. A Rust host evaluates one output per call, so it
-skips a leaf by not calling `eval` for it.
+The module keeps the same cache in `out[]` and `last[]` (§04). Both trust no set they did not
+check: the verifier walks the code for each leaf and refuses a `reads` that differs
+(`read_set_mismatch`, Part 5 §05).
 
 ---
 
-> Sources read for this part: `runtime/src/eval.rs` in full, `runtime/src/verify.rs` lines 29–37,
-> `runtime/src/lib.rs`, `src/evaluate.ts` lines 18–50, and `test/compile.test.ts`. The traced
-> frame in §05 was derived from the bytecode that `test/compile.test.ts` asserts, and each step
-> was read from the matching arm in `runtime/src/eval.rs`. The 512-byte figure is
-> `MAX_STACK`×4 + `MAX_FRAME`×4 + `MAX_CALLS`×8 using the constants as read. Line references point
-> at the source as read on **2026-10-03**.
+> Sources read for this part: `src/wasm.ts` (the header, `toWasm`, `moduleLimits`, the loader),
+> `src/evaluate.ts` in full, `src/verify.ts`, and `test/wasm.test.ts`. The memory layout in §02 is
+> the header of `src/wasm.ts`. The limits in §05 were measured on Node 22.23 on 2026-12-01: 1,000
+> parameters and 50,000 locals load, one more of either does not. Line references point at the
+> source as read on **2026-12-01**.
 > **Names and rules are stable. Line numbers move.**

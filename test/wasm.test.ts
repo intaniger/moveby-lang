@@ -6,7 +6,7 @@
 // keys, the same bits, or both NaN (vitest's `toEqual` uses `Object.is`, so `+0` and `-0`
 // differ and NaN equals NaN — exactly the rule the plan states).
 //
-// The three reasons exact equality holds here, when the Rust comparison needs a tolerance:
+// The three reasons exact equality holds here:
 //   1. one `f64` operation and one rounding give the correctly rounded `f32` for
 //      `+ − × ÷ √` on `f32` inputs (Figueroa 1995), and WebAssembly computes the same
 //      operations in `f32` directly;
@@ -31,6 +31,7 @@ import {
     toWasm,
     type Bytecode,
     type ObjectRecord,
+    type Op,
     type UsingValues,
 } from '../src/index.js';
 import { mathModule, MODF } from '../src/wasm.js';
@@ -462,7 +463,8 @@ describe('wasm: dynamic inputs and branches', () => {
             ],
             funcs: [{ name: 'f', entry: 0, len: 6, arity: 0, frame: 0 }],
         };
-        expect(() => toWasm(backward)).toThrow(/goes backward/);
+        // The verifier refuses it first: a diagnostic with the verifier's code, no throw.
+        expect(toWasm(backward)).toMatchObject({ ok: false, diagnostic: { kind: 'verify', code: 'backward_jump' } });
         // A Jump with no JumpIfFalse before it.
         const bare: Bytecode = {
             ...base,
@@ -474,7 +476,8 @@ describe('wasm: dynamic inputs and branches', () => {
             ],
             funcs: [{ name: 'f', entry: 0, len: 4, arity: 0, frame: 0 }],
         };
-        expect(() => toWasm(bare)).toThrow(/no JumpIfFalse before it/);
+        // Nothing reaches `Push 2`, so the verifier refuses the program before its shape.
+        expect(toWasm(bare)).toMatchObject({ ok: false, diagnostic: { kind: 'verify', code: 'unreachable' } });
         // The positive control: the same shape with the branch in order.
         const good: Bytecode = {
             ...base,
@@ -660,18 +663,19 @@ describe('wasm: functions and reads', () => {
     });
 
     test('a call path one unit of cost above the bound is refused with a diagnostic that names it', () => {
-        // Hand-built chains: $fill calls one leaf, which calls the next, and so on. Every
-        // function is `local.get 0; call next; ret`. The model in `src/wasm.ts` prices a
-        // frame at 20 + 4·(locals + height) bytes, so the boundary sits where the total
-        // passes half of Node's measured budget.
+        // Hand-built chains: $fill calls one leaf, which calls the next, and so on. The leaf
+        // takes no parameter and reads its input; every later function is
+        // `local.get 0; call next; ret`. The model in `src/wasm.ts` prices a frame at
+        // 20 + 4·(locals + height) bytes, so the boundary sits where the total passes half of
+        // Node's measured budget.
         const chain = (count: number, frame: number): Bytecode => {
             const code: Bytecode['code'] = [];
             const funcs: Bytecode['funcs'] = [];
             for (let i = 0; i < count; i++) {
                 const entry = code.length;
                 const len = i + 1 < count ? 3 : 2;
-                funcs.push({ name: `f${i}`, entry, len, arity: 1, frame });
-                code.push({ op: 'LoadLocal', index: 0 });
+                funcs.push({ name: `f${i}`, entry, len, arity: i === 0 ? 0 : 1, frame });
+                code.push(i === 0 ? { op: 'LoadInput', index: 0 } : { op: 'LoadLocal', index: 0 });
                 if (i + 1 < count) {
                     // The next function's entry: this one is LoadLocal, Call, Ret.
                     code.push({ op: 'Call', target: entry + 3, arity: 1, fpDelta: frame });
@@ -741,7 +745,10 @@ describe('wasm: functions and reads', () => {
             blocks: [],
             outputs: [{ name: 'y', type: 'field', func: 0, reads: [] }],
         };
-        expect(() => toWasm(bytecode)).toThrow(/cycle/);
+        expect(toWasm(bytecode)).toMatchObject({
+            ok: false,
+            diagnostic: { kind: 'verify', code: 'call_graph_cycle' },
+        });
     });
 });
 
@@ -1324,7 +1331,7 @@ describe('wasm: transcendentals and examples', () => {
     });
 
     test('every example agrees with its oracle on 400 samples', async () => {
-        // The ranges of `scripts/differential.mjs`, which cross every breakpoint.
+        // Ranges that cross every breakpoint of each example.
         const ranges: Record<(typeof EXAMPLES)[number], [number, number]> = {
             delta: [0, 6],
             interpolate: [0, 60],
@@ -1653,4 +1660,107 @@ describe('wasm: skip unchanged leaves', () => {
             expect(removed).toBeGreaterThanOrEqual(2 * leaves); // a run and a skip per leaf
         }
     });
+});
+
+describe('toWasm limits', () => {
+    const names = (prefix: string, count: number): string[] =>
+        Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+    const refusal = (b: Bytecode): string => {
+        const result = toWasm(b);
+        return result.ok ? 'ok' : result.diagnostic.kind;
+    };
+    /** `count` leaves of `Push 1`, hand-built: the compiler is not what this measures. */
+    const leaves = (count: number, frame = 0): Bytecode => ({
+        code: Array.from({ length: count }, () => [{ op: 'Push', value: 1 } as const, { op: 'Ret' } as const]).flat(),
+        funcs: Array.from({ length: count }, (_, i) => ({ name: `y${i}`, entry: 2 * i, len: 2, arity: 0, frame })),
+        recordWidth: 0,
+        dynamicFields: [],
+        usingInputs: [],
+        blocks: [],
+        outputs: Array.from({ length: count }, (_, i) => ({ name: `y${i}`, type: 'field' as const, func: i, reads: [] })),
+    });
+
+    test('1,001 dynamic inputs give too_many_params', async () => {
+        const b = await compileOf(`dynamic { ${names('a', 1001).join(', ')} }\nout field y = a0\n`);
+        expect(refusal(b)).toBe('too_many_params');
+        const result = toWasm(b);
+        expect(result.ok ? '' : result.diagnostic.message).toMatch(/`\$fill` takes 1001 parameters, one per dynamic input.*1000/);
+    });
+
+    test('1,001 using inputs give too_many_params', async () => {
+        const b = await compileOf(`using { ${names('u', 1001).join(', ')} }\nout field y = u0\n`);
+        expect(refusal(b)).toBe('too_many_params');
+    });
+
+    test('a let with 1,001 parameters gives too_many_params', async () => {
+        const params = names('p', 1001);
+        const b = await compileOf(
+            `let f ${params.join(' ')} = p0 + p1000\nout field y = f(${params.map((_, i) => i).join(', ')})\n`,
+            false,
+        );
+        expect(refusal(b)).toBe('too_many_params');
+        // The program still runs on `init`: 0 + 1000.
+        expect(init(b, {}).draw({})).toEqual({ y: 1000 });
+    });
+
+    test('1,000 parameters give a module that loads', async () => {
+        const dynamic = await compileOf(`dynamic { ${names('a', 1000).join(', ')} }\nout field y = a999\n`);
+        const values = Object.fromEntries(names('a', 1000).map((n, i) => [n, i]));
+        expect(instanceOf(dynamic).draw(values)).toEqual({ y: 999 });
+        const using = await compileOf(`using { ${names('u', 1000).join(', ')} }\nout field y = u999\n`);
+        expect(instanceOf(using, Object.fromEntries(names('u', 1000).map((n, i) => [n, i]))).draw({})).toEqual({ y: 999 });
+        const params = names('p', 1000);
+        const call = await compileOf(
+            `let f ${params.join(' ')} = p0 + p999\nout field y = f(${params.map((_, i) => i).join(', ')})\n`,
+            false,
+        );
+        expect(instanceOf(call).draw({})).toEqual({ y: 999 });
+    });
+
+    test('50,000 leaves give too_many_locals', () => {
+        // `$fill` holds one condition local and one change bit per leaf: 50,000 leaves make
+        // 50,001 locals. The refusal comes before anything is encoded. A module of 49,999
+        // leaves is not built here: `toWasm` takes about three minutes on it (measured
+        // 2026-12-01), and the frame boundary below checks the same count.
+        expect(refusal(leaves(50_000))).toBe('too_many_locals');
+    });
+
+    test('a frame of 50,000 gives too_many_locals, not depth', () => {
+        expect(refusal(leaves(1, 50_000))).toBe('too_many_locals');
+        // A program function holds its frame and four scratch locals: a frame of 49,996 is
+        // 50,000 locals, the most a function may hold. Its module loads and draws. One more
+        // is over the limit.
+        const most = leaves(1, 49_996);
+        expect(refusal(most)).toBe('ok');
+        expect(loadWasm(bytesOf(most)).init({}).draw({})).toEqual({ y0: 1 });
+        expect(refusal(leaves(1, 49_997))).toBe('too_many_locals');
+    });
+
+    test('a frame of 2^32 gives too_many_locals', () => {
+        expect(refusal(leaves(1, 2 ** 32))).toBe('too_many_locals');
+    });
+
+    test('a body over 7,654,321 bytes gives body_too_long', () => {
+        // `1 + 1 + … + 1`: `f32.const` is five bytes and `f32.add` one, so `pairs` additions
+        // make a body of 6 · pairs + 9 bytes (measured). 1,275,718 pairs are 7,654,317 bytes,
+        // the longest body under the limit; one more pair is 7,654,323.
+        const sum = (pairs: number): Bytecode => {
+            const code: Op[] = [{ op: 'Push', value: 1 }];
+            for (let i = 0; i < pairs; i++) code.push({ op: 'Push', value: 1 }, { op: 'Add' });
+            code.push({ op: 'Ret' });
+            return {
+                code,
+                funcs: [{ name: 'y', entry: 0, len: code.length, arity: 0, frame: 0 }],
+                recordWidth: 0,
+                dynamicFields: [],
+                usingInputs: [],
+                blocks: [],
+                outputs: [{ name: 'y', type: 'field', func: 0, reads: [] }],
+            };
+        };
+        const over = toWasm(sum(1_275_719));
+        expect(over.ok ? 'ok' : over.diagnostic.kind).toBe('body_too_long');
+        expect(over.ok ? '' : over.diagnostic.message).toContain('7654323 bytes');
+        expect(loadWasm(bytesOf(sum(1_275_718))).init({}).draw({})).toEqual({ y: 1_275_719 });
+    }, 60_000);
 });

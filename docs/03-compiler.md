@@ -79,11 +79,10 @@ needs only names, and a cycle makes every later diagnostic noise.
 > so `(a + b) + c` stays in that order. `x + 0` stays, because `-0 + 0` is `+0`. `x * 0` stays,
 > because `Infinity * 0` is `NaN`.
 >
-> `sin`, `cos`, `sqrt`, `exp` and `^` are not folded on constants. `evaluate` rounds them from
-> `f64` and the Rust runtime computes them in `f32`, so a constant of one host can differ from the
-> other in the last bit (owner, 2026-11-30).
+> `sin`, `cos`, `sqrt`, `exp` and `^` are not folded on constants (owner, 2026-11-30).
 >
-> The gate of each new optimization is a bit-for-bit comparison of both paths over every example.
+> The gate of each new optimization is a bit-for-bit comparison of `evaluate` and the module over
+> every example.
 > `CLAUDE.md` §10 commitment 7 records the rule. `.claude/tasks/fold.md` states the rules in full.
 
 ---
@@ -147,9 +146,9 @@ flowchart LR
   end
 ```
 
-**Fig 2** Two functions may call one shared function. That is a DAG, and Part 5 §03 bounds it. Two
-functions that call each other have no frame bound at all.
-`src/compile.ts:417` · `runtime/tests/runtime.rs` (`rejects_a_call_graph_cycle`)
+**Fig 2** Two functions may call one shared function. That is a DAG, and Part 5 §03 checks it. Two
+functions that call each other could run with no end.
+`src/compile.ts:417` · `test/verify.test.ts` (`a call cycle and a self call give call_graph_cycle`)
 
 The message names the cycle:
 
@@ -158,9 +157,9 @@ The message names the cycle:
 makes the frame bound provable at compile time.
 ```
 
-> ### Why the compiler reports a cycle the runtime will catch anyway
+> ### Why the compiler reports a cycle the verifier will catch anyway
 >
-> `runtime/src/verify.rs:344` detects the same cycle. So this stage looks redundant.
+> `src/verify.ts` (Proof B) detects the same cycle. So this stage looks redundant.
 >
 > The difference is the message. The compiler holds the **names**, so it can say
 > `a → b → a`. The runtime holds only instruction indices, so the best it can report is
@@ -276,24 +275,24 @@ slots, which none does yet.
 >
 > `src/compile.ts:394` sets it to the **caller's** own frame size, after the whole body is walked.
 > The reason is the layout rule above: the callee's window begins just above the caller's. So the
-> evaluator computes `fp += fp_delta` and needs no frame-size table at run time.
-> `runtime/src/eval.rs:258`
+> evaluator computes `fp += fpDelta` and needs no frame-size table at run time.
+> `src/evaluate.ts` (the `Call` arm)
 >
 > **Why it is patched at the end and not at the call site.** A `let` deep inside a branch arm can
 > still widen the window after the call has been emitted. A value written at the call site would
 > be stale. `src/compile.ts:394` loops over the finished instruction list and writes the final
 > number into every `Call`.
 >
-> `runtime/src/verify.rs` checks this. A `fp_delta` that disagrees with the caller's declared
-> frame is rejected as `frame_delta_mismatch`.
+> `src/verify.ts` checks this. An `fpDelta` that disagrees with the caller's declared frame is
+> rejected as `frame_delta_mismatch`.
 
 ---
 
 ## 07 · Stage 5b · fold, exactly
 
 One pass over the code of each function, between emit and link. `src/fold.ts`. The stage cannot
-fail: its output is bytecode of the same instruction set, and the Rust runtime proves it again
-before anything runs.
+fail: its output is bytecode of the same instruction set, and the verifier checks it again before
+anything runs.
 
 ```
   analysis: nothing is emitted          synthesis: the new code
@@ -361,8 +360,8 @@ flowchart TD
   O1 --> O2 --> O3 --> O4 --> OUT
 ```
 
-**Fig 4** `main` is placed first because the runtime starts at `funcs[0]`. Any other order would
-run the wrong function. `src/compile.ts:180` · `runtime/src/eval.rs:91`
+**Fig 4** `main` is placed first. Each output names its own leaf function in the output table, so
+the order of `funcs` is the compiler's choice. `src/compile.ts:180`
 
 Stage 5 cannot fail. Every name was resolved in stage 1, and every jump target was patched in
 stage 4.
@@ -433,7 +432,6 @@ type CompileResult =
 ---
 
 > Sources read for this part: `src/compile.ts` in full, `src/index.ts` lines 45–75,
-> `test/compile.test.ts` (the exact bytecode assertions in §08), `runtime/src/eval.rs` lines
-> 83–95 and 258–280, and `CLAUDE.md` §10. The worked compile in §08 is the assertion in
+> `test/compile.test.ts` (the exact bytecode assertions in §08), and `CLAUDE.md` §10. The worked compile in §08 is the assertion in
 > `test/compile.test.ts`, not a hand trace. Line references point at the source as read on
 > **2026-10-03**. **Names and rules are stable. Line numbers move.**

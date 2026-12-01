@@ -284,7 +284,7 @@ Feature: Operators — precedence, associativity, comparison and implicit multip
       | 1         | NaN      | 0  | 0  | 0  | 0  | 0  |
 
   # The owner ruled question 8 (defect D16) on 2026-11-30: `^` follows IEEE 754 `pow`, which is
-  # what `f32::powf` computes (handbook part 4) and what `runtime/` gives here, so the answer is
+  # what `f32::powf` computes (handbook part 4) and what the retired crate gave here, so it is
   # 1. `evaluate` special-cases these cells; `Math.pow` alone would give NaN.
   @OP-07
   Scenario Outline: 1 to a NaN or infinite power, and -1 to an infinite power, give 1

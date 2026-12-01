@@ -133,7 +133,7 @@ interpolate section was.
 | DELTA-26 | a `NaN` field and an infinite field under `delta` | IEEE 754 through the difference: `NaN − NaN` is `NaN`, `∞ − ∞` is `NaN`, `5 − ∞` is `−∞`, no error | delta.feature |
 | DELTA-27 | the sign of zero through the difference, each combination of `0` and `-0` as the field and as the snapshot | IEEE 754-2019 §6.3; at the rising edge the sign always dies: `x − x` is `+0` for either sign of `x` | delta.feature |
 | DELTA-28 | names that start like the keyword, and its other case: `deltaX`, `Delta` | ordinary names (§3.2) | delta.feature |
-| DELTA-29 | a record wider than the runtime's one-byte `LoadInput` index: enough blocks and fields | gap P3: the TypeScript side accepts any width; the Rust side cannot represent the index. The suite does not reach `runtime/`. No test in the tree | gap P3 |
+| DELTA-29 | a record wider than a one-byte `LoadInput` index: enough blocks and fields | n/a: closed with the crate (`retire-runtime`). `evaluate`, the verifier and the module take any width; only the retired crate had a one-byte index |
 | DELTA-30 | the same state drawn twice, with nothing else between | two different frames, by history — the cost the Decision states | delta.feature |
 | DELTA-31 | a `delta` fault beside an earlier stage's: a duplicate beside it, a parse error beside it, a cycle beside it | the earlier stage answers, as DIAG-22 and DIAG-23 rule; a cycle reports alone, and hides the resolve-stage fault | delta.feature |
 
@@ -188,12 +188,12 @@ block table and its five verify codes, the differential's frame-sequence mode, t
 | each excluded placement and operand gives a diagnostic that states the rule | DELTA-06, 08, 09 |
 | blocks update in dependency order within one frame | DELTA-13, 14 |
 | the warning, through a `let` or an output | n/a: vitest `delta: warning` (DELTA-16..19) |
-| `verify` rejects a table out of bounds or out of dependency order | n/a: `runtime/tests/runtime.rs`, `step_verify_rejects_*`; the codes are pinned there |
+| `verify` rejects a table out of bounds or out of dependency order | n/a: then the retired crate's `step_verify_rejects_*`; now `test/verify.test.ts`, `verify: tables` |
 | both compile results carry `warnings` | n/a: vitest `delta: warning` |
 | `reset()` turns every block off; `snapshots()` returns a copy of each on-block | n/a: vitest `delta: host` (DELTA-20..25) |
-| Rust `step` and `eval` give the frames of `examples/delta.moveby` | EX-10, `differential_delta` (generated) |
+| the retired crate's `step` and `eval` give the frames of `examples/delta.moveby` | EX-10, `differential_delta` (generated) |
 | a program with no `delta` gives the same bytecode and the same frames | n/a: vitest `delta: one block`; the whole prior suite, which stayed green |
-| no new instruction, no new runtime error, no dependency, `step` allocates nothing | n/a: `git diff runtime/src` shows no new `Op`, `EvalError` unchanged, `Cargo.toml` untouched |
+| no new instruction, no new runtime error, no dependency, `step` allocates nothing | n/a: the diff of the retired crate's sources showed no new `Op`, `EvalError` unchanged, its manifest untouched |
 | `npm run check` green at every phase | each phase's gate; the final gate in the change notes |
 
 **Gaps.** DELTA-29 is new (P3). INT-26, INT-45 and GAP-02..05 stand as they were; GAP-01
@@ -281,7 +281,7 @@ through the operators. No expected value was copied from a run of the code under
 first drafts were wrong and were corrected from the sources (see findings 1 and 2).
 
 **Coverage.** The §3 matrix, over every surface the plan touched — the compiler's read-set, the
-instance's cache and counts, the new sentence, the Rust walk and the differential:
+instance's cache and counts, the new sentence, the retired crate's walk and the differential:
 
 - §3.1 numbers: MEMO-01 and MEMO-12 (the sign of zero: a change in a slot, and a stored `-0`
   given back), MEMO-13 (the two infinities and `NaN` as slot values), MEMO-02 (`NaN` equals
@@ -328,7 +328,7 @@ instance's cache and counts, the new sentence, the Rust walk and the differentia
 | `PURE-01`..`08` stay green with no edit | the gate: `git diff 1e4d698 -- e2e/features/purity.feature` is empty |
 | `stats()`: a fresh record per leaf, three totals since `init`, no reset, `runs + skips` is the frames | MEMO-09..11, 14, 18, 23; a fresh copy: NA-12 |
 | phase 2: a changed leaf reads an unchanged leaf's stored value, and its `calls` do not rise | MEMO-11 |
-| phase 3: `Verified::reads` equals the TypeScript `reads` for every leaf of every example | NA-06 (`reads_<example>`); `runtime/tests/runtime.rs`, `reads_follow_calls_and_both_arms` |
+| phase 3: `Verified::reads` equals the TypeScript `reads` for every leaf of every example | NA-06 (`reads_<example>`) and the crate's `reads_follow_calls_and_both_arms`, both retired; now `read_set_mismatch` in `test/verify.test.ts` |
 | rows `MEMO-09`..`11` read the totals through one sentence; the vocabulary gains no other | MEMO-09..11; `vocabulary:check`: fourteen registrations |
 | `evaluate` keeps no state | NA-16; PURE-06, 07 |
 | the instructions do not change; the regenerated differential differs only by the `reads_*` tests | measured: 0 lines removed, 543 added |
@@ -352,7 +352,7 @@ own rows say "1 run"; it said the length check was "first, as today", and today'
 step (D18); and it asked which frame of `MEMO-07` goes stale when the walk keeps only the
 fall-through path, and the answer is none, because that row's slot sits on that path (finding 3).
 
-**Negative controls**, each put into `src/` or `runtime/src/` and then reverted; the three files
+**Negative controls**, each put into `src/` or into the retired crate's sources and then reverted; the three files
 matched their pre-control hashes after the last one. Each ran the whole suite and the vitest file.
 
 | fault | red |
@@ -363,7 +363,7 @@ matched their pre-control hashes after the last one. Each ran the whole suite an
 | the walk does not follow `Call` (`src/compile.ts`) | MEMO-04, 06, 08, 20, 21, PURE-06, PURE-08, a `WHEN` row; three vitest sweeps |
 | the seed covers changed leaves too (`src/evaluate.ts`) | PURE-01 (frame "c" holds the `o.v` of frame "b"), MEMO-04, 08, 20, 21, PURE-06, PURE-08, a `WHEN` row, DELTA-14; three vitest |
 | the seed removed (`src/evaluate.ts`) | MEMO-11 alone, on `calls` (2, expected 1); two vitest count tests |
-| the Rust walk ignores `Call` (`runtime/src/eval.rs`) | `reads_delta` (`[0, 1]` against `[0, 1, 2]`), `reads_scene`, and `reads_follow_calls_and_both_arms` |
+| the retired crate's walk ignores `Call` (its `eval.rs`) | `reads_delta` (`[0, 1]` against `[0, 1, 2]`), `reads_scene`, and `reads_follow_calls_and_both_arms` |
 | the totals sentence (`e2e/steps/checks.steps.ts`), kept in the suite | HARN-20: a wrong runs, a wrong skips, a wrong calls, and a path that is not a leaf, each `@must-fail` |
 
 **Test-design findings.**
@@ -390,9 +390,9 @@ matched their pre-control hashes after the last one. Each ran the whole suite an
    rows.
 
 **Faults seen in the tree, not caused by this change.** `docs/04-bytecode.md` §01 lists a
-`Program` of "three fields" with four, and without `outputs`, which `runtime/src/op.rs` has
+`Program` of "three fields" with four, and without `outputs`, which the retired crate's `op.rs` had
 carried since `state-to-outputs`. The README's Status counts were stale before this change, as
-the earlier walks recorded. `cargo test` stops at the first failing target, so a red
+the earlier walks recorded. The crate's test runner stopped at the first failing target, so a red
 differential hides the unit tests of that run; the control above ran the unit test on its own.
 
 ## Constant folding
@@ -446,7 +446,7 @@ named `fold:`. The rows are written phase by phase with the build, as the delta 
 | FOLD-39 | `snapshots()` after a dead `delta` arm, and for a block that never turns on | the snapshot of the rising edge, and none | n/a: no sentence reaches `snapshots()`. `test/compile.test.ts`, `fold: bindings` |
 | FOLD-40 | §3.5 depth: a chain of 300 calls with constant arguments; a diamond of 24 levels | compiles, and gives the value | n/a: a timing case. `test/compile.test.ts`, `fold: calls` |
 | FOLD-41 | §3.11 the limit of `1 * x`: a compound right operand (`1 * (x + y)`, `1 * -x`) | the `Mul` stays | n/a: a code shape. `test/compile.test.ts`, `fold: identities` |
-| FOLD-42 | the five identities on the Rust side, by bits | 0 mismatches on 1,000,016 values (rustc 1.94.1, 2026-11-30) | n/a: a one-off measurement, recorded on the board. IEEE 754 fixes the result of `*`, `/`, `-` and negation |
+| FOLD-42 | the five identities in the retired crate, by bits | 0 mismatches on 1,000,016 values (rustc 1.94.1, 2026-11-30) | n/a: a one-off measurement, recorded on the board. IEEE 754 fixes the result of `*`, `/`, `-` and negation |
 | FOLD-43 | §3.2 names: no row | — | n/a: the fold adds no name and reads no table keyed by a name. Its results are kept in an array, by callee and argument values |
 
 ### How the Constant-folding rows were derived
@@ -493,11 +493,11 @@ the compiler lowers:
 as `Push` values (`FOLD-03`, `04`, `19`, `20`); a constant through a `let`, an `interpolate`
 slot, a call and a constant output (`FOLD-08`, `09`, `11`, `13`, `14`, `29`, `30`, `33`–`35`);
 one arm for a known condition and no unreachable instruction (`FOLD-07`, `21`–`24`, `36`, and
-the Rust differential, which rejects an unreachable instruction); no `LoadLocal` for a binding of
+the retired crate's differential, which rejected an unreachable instruction); no `LoadLocal` for a binding of
 a constant (`FOLD-36`); a function with no caller leaves (`FOLD-36`); the five identities and the
 four forms that stay (`FOLD-15`–`17`, `39`, `41`); both paths over every example and over the
 differential's grid (`FOLD-38`); the table against the evaluator (`FOLD-37`); each value pinned
-before the fold is the same (`NUM-03` and `NUM-09`, green with no edit); the Rust runtime
+before the fold is the same (`NUM-03` and `NUM-09`, green with no edit); the retired crate
 verifies and runs the folded examples (the differential, 12 tests, and `FOLD-38`); no sentence
 added (the vocabulary is unchanged, 14 registrations). Each scenario carries one row id, and
 `npm run cases:check` reads both directions.
@@ -538,7 +538,7 @@ compared equal to its saved copy afterwards):
   wrong callee and on a wrong arity (a temporary test, since removed).
 - NC8, `FOLD-02` with `16777218` in place of `16777216`: the scenario fails with "value is
   16777216, expected 16777218".
-- NC9, NC5's fault through the Rust differential: six tests red, three examples rejected with
+- NC9, NC5's fault through the retired crate's differential: six tests red, three examples rejected with
   `height_mismatch`.
 - NC10, the look-ahead of `1 * x` widened to the quotient: red on `1 / x` — only once that case
   was in the test (finding 1).
@@ -586,6 +586,7 @@ compared equal to its saved copy afterwards):
 | IN-19 | an input's name is not a key of the frame | absent, beside a present output | inputs.feature |
 | IN-20 | the editor highlights, completes and hovers the new keywords | the sync test: every word literal of the Langium grammar is highlighted, hovered and completed | n/a: no sentence reads a TextMate rule or a hover table. `test/editor.test.ts`, `editor extension` |
 | IN-21 | every example gives the same `toWasm` bytes before and after the rename | the SHA-256 digest of each example's module bytes, recorded before the first edit at `6fc695d` (`test/fixtures/example-module-digests.json`) | n/a: no sentence reads a module. `test/compile.test.ts`, `rename: keywords` and `rename: api` |
+| IN-22 | `evaluate` on a flat record shorter than the program's: no number, one short of the dynamic inputs and the using inputs, one short of the snapshot slots; the full width as the control | `EvaluateError` with the stable code `input_too_short`; the full width gives a frame (`retire-runtime` OQ4, commitment 8) | inputs.feature |
 
 ## Nested inputs — groups of keys (`nested-inputs.md`, phase 1)
 
@@ -615,7 +616,7 @@ compared equal to its saved copy afterwards):
 - *Form cards (§2.1).* `dynamic { … }` / `using { … }` — grammar `InputField`/`InputGroup`
   (`src/moveby-lang.langium:94-101`), empty group refused at parse (NEST-08, IN-13's family);
   meaning: docs/02 §02, leaf order is the wire order, depth first; lowering: stage 1 flattens
-  to dotted leaf paths (NEST-09, vitest), the module and the Rust runtime see flat slots;
+  to dotted leaf paths (NEST-09, vitest), the module and the retired crate saw flat slots;
   result: no frame key (OUT-05); diagnostics: NEST-05, 06, 07, 14, IN-18; no new reserved word.
   `object = kind(args)` — grammar `CallKind` only, an argument is a literal or a path; a bare
   kind is refused at parse (OBJ-09), an expression argument too (DIAG-05); meaning: docs/02
@@ -671,7 +672,7 @@ compared equal to its saved copy afterwards):
 | every object kind is a call; a bare kind is a diagnostic | OBJ-01, 09; the argument check: DIAG-04, KIND-03 |
 | the manifest gives the number of each kind name | KIND-01; the manifest shape: vitest `kinds: calls` |
 | an argument can name a `using` leaf; `$args` holds its value | OBJ-04, 05, 06, KIND-02 |
-| the module and the Rust runtime see flat slots | NEST-10; the differential byte-identical |
+| the module and the retired crate see flat slots | NEST-10; the differential byte-identical |
 | a program without a group gives the same `toWasm` bytes as before | NEST-09 (bytecode, vitest); the module digests re-pinned at the phase-2 boundary (above) |
 | `draw` reads only the paths of the plan, once per frame | NEST-16 (vitest) |
 
@@ -764,7 +765,7 @@ and the WASM-03/NA citations; no row id moved.
 
 | id | case | expected | covered by |
 |----|------|----------|------------|
-| OP-01 | each arithmetic operator, `%` now among them, with the edges of `^`: a `-0` base, `NaN ^ 0`, an infinite power, overflow | its value; where `f32::powf` (part 4) and `Math.pow` agree. Each cell measured in `runtime/` 2026-11-30: the same value | operators.feature |
+| OP-01 | each arithmetic operator, `%` now among them, with the edges of `^`: a `-0` base, `NaN ^ 0`, an infinite power, overflow | its value; where `f32::powf` (part 4) and `Math.pow` agree. Each cell measured in the retired crate 2026-11-30: the same value | operators.feature |
 | OP-02 | precedence, associativity, grouping | handbook §05 | operators.feature |
 | OP-03 | five comparisons below, at and above, and with `NaN` | `1` or `0` | operators.feature |
 | OP-04 | `-0 == 0`, `NaN == NaN`, two values that round together | `1`, `0`, `1` | operators.feature |
@@ -772,7 +773,7 @@ and the WASM-03/NA citations; no row id moved.
 | OP-06 | an incomplete or unbalanced expression | a parse diagnostic | operators.feature |
 | OP-07 | `1 ^ NaN`, `1 ^ ±Infinity`, `-1 ^ ±Infinity` | `1` — IEEE `pow`; owner ruling 2026-11-30 (question 8 closed) | operators.feature |
 | OP-08 | five comparisons of `-0` with `0`, of the infinities, and with `NaN` | IEEE 754: `-0 == 0`, `NaN` unordered | operators.feature |
-| OP-09 | `^` in `runtime/` at the cells of OP-07 | n/a: the suite does not reach `runtime/`. Measured 2026-11-30 in a scratch copy: `1.0` for each — the value the owner ruled (question 8). No example has `^` with these operands, so the differential harness does not see it |
+| OP-09 | `^` in the retired crate at the cells of OP-07 | n/a: retired with the crate (`retire-runtime`). Measured 2026-11-30 in a scratch copy: `1.0` for each — the value the owner ruled (question 8) |
 | OP-10 | `%` at the edges of its definition: each sign of `a` and of `b`, `NaN` and both infinities through either operand, `x % 0`, `-0 % 3`, `5 % Infinity`, `-5 % Infinity`, `-1e-10 % 1`, the `f32` rounding edge `16777216 % 3` | the Euclidean remainder, always in `[0, |b|)`; the edge table of `.claude/tasks/mod-pi-tau.md`, measured against `f32::rem_euclid` 2026-11-30. No trap on a zero divisor (commitment 8) | operators.feature |
 | OP-11 | `%` beside every other operator | handbook §05 level 6: `7 % 4 * 2` is 6, `1 + 7 % 4` is 4, `17 % 10 % 4` is 3, `2x % 3` groups the product, `2^3 % 5` the power, `7 % 4 == 3` compares | operators.feature |
 | JUX-01 | a term next to a term | their product | operators.feature |
@@ -855,12 +856,12 @@ both proofs, both evaluators, the example:
 |-------------|------|
 | `a % b` parses at the level of `*` and `/`, left to right | OP-01, OP-11 |
 | `a % b` gives the Euclidean remainder, with the edge values | OP-10, EX-07 |
-| Rust and TS give the same bits on every pinned pair | n/a: the suite does not reach `runtime/`. The pairs are pinned in `test/compile.test.ts` (`operators: remainder`), and the regenerated differential sweeps the example (NA-06) |
+| the retired crate and TS give the same bits on every pinned pair | n/a: the suite did not reach the crate. The pairs are pinned in `test/compile.test.ts` (`operators: remainder`), and the regenerated differential sweeps the example (NA-06) |
 | `pi` and `tau` read as `0x40490FDB` and `0x40C90FDB` | CONST-01, CONST-02 |
 | each of the eight declaration sites rejects the names, with the rule | CONST-04 |
 | `examples/oscillate.moveby` holds both oscillators, and the differential sweeps them | EX-07, EX-08, EX-09 |
-| Proof B unchanged | n/a: `git diff runtime/src/verify.rs` shows one line, in Proof A's binary group |
-| no dependency, no allocation | n/a: `runtime/Cargo.toml` and the evaluator arrays untouched |
+| Proof B unchanged | n/a: the diff of the retired crate's `verify.rs` showed one line, in Proof A's binary group |
+| no dependency, no allocation | n/a: the retired crate's manifest and evaluator arrays untouched |
 | `npm run check` green at every phase | each phase's gate; the final gate in the change notes |
 
 **Gaps.** None new. INT-26, INT-45 and GAP-01..05 stand as they were.
@@ -869,7 +870,7 @@ both proofs, both evaluators, the example:
 not faults in the tree.
 
 **Disagreements.** None. The handbook, the plan and the code agree on every edge cell, including
-`-1e-10 % 1` giving `1`, where the Rust documentation and the fix branch agree by construction.
+`-1e-10 % 1` giving `1`, where the documentation of `rem_euclid` and the fix branch agree by construction.
 
 **Negative controls**, each put into `src/` or the tests and then reverted. `git status src/ test/`
 was clean after the last.
@@ -903,6 +904,7 @@ looser than the code before this change; the citations this change made wrong ar
 | BR-03 | a branch in a condition, an operand, an argument, an arm, a binding | its value | branches.feature |
 | BR-04 | branches between operands, taken and not | the operands stay in order | branches.feature |
 | BR-05 | a missing or extra part, or a bare `if` as an operand | a parse diagnostic | branches.feature |
+| BR-06 | a branchless blend `mix(a, b, step(edge, s))` beside `if s < edge then a else b`, below, at and above the edge, with values that are not exact in `f32` | the same value from each: `step` gives exactly `0` or `1`, and `mix` at those is `1·a + 0·b` or `0·a + 1·b`, exact in `f32` (handbook §06 `step`, `mix`; the test map of `retire-runtime`) | branches.feature |
 
 ## Interpolate
 
@@ -933,7 +935,7 @@ looser than the code before this change; the citations this change made wrong ar
 | INT-23 | a bound that reads an overridden output; readers before and after the source | the override, one value for each reader | interpolate.feature |
 | INT-24 | each spring just before `b` | at most 0.01% of the move left | interpolate.feature |
 | INT-25 | a curve helper or a frame slot in the frame | absent: the frame equals one whose outputs are the same numbers | interpolate.feature |
-| INT-26 | more frame slots or call depth than the verifier allows | gap P2: `compile` and `evaluate` accept the program, `runtime/` rejects it. No test for `interpolate` |
+| INT-26 | more frame slots or call depth than the verifier allows | n/a: the verifier has no size limit (`retire-runtime` OQ6), so `compile`, the verifier and `evaluate` accept it. The module's own bound is the depth bound, WASM-04 |
 | INT-27 | a curve clause that is not one name: a number, a dotted name, a list, two clauses, a call, an expression, a character outside `ID` | a parse or lexer diagnostic | interpolate.feature |
 | INT-28 | each reserved word as the curve | a parse diagnostic | interpolate.feature |
 | INT-29 | a curve clause beside a program name of the same spelling | the clause names the curve, the name keeps its value; a declared `wobly` is still no curve | interpolate.feature |
@@ -952,7 +954,7 @@ looser than the code before this change; the citations this change made wrong ar
 | INT-42 | infinite bounds, at and outside the ends, and inside an infinite range | the end value; inside, the value of the lowering | interpolate.feature |
 | INT-43 | an input at the infinite `a` of a range that is not empty; `+Infinity..+Infinity` at a finite input | `c` | interpolate.feature |
 | INT-44 | comments and line breaks between the form's tokens | ignored; a line comment can hide the curve clause | interpolate.feature |
-| INT-45 | `wobbly`, `stiff` and `noWobble` in the Rust runtime | gap P3: no program in `examples/` uses them, so the differential harness never runs them. One line per curve in `examples/interpolate.moveby` closes it |
+| INT-45 | `wobbly`, `stiff` and `noWobble` in the retired crate | n/a: retired with the crate (`retire-runtime`). The module runs every curve that a scenario of `interpolate.feature` names |
 | INT-46 | a curve helper in the manifest | n/a: no sentence reads the manifest. `test/compile.test.ts`, `interpolate: curves` |
 
 ### How the Interpolate rows were derived
@@ -1023,10 +1025,10 @@ not a name read: INT-29.
 | a nested form leaves the outer values | INT-07 |
 | an unknown curve is a diagnostic that names the curves | INT-14, INT-27, INT-28 |
 | a curve name stays a legal name | INT-15, INT-29 |
-| `runtime/src` does not change | n/a: `git diff runtime/src` |
+| the retired crate's sources do not change | n/a: their diff, then empty |
 | one helper per curve used | n/a: vitest `two uses of one curve emit one helper` |
 | no helper in the result or the manifest | INT-25, INT-46 |
-| the differential covers one linear and one spring form | EX-06, `scripts/differential.mjs`. INT-45 for the rest |
+| the differential covers one linear and one spring form | EX-06, and the differential harness, now retired. INT-45 for the rest |
 
 **Overlap with vitest** (§6). Both copies stay. The plan's phase gates name the vitest blocks
 `interpolate: linear` and `interpolate: curves`, so a removal would empty a gate, and that is the
@@ -1264,7 +1266,7 @@ empty after the last one.
    it does. The comment now names LIM-06.
 6. BIF-01 asserted `max(-0, 0)` and `min(0, -0)` with no source. The source is IEEE 754-2019
    §9.6, where `-0` is below `+0`: the D1 ruling chose that standard's `maximum`
-   (`.claude/tasks/wasm-backend.md`). Measured 2026-11-30: `runtime/` gives the same four values.
+   (`.claude/tasks/wasm-backend.md`). Measured 2026-11-30: the retired crate gave the same four values.
 
 **Traceability to the Requirements of `state-to-outputs`** (`.claude/tasks/state-to-outputs.md`,
 the plan that added outputs, objects, using inputs, reads and `WHEN`). No Requirement and no
@@ -1286,8 +1288,8 @@ Requirement.
 | a cycle through leaves names the cycle in source terms | DIAG-13, WHEN-12 |
 | the later of two holding `WHEN` blocks sets the value | WHEN-04 |
 | the manifest | n/a: NA-01 |
-| `runtime/` agrees with `evaluate` on every example | n/a: NA-06, `scripts/differential.mjs` |
-| the non-functional five (no new op, no dependency, `EvalError`, codes, the gate) | n/a: `git diff runtime/src`, `package.json`, `cargo test` |
+| the retired crate agrees with `evaluate` on every example | n/a: NA-06, retired |
+| the non-functional five (no new op, no dependency, `EvalError`, codes, the gate) | n/a: the diff of the retired crate, `package.json`, its test runner |
 
 The Requirements of `cucumber-e2e` describe the harness, not the language. HARN-01..19 and the
 gate hold them. None asks for a behaviour row.
@@ -1296,7 +1298,7 @@ gate hold them. None asks for a behaviour row.
 the handbook stands, and `evaluate` was repaired to match (D16). NUM-08 keeps its disagreement
 with handbook §09.
 
-**Defects.** D16 (OP-07 pinned, OP-09 n/a): `evaluate` and `runtime/` disagree on `^`. D15
+**Defects.** D16 (OP-07 pinned, OP-09 n/a): `evaluate` and the retired crate disagreed on `^`. D15
 (LIM-06) was repaired 2026-11-30; see the harness section below.
 
 **Faults seen in the tree, not caused by this change.**
@@ -1347,7 +1349,7 @@ span or a provider, so every row here is `n/a` and names the vitest block that o
 ### How the editor rows were derived
 
 **No language form was added or changed**, so §2.1 and §3.12 have no card: the grammar, the
-bytecode, the evaluator and `runtime/` are untouched, and the differential needed no
+bytecode, the evaluator and the retired crate are untouched, and the differential needed no
 regeneration — its 12 tests stayed green through every gate.
 
 The §3 matrix walk, per surface the RFC touched (`C` `F` `S` `T`):
@@ -1407,7 +1409,7 @@ found and stated; NC4, the manifest's `main` pointed back at the unbundled entry
 | WASM-01 | every example over 400 samples, and every scenario program of `delta.feature` and `memo.feature` over its own frames, through the module | the oracle's frames, bit for bit: `evaluate`, or a fresh `init().draw` for `delta` (plan Requirements) | n/a: no sentence compares the module with its oracle. The wasm run checks each scenario's own values on the module. `test/wasm.test.ts`, `every example agrees with its oracle on 400 samples`, `wasm: delta`, `wasm: skip unchanged leaves` |
 | WASM-02 | an output named `fill`, `init`, `reset` or `memory`; no output name among the exports | compiles, validates and draws (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: fields and arithmetic` |
 | WASM-03 | a short record; a missing using input | the `evaluate` message; `InitError` with code `using_missing` (commitment 8) | n/a: the steps always send every dynamic input, so no sentence draws a short record. On the wasm run, IN-05 and IN-06 reach the module's `using_missing`. `test/wasm.test.ts`, `wasm: dynamic inputs and branches`, `wasm: using inputs and objects` |
-| WASM-04 | a backward jump, a jump outside the `if/else` shape, a call cycle, each in hand-built bytecode; a legal call path over the stack bound | a throw (a compiler bug, §10); a diagnostic that names the path | n/a: no sentence builds bytecode or reads a `toWasm` result. `test/wasm.test.ts`, `wasm: state and branches`, `wasm: functions and reads` |
+| WASM-04 | a backward jump, a jump outside the `if/else` shape, a call cycle, each in hand-built bytecode; a legal call path over the stack bound | a diagnostic and no module: kind `verify` with the verifier's code (`backward_jump`, `call_graph_cycle`), `bad_branch_shape` for a sound jump outside the shape, `depth` with the path named (`retire-runtime` Requirements; commitment 8) | n/a: no sentence builds bytecode. `test/wasm.test.ts`, `wasm: dynamic inputs and branches`, `wasm: functions and reads`; `test/verify.test.ts`, `verify: guards` |
 | WASM-05 | the module: no import section, one memory that never grows, no `loop`, no `memory.grow`, every address a constant below the memory size | plan Requirements (non-functional) | n/a: no sentence reads a module. `test/wasm.test.ts`, `the module validates and has one memory that never grows`, `the module of every example has no import section`, `no module holds a loop or a memory.grow, and every address is a constant below the memory` |
 | WASM-06 | the host table: a round trip for every example; no `file:line`; a missing section or an unknown version | the same table; `LoadError` | n/a: no sentence reads a module. `test/wasm.test.ts`, `wasm: fields and arithmetic`, `wasm: using inputs and objects` |
 | WASM-07 | `$fill` runs a leaf only after `$init` or when a slot it reads changed bits: `+0` to `-0`, a host write into `in[]`, a rising edge that stores the old value again | the rules of `Instance.draw` (plan, What `$fill` does) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: skip unchanged leaves` |
@@ -1415,6 +1417,11 @@ found and stated; NC4, the manifest's `main` pointed back at the unbundled entry
 | WASM-09 | `snapshots()` on the module | the entries of `evaluate`, `{ index, values }`, the same index every frame (DELTA-21, DELTA-24) | n/a: no sentence reads a snapshot. `test/wasm.test.ts`, `wasm: delta` |
 | WASM-10 | a host that writes into `out[]`, the memo or the math tables | a later value changes, with no error. The module may not trap, so it cannot refuse the write; `README.md` states the contract | gap P3: by design nothing catches it. `test/wasm.test.ts`, `a leaf whose reads did not change is not run`, shows the effect |
 | WASM-11 | an engine whose stack is smaller than Node's, such as JavaScriptCore, on a program near the depth bound | the bound is half of Node's measured budget (owner, OQ12, OQ17): such an engine can trap during a frame | gap P2: an accepted cost. No engine but Node runs in the tree |
+| WASM-12 | 1,001 dynamic inputs; the twin of 1,000 | `toWasm` refuses with `too_many_params`, and gives no module; the twin draws its value: `$fill` takes the dynamic inputs, and the engine takes 1,000 parameters (WebAssembly JS API §8; `retire-runtime` Requirements; defect D19) | wasm-limits.feature |
+| WASM-13 | 1,001 using inputs; the twin of 1,000 | `too_many_params`; the twin draws its value: `$init` takes the using inputs (as WASM-12) | wasm-limits.feature |
+| WASM-14 | a `let` of 1,001 parameters, called with a dynamic argument; the twin of 1,000 | `too_many_params`; the twin draws its value (as WASM-12). With constant arguments only, the fold puts the body in place of the call | wasm-limits.feature |
+| WASM-15 | 50,000 leaves; a frame of 50,000 and of 2^32; the most locals, 50,000 | `too_many_locals` before anything is encoded, not `depth` and no encoder throw; 50,000 locals load (WebAssembly JS API §8: locals include the parameters) | n/a: a program of 50,000 leaves is a megabyte of text, and no source writes a frame. `test/wasm.test.ts`, `toWasm limits` |
+| WASM-16 | a function body over 7,654,321 bytes, and the longest under it | `body_too_long`; the longest loads (WebAssembly JS API §8) | n/a: the body needs about 2.5 million instructions, a program text of megabytes. `test/wasm.test.ts`, `toWasm limits`: 7,654,323 bytes refused, 7,654,317 bytes load |
 
 ### How the math and module rows were derived
 
@@ -1544,6 +1551,8 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-19 | an init failure with another code | fails | harness.feature |
 | HARN-20 | the totals sentence with a wrong number of runs, of skips, or of calls; and on a path that is not a leaf | fails: each number is compared on its own, and a path that is not a leaf fails and names the leaves | harness.feature |
 | HARN-21 | a check on a key that holds a dot: a wrong value of a field and of a property, absence of a present key, absence inside a dotted object that is not there | fails, and names the whole key | harness.feature |
+| HARN-22 | the module-refusal sentence on a program that `toWasm` builds, with another code, and with an empty code | fails, and names what `toWasm` gave | harness.feature |
+| HARN-23 | the short-record sentence on a record of the full width, with another code, and with an empty code | fails, and names what `evaluate` gave | harness.feature |
 
 A `draw` that throws also fails its step. After D15's repair (2026-11-30) the step ceiling is
 gone: a legal program's work grows with the path count of its call graph, so no fixed ceiling
@@ -1617,7 +1626,7 @@ fault a legal program can reach.
 | MOD-63 | a computed kind argument on the debug module | `$init` computes it; the same record and counts | n/a: no sentence reads a module. `test/modules.test.ts`, `modules: with` |
 | MOD-64 | `evaluate`, `Instance` and the module on one program of files, over frames | the same records | n/a: no sentence calls `evaluate`; the wasm run of this feature covers the module. `test/modules.test.ts`, `modules: the requirements no sentence states` |
 | MOD-65 | the compiler core | imports no file module | n/a: a property of the source. `test/modules.test.ts`, `modules: the requirements no sentence states` |
-| MOD-66 | no new instruction and no new proof | `runtime/src` unchanged | n/a: nothing to run in a scenario. the regenerated differential, green |
+| MOD-66 | no new instruction and no new proof | the retired crate's sources unchanged | n/a: nothing to run in a scenario. the regenerated differential, green |
 | MOD-67 | a program with no `import` and no `move` | the same module bytes as before | n/a: no sentence reads a module. `test/compile.test.ts`, `rename: keywords` |
 | MOD-68 | a named file too deep for the main stack | loads and compiles | n/a: the compile step gives no stack control. `test/modules.test.ts`, `modules: import` |
 | MOD-69 | a draw that leaves out a `dynamic` only a moved file reads | `dynamic_missing` | n/a: the draw step refuses a short table. `test/modules.test.ts`, `modules: the requirements no sentence states` |
@@ -1671,9 +1680,9 @@ name (no value, not callable: MOD-24). A child has no column for a parent's name
 - §3.8 stage order — MOD-47, MOD-48.
 - §3.9 result — MOD-11, MOD-21, MOD-27, MOD-43, MOD-51.
 - §3.10 values from values — MOD-11, MOD-17, MOD-20, MOD-23, MOD-49.
-- §3.11 two spellings — MOD-32, MOD-52, MOD-54, DIAG-17. The differential compares the Rust
-  runtime on `examples/` only, and no example is a program of files; the instruction set and
-  `runtime/src` are unchanged, so the harness gains no path (MOD-66).
+- §3.11 two spellings — MOD-32, MOD-52, MOD-54, DIAG-17. The differential compared the retired crate
+  on `examples/` only, and no example is a program of files; the instruction set and
+  the retired crate's sources are unchanged, so the harness gains no path (MOD-66).
 - §3.12 — the three words broke two scenarios that used them as names: INT-15 (`with`) and
   INT-31 (`move`). Both were renamed. DIAG-16 changed with the requirement. DIAG-01, 08, 17, 21
   and INT-09 gained the files their imports name. No example uses a new form.
@@ -1735,20 +1744,104 @@ or the module.
    target keeps one dot. A target of three names gives the parser's message (GAP-09).
 4. The plan names two first-dot splits in `e2e/`. A third limit was the `{path}` parameter type.
 
+## The verifier and the retired crate (`retire-runtime.md`)
+
+`retire-runtime` ported the crate's verifier to `src/verify.ts`, put it before `toWasm`, `init` and
+`evaluate`, gave a module's limits their own refusals, and deleted the crate. The suite starts from
+source, and the compiler writes no bytecode that the verifier refuses, so most of its rules are
+reached only by hand-built bytecode in vitest. The rows of the module limits are WASM-12..16, the
+short record of `evaluate` is IN-22, the blend that a test of the crate held is BR-06, and the two new
+sentences have HARN-22 and HARN-23.
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| VER-01 | hand-built bytecode that breaks a rule of Proof A, or of the operands: each of the fifteen codes, each from a baseline that passes | the rule's code, and no other (Part 5 §06; `retire-runtime` Requirements) | n/a: no sentence builds bytecode. `test/verify.test.ts`, `verify: proof A` |
+| VER-02 | a call cycle, an empty program, a bad output table, a bad block table, a block that reads its own or a later snapshot, also through a call; a chain of 100,000 functions | `call_graph_cycle`, `no_functions`, `output_*`, `block_*`; the chain passes and does not overflow the stack | n/a: no sentence builds bytecode. `test/verify.test.ts`, `verify: tables` |
+| VER-03 | a fact stated twice that disagrees: a read-set, a block slot, a `using` slot, the record width, a kind id, an input path, a `computed` argument | `read_set_mismatch`, `bad_slot`, `bad_kind_id`, `bad_input_path`, `output_*` (RFC, What the verifier refuses) | n/a: no sentence builds bytecode. `test/verify.test.ts`, `verify: fields` |
+| VER-04 | every program that the compiler writes, from the examples and from every scenario of this suite | accepted: no path newly refuses compiler output (RFC Requirements, non-functional). The suite's own runs on both backends pass with no value edited | n/a: a property of the whole corpus. `test/verify.test.ts`, `it accepts every program of the examples and the behaviour suite that compiles` (1,600 texts, 710 compile, 77 of many files) |
+| VER-05 | the three entry points on each hand-built fault | `toWasm` gives a diagnostic of kind `verify` with the code and does not throw; `init` and `evaluate` throw `VerifyError` with the code (OQ8) | n/a: no sentence builds bytecode. `test/verify.test.ts`, `verify: guards` |
+| VER-06 | an example with one value changed: an operand, an op name, a function field, a slot, a path | refused with a stable code, or runs to the end on `init`, `evaluate` and the module, with no other throw and no trap (RFC Requirements) | n/a: a sweep, 150 mutants per example. `test/verify.test.ts`, `an example with one changed instruction or field is refused, or it runs to the end`. Offline 2026-12-01: 18,000 mutants, 12,936 refused, 5,064 ran, 0 faults |
+| VER-07 | two faults at once: a verifier rule beside a module limit; a module limit beside a jump outside the branch shape | the verifier answers first, then the limit, then the shape (RFC, What only `toWasm` refuses) | n/a: no sentence builds bytecode. `test/verify.test.ts`, `the order of the refusals` |
+| VER-08 | a sound jump outside the shape the compiler writes for an `if` | `toWasm` gives `bad_branch_shape`; `evaluate` runs it | n/a: no sentence builds bytecode. `test/verify.test.ts`, `a forward jump outside the branch shape gives bad_branch_shape` |
+| VER-09 | a `.wasm` file from another source; bytecode a host changes after `init`; two input names swapped | not checked: the engine's validator is a foreign module's only check; the verifier reads the bytecode at `init`; a fact stated once cannot disagree (RFC Non-goals) | gap P3: non-goals of `retire-runtime`, accepted with OQ1 |
+| VER-10 | each of the 55 tests of the deleted crate | its fact is checked by a scenario or a vitest test, or it is dropped with the reason (size limits, bounds, the bit set) | n/a: `.claude/tasks/retire-runtime.md`, `## Test map` |
+| VER-11 | the first `draw` of a module with many leaves | 1.2 s at 10,000 leaves, 6.6 s at 20,000, 33.5 s at 30,000 (measured 2026-12-01, Node 22.23): the engine compiles `$fill`, which holds one local per leaf, on its first call. `toWasm` takes 93 ms to 278 ms | gap P3: no sentence states a time. Not caused by `retire-runtime`; found while measuring WASM-15 |
+
+### How the verifier rows were derived (`retire-runtime.md`, built 2026-12-01)
+
+**Sources.** Every expected value comes from the RFC (its rules and Requirements, settled by the
+owner in OQ1–OQ8), from the WebAssembly JavaScript Interface §8 for the three limits, and from the
+handbook for the values of WASM-12..14, IN-22 and BR-06. None comes from a run.
+
+**The four tables (§2).** No language form changed, so the form card, the stage order of the
+compiler and the name-resolution table have no new cell. The lifecycle gained one arrow before
+`init` and `toWasm`: a refusal by the verifier. Its cells are VER-05 (compile, then init or
+`toWasm` refused) and VER-04 (every compiled program passes).
+
+**The matrix (§3).** 3.1 numbers: the counts of the limits are integers, and each limit has the
+cell at it and one past it (1,000 and 1,001 parameters; 50,000 and 50,001 locals; 7,654,317 and
+7,654,323 bytes); IN-22 has 0, 1 and 2 of a width of 3, and the full width. 3.2 names: the tables
+of the verifier are a `Set`, a `Map` and `indexOf`, never a plain object, and `KNOWN` reads own
+keys only (`toString` is `unknown_op`, VER-01); the inherited-name scenarios of the suite (OUT-07..10,
+IN-10..12, OBJ-08, DELTA-25) now pass through the verifier on both backends. 3.3 syntax: no new
+syntax. 3.5 size: VER-02 (a chain of 100,000), WASM-12..16, VER-11. 3.6 host input: IN-22. 3.7
+lifecycle: VER-05. 3.8 stage order: VER-07. 3.9 the result: a refusal gives no module, and the
+step reads the code, not the message. 3.10, 3.11: the two paths are compared in vitest, not here
+(§3.11). 3.12: no new form.
+
+**Traceability.** RFC Requirements → rows:
+
+| requirement | rows |
+|-------------|------|
+| a distinct stable code per rule | VER-01..03; `each code is distinct` |
+| `toWasm`, `init` and `evaluate` verify first | VER-05, VER-07 |
+| every program the compiler writes is accepted | VER-04 |
+| one changed value: no other throw, no trap, no endless run | VER-06 |
+| a module rule gives a diagnostic and no module | WASM-12..16, VER-08 |
+| `input_too_short`; `EvaluateError` exported | IN-22, HARN-23 |
+| the crate and the harness deleted; no command of the crate in the gate | the phase 8 greps (RFC); `package.json` |
+| each test of the crate has a row in the map | VER-10 |
+| no value of a compiler-written program changes | every scenario, unedited, on both backends |
+
+**Defects.** None filed. D19 was repaired in phase 4, D1 closed with the crate in phase 8 (board).
+
+**Disagreements.** The handbook said "the twenty-five errors" against 27 codes in the crate; Part 5 now
+lists the 27 TypeScript codes. The RFC's two rules for `computed` arguments and its
+`bad_input_path` are the agent's reading of OQ7 (a): owner question 20.
+
+**Negative controls**, each put in and reverted, each red: the jump-to-itself case with `target <
+pc` (VER-01); `bj > bi` in the block order (VER-02); a computed argument blind to dynamic slots
+(VER-03); `MAX_LOCALS` + 1 (WASM-15: two tests); the verifier blinded to `bad_state_index` (three
+guard tests); `toWasm` without the verifier (VER-06's sweep, with untyped throws); a wrong code and
+a wrong value in `wasm-limits.feature`; the refusal sentence on a module that builds; a wrong code
+and the full width in IN-22; a wrong value in BR-06. The two new sentences each have three
+`@must-fail` scenarios (HARN-22, HARN-23).
+
+**Test-design findings.** The sweep of VER-06 did not go red when only `bad_state_index` was
+blinded: `read_set_mismatch` refuses the same mutants. A second control (the verifier removed from
+`toWasm`) shows the sweep can fail. The corpus helper asserts its own size, so a resolver that
+fails cannot shrink the corpus unseen. `math: the definition`, `each function stays under one
+unit…` took 4.2 s alone against vitest's 5 s default, and timed out once beside the new tests: it
+has an explicit 30 s limit now.
+
+**Faults seen in the tree that this change did not cause.** VER-11. Removing the root `dist/` line
+of `.gitignore` (the output of the deleted `build:wasm`) un-ignored the extension's bundle,
+`editors/vscode/dist/`; it is ignored by its own path now.
+
 ## Not reached by this suite
 
-The vocabulary is fourteen registrations. A case it cannot express stays out of Gherkin.
+The vocabulary is sixteen registrations. A case it cannot express stays out of Gherkin.
 
 | id | case | covered by |
 |----|------|------------|
 | NA-01 | the content of the manifest | n/a: no sentence reads it. `test/compile.test.ts`, `manifest` |
 | NA-02 | the missing name that `InitError` carries | n/a: only the code is read. `test/compile.test.ts`, `using inputs` |
 | NA-03 | `init` ignores a value that the program does not declare | n/a: the input step refuses unknown names. `test/compile.test.ts`, `using inputs` |
-| NA-04 | a record that is too short | n/a: the draw step always sends every field. `test/compile.test.ts`, `draw skips unchanged leaves`: a short record throws, also after a cached frame, and in a `delta` program it leaves the instance as it was (defect D18) |
+| NA-04 | a record that is too short, through `draw` | n/a: the draw step always sends every field; IN-22 sends a short record to `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves`: a short record throws, also after a cached frame, and in a `delta` program it leaves the instance as it was (defect D18) |
 | NA-05 | a cycle suppresses the later diagnostics | n/a: no sentence asserts that a message is missing. `test/compile.test.ts`, `no recursion` |
-| NA-06 | the Rust runtime gives the same values, and the same read-sets | n/a: nothing delivers bytecode to it. `scripts/differential.mjs`: `differential_<example>`, `reads_<example>` |
-| NA-07 | defect D1, `NaN` in Rust `max` and `min` | n/a: the suite does not reach `runtime/` |
-| NA-08 | the size ceilings of the verifier | n/a: `runtime/tests/runtime.rs` |
+| NA-06 | the retired crate gives the same values, and the same read-sets | n/a: retired with the crate (`retire-runtime`). The verifier compares each `reads` with its own walk (`read_set_mismatch`, `test/verify.test.ts`) |
+| NA-07 | defect D1, `NaN` in the retired crate's `max` and `min` | n/a: closed with the crate (`retire-runtime`). BIF-04 holds the rule on both backends |
+| NA-08 | the size ceilings of the verifier | n/a: the verifier has none (`retire-runtime` OQ6). The module's limits are WASM-12..16 |
 | NA-09 | a compile with no resolver, and a resolver that throws or returns a promise | n/a: the compile step always gives a resolver over the disk. `test/modules.test.ts`, `modules: import` |
 | NA-10 | concurrent `compileSource` calls | n/a: parsing is synchronous. Probed once, 200 calls, no cross-talk |
 | NA-11 | anything that needs input and output, an identity or a clock | n/a: a program is a pure function of its inputs |
@@ -1764,8 +1857,8 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | NA-13 | a host that writes into its state object between two draws, or into a frame it was given | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-14 | a state value that changes only below `f32` precision; an extra state value that changes | n/a: the state table rounds to `f32`, and sends exactly the declared fields. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-15 | `reset()` with the leaf cache: the change test is built after the snapshot step | n/a: no sentence resets an instance. `test/compile.test.ts`, `draw skips unchanged leaves` and `delta: host` |
-| NA-16 | `draw` against the stateless `evaluate`: 200 seeded frames of every example, bit for bit | n/a: no sentence calls `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves` and `draw reads stored leaves`. The Rust side is NA-06 |
-| NA-17 | the shape of `reads` on the bytecode: ascending, each once, through every call | n/a: no sentence reads bytecode. `test/compile.test.ts`, `leaf reads`; the Rust twin is NA-06 |
+| NA-16 | `draw` against the stateless `evaluate`: 200 seeded frames of every example, bit for bit | n/a: no sentence calls `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves` and `draw reads stored leaves`. |
+| NA-17 | the shape of `reads` on the bytecode: ascending, each once, through every call | n/a: no sentence reads bytecode. `test/compile.test.ts`, `leaf reads` |
 | NA-18 | `manifest.blocks`: each `delta` block's file index beside its `file:line`, in file order; `[]` with no block | n/a: no sentence reads the manifest. `test/compile.test.ts`, `the manifest maps each block's index to its file:line, in file order`; `test/wasm.test.ts`, `wasm: delta` |
 
 ## Open questions for the owner
@@ -1781,7 +1874,7 @@ Each of these is a **pinned** row, or a place where two sources disagree.
 6. INT-04: `interpolate` of a `NaN` input gives the output end `d`, so a fault in the input is hidden.
    Should it give `NaN`, like `max`, `min` and `clamp`?
 7. Closed 2026-11-30: D13 and D14 were repaired, and the handbook stands.
-8. Closed 2026-11-30: the owner ruled `1`. IEEE `pow` and `runtime/` stand; `evaluate`
+8. Closed 2026-11-30: the owner ruled `1`. IEEE `pow` and the retired crate stand; `evaluate`
    special-cases ±1 to a NaN or infinite power; OP-07 asserts `1`.
 9. MEMO-23: a `delta` block's condition enters a leaf it reads once per frame, and `calls`
    counts it, so `runs + calls` is the number of times a leaf's code ran. The plan defines
@@ -1810,3 +1903,6 @@ Each of these is a **pinned** row, or a place where two sources disagree.
     state the rule?
 19. `Manifest.blocks[].instance` is new: the prefix without its dot, and absent for a block of
     the root or of an unnamed move. Confirm the shape.
+20. `retire-runtime`: the agent read OQ7 (a) to cover the `computed` kind argument (its function
+    is in range, takes no parameter, and reads only `using` slots) and to add `bad_input_path`.
+    Confirm, or remove the rules.

@@ -50,45 +50,45 @@ something calls the program once per value and does the animation itself.
 
 ## 02 · The two halves, and the one artifact between them
 
-The project has two halves in two languages. One artifact passes between them: **bytecode**.
+The project has two halves, both in TypeScript. One artifact passes between them: **bytecode**.
 
 ```mermaid
 flowchart LR
   SRC["source.moveby"]:::ts
-  FE["front end<br/>TypeScript + Langium<br/>src/"]:::ts
-  BC(["bytecode<br/>code · funcs · record_width"]):::seam
-  RT["runtime<br/>Rust, no dependencies<br/>runtime/"]:::rs
-  OUT(["one f32"]):::seam
-  ST(["STATE record<br/>f32 per field"]):::seam
+  FE["front end<br/>Langium + compiler<br/>src/"]:::ts
+  BC(["bytecode<br/>code · funcs · outputs · recordWidth"]):::seam
+  VF["verifier<br/>src/verify.ts"]:::rs
+  EV["interpreter<br/>src/evaluate.ts"]:::rs
+  WM["module<br/>src/wasm.ts → .wasm"]:::rs
+  OUT(["one frame<br/>a record of outputs"]):::seam
 
-  SRC --> FE --> BC --> RT --> OUT
-  ST --> RT
+  SRC --> FE --> BC --> VF
+  VF --> EV --> OUT
+  VF --> WM --> OUT
 
   classDef ts fill:#e8eef7,stroke:#4a5a7a,color:#1b2330
   classDef rs fill:#f7ece4,stroke:#8a5a2a,color:#2a1a10
   classDef seam fill:#eef2e8,stroke:#3c6444,color:#17241a
 ```
 
-**Fig 1** The runtime never parses. The front end is the only parser in the project, which is why
-`runtime/Cargo.toml` can list no dependency outside the optional `wasm` feature.
-`src/index.ts:71` · `runtime/src/lib.rs:42`
+**Fig 1** The module holds no parser. The front end is the only parser in the project, which is
+why a module has no imports. `toWasm`, `init` and `evaluate` each run the verifier first.
 
 The seam matters more than the halves. A reader who treats this as one program will not understand
 why Part 5 exists.
 
-> ### Why the runtime re-checks what the compiler just produced
+> ### Why the verifier re-checks what the compiler just produced
 >
-> The compiler already rejects a recursive program by name (`src/compile.ts:151`). The runtime
-> then rejects it again, by cycle detection on the call graph (`runtime/src/verify.rs:344`). That
-> looks like duplicated work.
+> The compiler already rejects a recursive program by name. The verifier then rejects it again,
+> by cycle detection on the call graph (`src/verify.ts`). That looks like duplicated work.
 >
-> It is not. **Bytecode can reach the runtime without passing through the compiler.** It can come
-> from a file, from a network, or from an older version of the front end. The runtime's evaluator
-> indexes its arrays with no run-time guard, so a malformed program would read out of bounds.
+> It is not. **A `Bytecode` object can reach a path without passing through the compiler.** A
+> host can build one, keep one from an older version of the front end, or change one. The paths
+> trust what they run: a malformed program could trap the module, hang the interpreter, or give a
+> wrong value with no error.
 >
 > So the two layers have two different jobs. The compiler's checks serve the author and give good
-> messages. The runtime's proofs serve the machine and give a safety guarantee.
-> `src/compile.ts:151` · `runtime/src/verify.rs:108`
+> messages. The verifier serves the machine and gives a stable code.
 
 ---
 
@@ -106,31 +106,31 @@ flowchart TD
     C4 --> C5["link<br/>lay out · patch targets"]
   end
 
-  subgraph V["VERIFY — once per program load · THE TRUST BOUNDARY"]
+  subgraph V["VERIFY — before anything translates or runs · THE TRUST BOUNDARY"]
     direction LR
-    V1["Proof A<br/>operand stack, per function"] --> V2["Proof B<br/>frames + call depth, whole graph"]
-    V2 --> V3{{"Verified"}}
+    V1["Proof A<br/>operand stack, per function"] --> V2["Proof B<br/>acyclic call graph"]
+    V2 --> V3["the tables and the fields"]
   end
 
-  subgraph E["EVALUATE — once per call · allocates nothing"]
+  subgraph E["EVALUATE — once per frame"]
     direction LR
-    E1["3 fixed arrays"] --> E2["while pc < len<br/>match code[pc]"]
-    E2 --> E3["one f32"]
+    E1["the interpreter<br/>evaluate · init().draw"]
+    E2["the module<br/>$fill"]
   end
 
   C5 -->|bytecode| V1
-  V3 -->|"the only input eval accepts"| E1
+  V3 -->|"passes: evaluate, init, toWasm"| E1
+  V3 --> E2
 ```
 
-**Fig 2** `Verified` is a type that only `verify` can build, so holding one is the proof that
-evaluation is safe. The evaluator takes nothing else.
-`runtime/src/eval.rs:51` · `runtime/src/eval.rs:58`
+**Fig 2** `toWasm`, `init` and `evaluate` each run the verifier first, and a refusal is one
+stable code. `src/verify.ts` · `src/wasm.ts` · `src/evaluate.ts`
 
 | Band | Runs | Allocates | Takes untrusted input | Part |
 |------|------|-----------|-----------------------|------|
 | Compile | Once per source file | Freely | No. The author wrote the source. | [3](03-compiler.md) |
-| Verify | Once per program load | One `Vec` per function, then drops it | **Yes. This is the trust boundary.** | [5](05-verification.md) |
-| Evaluate | Once per call | **Nothing** | No. `Verified` already proved it. | [6](06-runtime.md) |
+| Verify | Before each `toWasm`, `init` and `evaluate` | One table per function, then drops it | **Yes. This is the trust boundary.** | [5](05-verification.md) |
+| Evaluate | Once per frame | The module: nothing, its memory is fixed | No. The verifier already passed it. | [6](06-runtime.md) |
 
 The middle band is the one a new reader will merge into the first. Keep it separate. It is the only
 band that assumes its input is hostile.
@@ -168,34 +168,28 @@ serves.
 
 ---
 
-## 05 · Values that live in two places
+## 05 · Values that live in several places
 
-The project is polyglot. Some facts are stated in both TypeScript and Rust. A silent second copy
-is the worst trap for a reader who traces by hand, so every duplicate is listed here.
+Some facts are stated in more than one file. A silent second copy is the worst trap for a reader
+who traces by hand, so every duplicate is listed here, with what catches a drift.
 
-| Value | Home A (TypeScript) | Home B (Rust) | Risk when they drift |
-|-------|---------------------|---------------|----------------------|
-| The instruction set | `src/compile.ts:37` | `runtime/src/op.rs:20` | A new instruction in one half only. The front end emits an instruction the runtime cannot read, and the failure is a decode error with no obvious cause. |
-| The twelve builtins and their arity | `src/compile.ts:84` | `runtime/src/eval.rs:149-221` | An arity that disagrees. The compiler accepts three arguments, the evaluator pops two, and every later value on the stack shifts. |
-| Evaluator semantics | `src/evaluate.ts:28` | `runtime/src/eval.rs:83` | The two give different numbers for the same program. The differential harness in Part 7 exists for this row. |
-| `step` and `mix` definitions | `src/evaluate.ts` (the `Step` and `Mix` arms) | `runtime/src/eval.rs:186` and `:194` | A boundary that moves from `<` to `<=`. Every program that uses `step` changes behaviour at one point. |
-| The `f32` width | `Math.fround`, `src/evaluate.ts:18` | `f32` throughout | The reference evaluator computes in `f64` and the two halves drift on every arithmetic result. |
+| Value | Homes | What catches a drift |
+|-------|-------|----------------------|
+| The instruction set | `Op` in `src/compile.ts`; its stack effect in `src/verify.ts`; its arm in `src/evaluate.ts`; its lowering in `src/wasm.ts` | `npx tsc --noEmit`, the first step of the gate: the verifier's table of names is a `Record` over every `op`, and each `switch` ends in a `never` arm |
+| Evaluator semantics | `src/evaluate.ts` and the lowering in `src/wasm.ts` | the behaviour suite on both backends, and the sweeps of `test/wasm.test.ts`, bit for bit |
+| `step` and `mix` definitions | the `Step` and `Mix` arms in `src/evaluate.ts` and in `src/wasm.ts` | BIF-01 and BIF-07 at their edges, on both backends |
+| The `f32` width | `Math.fround` in `src/evaluate.ts`; `f32` in the module | the same: every comparison of the two paths is exact |
+| A leaf's read-set | `reads` in the bytecode, from the compiler's walk; the verifier's own walk | `read_set_mismatch` |
 
-> ### The duplicate the differential harness does not catch
+> ### The duplicate a sweep over the examples does not catch
 >
-> Part 7 describes a harness that compiles every example, records what the TypeScript evaluator
-> returns, and checks the Rust runtime against it. That protects row 3 of the table above.
+> A mutation test once changed the `step` boundary of the retired crate from `x < edge` to
+> `x <= edge`. The sweep over the examples still passed, because no example used `step`. A unit
+> test caught it.
 >
-> **It does not protect row 4.** A mutation test changed the `step` boundary in
-> `runtime/src/eval.rs:186` from `x < edge` to `x <= edge`. The differential tests still passed.
-> The reason is simple: neither example program uses `step`.
->
-> The unit tests did catch it, at `runtime/tests/runtime.rs` in
-> `step_and_mix_keep_their_published_meaning`. So the protection is real, and it comes from the
-> unit test and not from the harness.
->
-> **The rule this gives:** the differential harness covers only what the examples exercise. An
-> instruction with no example needs a unit test that pins its published meaning.
+> **The rule this gives:** a sweep covers only what the examples exercise. An instruction with no
+> example needs a scenario that pins its published meaning. BIF-01 pins `step` on both sides of
+> its edge, on both backends.
 
 ---
 
@@ -215,23 +209,24 @@ flowchart TD
     CMP --> EV
   end
 
-  subgraph RS["Rust — the runtime"]
-    OP["runtime/src/op.rs<br/>31 instructions"]
-    VER["runtime/src/verify.rs<br/>Proof A + Proof B"]
-    RUN["runtime/src/eval.rs<br/>dispatch loop"]
-    OP --> VER --> RUN
+  subgraph RN["the paths"]
+    VER["src/verify.ts<br/>the verifier"]
+    WSM["src/wasm.ts<br/>toWasm + loadWasm"]
+    MTH["src/math.ts<br/>sin · cos · exp · pow"]
+    VER --> WSM
+    MTH --> WSM
   end
 
   subgraph T["Tests"]
-    FT["test/compile.test.ts<br/>69 tests"]
-    RTT["runtime/tests/runtime.rs<br/>35 tests"]
-    DIF["scripts/differential.mjs<br/>→ runtime/tests/differential.rs"]
+    FT["test/*.test.ts<br/>vitest"]
+    E2E["e2e/<br/>the behaviour suite, on both backends"]
   end
 
+  CMP --> VER
+  VER --> EV
   IDX --> FT
-  RUN --> RTT
-  EV --> DIF
-  DIF --> RTT
+  EV --> E2E
+  WSM --> E2E
 ```
 
 **Fig 3** `src/generated/**` is written by `npm run langium:generate` and is committed. An edit to
@@ -244,30 +239,29 @@ longer the source of truth. `langium-config.json:8` · `package.json:18`
 | `src/compile.ts` | 465 | AST | `Bytecode`, or a list of `Diagnostic` |
 | `src/index.ts` | 75 | source text | `CompileResult`. The only call a host needs. |
 | `src/evaluate.ts` | 173 | `Bytecode` + state | One number. A reference, not the shipped path. |
-| `runtime/src/op.rs` | 116 | — | The instruction set, `Func`, `Program` |
-| `runtime/src/verify.rs` | 405 | `Program` | `Bounds`, or a `VerifyError` |
-| `runtime/src/eval.rs` | 297 | `Verified` + state | One `f32` |
+| `src/verify.ts` | 666 | `Bytecode` | success, or one stable code |
+| `src/wasm.ts` | 2,584 | `Bytecode` | a `.wasm` module, or a diagnostic; and the loader |
+| `src/math.ts` | 1,714 | — | the language's `sin`, `cos`, `exp` and `pow` |
 
 ---
 
 ## 07 · The one open decision
 
 **The language has one number type.** The grammar declares one numeric terminal at
-`src/moveby-lang.langium:112`. The runtime uses `f32` throughout.
+`src/moveby-lang.langium:112`. `evaluate` and the module use `f32` throughout.
 
 A separate `int` type is **not** a small addition. It is a one-way door, and the owner decides it.
 
 | Option | What it costs | What it gives |
 |--------|---------------|---------------|
-| Keep one number type | No integer semantics. `1/3` is `0.333…`, never `0`. | The runtime stays free of trap paths. |
+| Keep one number type | No integer semantics. `1/3` is `0.333…`, never `0`. | The module stays free of trap paths. |
 | Add `int`, forbid integer division | Every arithmetic operation and literal changes. | No trap, and real integer semantics elsewhere. |
 | Add `int`, define division to return a value | The same change, plus a rule nobody expects (`1/0 = ?`). | No trap. |
 | Add `int`, prove the divisor is non-zero | The same change, plus a dataflow analysis in the compiler. | No trap, and no surprising rule. |
 
 The reason this is a door and not a window: **`f32` division by zero gives an infinity, but
 integer division traps.** In WebAssembly, `i32.div_s` traps on divide-by-zero and on
-`MIN / -1`. A trap is a panic on the evaluation path, and `CLAUDE.md` §10 commitment 8 forbids
-one.
+`MIN / -1`. A trap is an error during a frame, and `CLAUDE.md` §10 commitment 8 forbids one.
 
 The decision also fixes the value representation. One number type needs no tag. Two number types
 need a tag, or two separate instruction families.
@@ -279,8 +273,7 @@ upgrade path stays open.
 ---
 
 > Sources read for this part: `src/moveby-lang.langium`, `src/compile.ts`, `src/index.ts`,
-> `src/evaluate.ts`, `runtime/src/op.rs`, `runtime/src/verify.rs`, `runtime/src/eval.rs`,
-> `runtime/tests/runtime.rs`, `langium-config.json`, `package.json`, and `CLAUDE.md` §10. The
-> `step` mutation result in §05 was produced by changing `runtime/src/eval.rs:186` and running
-> `cargo test`. Line references point at the source as read on **2026-10-03**.
+> `src/evaluate.ts`, `src/verify.ts`, `src/wasm.ts`, `langium-config.json`, `package.json`, and
+> `CLAUDE.md` §10. §02, §03, §05 and §06 were rewritten on **2026-12-01**, when `retire-runtime`
+> retired the crate; the other line references point at the source as read on **2026-10-03**.
 > **Names and rules are stable. Line numbers move.**

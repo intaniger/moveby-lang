@@ -67,8 +67,10 @@ A `draw` that throws leaves the instance as it was. Instances share nothing with
 ## `toWasm`
 
 `toWasm(bytecode, options?)` returns `{ ok: true, bytes }` or `{ ok: false, diagnostic }`. It
-refuses a program whose chain of calls needs too much stack (`diagnostic.kind` is `'depth'`). Such a
-program still runs on `init`.
+refuses a program whose chain of calls needs too much stack (`diagnostic.kind` is `'depth'`), or
+that is over a limit of the WebAssembly engine (`'too_many_params'`, `'too_many_locals'`,
+`'body_too_long'`). Such a program still runs on `init`. Bytecode that breaks a rule of the
+verifier gives `diagnostic.kind === 'verify'` and a stable `diagnostic.code`.
 
 `loadWasm` compiles the module synchronously. That is fine in Node. In a browser, read
 [Loading the module yourself](loading-the-module.md).
@@ -77,7 +79,8 @@ program still runs on `init`.
 
 `evaluate(bytecode, record)` computes one frame and keeps nothing. Its input is **not** a nested
 object. It is a flat array: the `dynamic` inputs in declared order, then the `using` inputs. It checks
-only the length: a value that is not a number becomes `NaN`, with no error.
+only the length: a short array throws `EvaluateError` with `code: 'input_too_short'`, and a value
+that is not a number becomes `NaN`, with no error.
 
 Do not use it for a program with `delta`: such a program also needs the stored snapshot values in
 the array, and only an instance keeps them.

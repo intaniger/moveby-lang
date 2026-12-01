@@ -499,11 +499,12 @@ y(v) = exp(-4v) (cos(w v) + (4 / w) sin(w v))      w from the preset's stiffness
 The compiler writes one helper function for each spring curve a program uses, named
 `$spring_gentle` and so on. A helper is not an output, and no program can name it.
 
-> ### Two ceilings the compiler does not check
+> ### The size of an `interpolate`
 >
-> One `interpolate` takes six frame slots, of the 64 the runtime has. A spring adds one level to
-> the call depth, of 16. `compile` and `evaluate` accept a program past either ceiling. The Rust
-> verifier rejects it with `frame_overflow` or `call_depth_overflow`.
+> One `interpolate` takes six frame slots, and a spring adds one level to the call depth. The
+> verifier has no size limit, so `compile`, `evaluate` and `init` accept a program of any depth.
+> On the wasm path, `toWasm` refuses a call path deeper than its depth bound, with a diagnostic
+> (Part 6 §05).
 
 #### Porting from beat-lang
 
@@ -575,7 +576,7 @@ out field u = (time - 3) % 4 / 4
 
 `%` binds like `*` and `/`, from left to right, at the same level (`src/moveby-lang.langium:155`).
 Its value is the Euclidean remainder, `a - |b|·trunc(a / |b|)`, always in `[0, |b|)`. The value is
-computed the way Rust's `f32::rem_euclid` computes it.
+computed the way `f32::rem_euclid` computes it.
 
 A negative dividend is normal — a drive by scroll position, a negative phase — and it is where
 `%` differs from the remainder of C or JavaScript:
@@ -679,19 +680,19 @@ Six take one argument, three take two, two take three, and one takes four.
 | `exp(x)` | 1 | e to the power x | |
 | `max(a, b)` | 2 | the larger | |
 | `min(a, b)` | 2 | the smaller | |
-| `step(edge, x)` | 2 | `0.0` when `x < edge`, else `1.0` | `runtime/src/eval.rs` |
+| `step(edge, x)` | 2 | `0.0` when `x < edge`, else `1.0` | BIF-01 pins both sides of the edge |
 | `mix(a, b, t)` | 3 | `(1 - t) * a + t * b` | A linear blend. |
 | `clamp(x, lo, hi)` | 3 | `x` held inside `[lo, hi]` | |
 | `select(edge, x, a, b)` | 4 | `a` when `x < edge`, else `b` | |
 
-> ### `sign(0)` is zero, and the Rust standard library disagrees
+> ### `sign(0)` is zero, and a common library disagrees
 >
-> Rust's `f32::signum` returns `1.0` for positive zero. That is not the sign function this
-> language means, so `runtime/src/eval.rs` tests for zero first and returns `0.0`.
+> Some standard libraries return `1.0` for the sign of positive zero, `f32::signum` among them.
+> That is not the sign function this language means, so `src/evaluate.ts` and the module test for
+> zero first and return `0.0`.
 >
-> The test `sign_of_zero_is_zero` in `runtime/tests/runtime.rs` pins this. Without it a later
-> simplification to `x.signum()` would look correct and change every program that reads
-> `sign(0)`.
+> BIF-01 pins this on both backends. Without it a later simplification to a library sign would
+> look correct and change every program that reads `sign(0)`.
 
 ### `step`, `mix` and `select` encode a choice as arithmetic
 
@@ -747,8 +748,8 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 | Invariant | Where in the grammar | What enforces it |
 |-----------|----------------------|------------------|
 | **First-order** | No lambda rule exists. `Param` is a bare `name=ID` at `:117`. The only application form is `ID '(' args ')'` at `:170`. | The grammar cannot express a function value. The compiler also rejects a mention of a function name outside a call, in `resolveUnit`. |
-| **Strict** | Not in the grammar. There is no `lazy` form and no thunk syntax. | The evaluator. `runtime/src/eval.rs` evaluates operands before the operation. |
-| **No recursion** | Not in the grammar. The grammar cannot express the restriction. | Two layers: the compiler finds the cycle over the resolved call edges (`src/compile.ts:1205`), and `runtime/src/verify.rs` rejects it on the call graph. The compiler's check covers leaves and value reads, not only functions. |
+| **Strict** | Not in the grammar. There is no `lazy` form and no thunk syntax. | The evaluator. `src/evaluate.ts` and the module evaluate operands before the operation. |
+| **No recursion** | Not in the grammar. The grammar cannot express the restriction. | Two layers: the compiler finds the cycle over the resolved call edges (`src/compile.ts:1205`), and `src/verify.ts` rejects it on the call graph. The compiler's check covers leaves and value reads, not only functions. |
 | **Total branches** | `IfElse` at `:144` requires `'else' whenFalse=Expression`. There is no optional-else alternative. | The grammar. A missing `else` is a parse error. |
 
 > ### Two invariants the grammar cannot state
@@ -760,7 +761,7 @@ Part 1 §04 names four invariants. Each one is a specific absence or a specific 
 > a rule in `src/moveby-lang.langium` can see only one declaration at a time.
 >
 > So both live where they can be checked. This is why the compiler's cycle check exists, and why
-> `runtime/src/verify.rs` exists even though the compiler already checked. Part 1 §02 gives
+> `src/verify.ts` checks again even though the compiler already checked. Part 1 §02 gives
 > the reason for the second copy.
 
 ---
@@ -825,7 +826,7 @@ in it.
 ---
 
 > Sources read for this part: `src/moveby-lang.langium` in full, `src/compile.ts`, `src/evaluate.ts`,
-> `runtime/src/eval.rs`, `runtime/tests/runtime.rs`, and `examples/`. The precedence table in §05 was
+> and `examples/`. The precedence table in §05 was
 > derived from the delegation chain in the grammar, not from a comment. The `import` behaviour in
 > §10 was checked by reading which declaration types the compiler's collect stage filters for. Line
 > references point at the source as read on **2026-11-29**. **Names and rules are stable. Line

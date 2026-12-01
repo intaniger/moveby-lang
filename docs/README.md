@@ -17,9 +17,9 @@ recipe, and the roadmap.
 | 2 | [The language](02-language.md) | Grammar and surface syntax. Every form, and the four invariants that shape them. |
 | 3 | [The compiler](03-compiler.md) | **Compile band** — everything that happens once per source file. Five stages. |
 | 4 | [The bytecode](04-bytecode.md) | Reference. All 31 instructions, each with its stack effect and its two obligations. |
-| 5 | [Verification](05-verification.md) | **Verify band** — the trust boundary. Proof A and Proof B, in full. |
-| 6 | [The runtime](06-runtime.md) | **Evaluate band** — the dispatch loop. One pass, three fixed arrays, no allocation. |
-| 7 | [Testing](07-testing.md) | The gate, the hostile-program suite, and the differential harness. |
+| 5 | [Verification](05-verification.md) | **Verify band** — the trust boundary. Proof A, Proof B, the tables and the fields, in full. |
+| 6 | [The runtime](06-runtime.md) | **Evaluate band** — the module: `$init`, `$fill`, the memory, the host table, the module rules; and the interpreter. |
+| 7 | [Testing](07-testing.md) | The gate, the hostile-program suite, and the comparison of the two paths. |
 | 8 | [Recipes](08-recipes.md) | Add an instruction. The one change that touches every layer. |
 | 9 | [Roadmap](09-roadmap.md) | What is done. What is missing. What a full version needs. |
 
@@ -31,9 +31,9 @@ recipe, and the roadmap.
 set of functions. Evaluation of the entry function against one STATE record gives **one number**.
 The language has no strings, no collections, no effects, and no state between calls.
 
-The project has two halves. A Langium front end in TypeScript compiles source to bytecode. A Rust
-runtime verifies that bytecode and evaluates it. The runtime has no dependencies and allocates
-nothing per call.
+The project has two halves, both in TypeScript. A Langium front end compiles source to bytecode.
+A verifier checks that bytecode, and then the interpreter runs it, or `toWasm` writes a
+WebAssembly module that runs it. A module has no imports and a fixed memory.
 
 ---
 
@@ -45,7 +45,7 @@ nothing per call.
 | Add a builtin function | Part 4, then Part 8 |
 | Add an instruction | Part 8. It names every file in order. |
 | Change the grammar | Part 2, then Part 3 §03 |
-| Understand why a program was rejected | Part 5 §05 — the error table |
+| Understand why a program was rejected | Part 5 §06 — the code table |
 | Find out what is not built yet | Part 9 |
 | Run the tests | Part 7 §01 |
 
@@ -53,20 +53,20 @@ nothing per call.
 
 ## Three facts to carry into every part
 
-1. **The runtime never parses.** The front end is the only parser. This is what keeps the runtime
-   free of dependencies.
+1. **The module holds no parser.** The front end is the only parser. This is what keeps a module
+   free of imports.
 
-2. **Bytecode can arrive without passing through the compiler.** So the runtime re-proves every
-   safety property itself, in Part 5. The compiler's checks are for the author. The runtime's
-   proofs are for the machine.
+2. **Bytecode can arrive without passing through the compiler.** So the verifier re-checks every
+   safety property itself, in Part 5, before `toWasm`, `init` or `evaluate` uses it. The
+   compiler's checks are for the author. The verifier is for the machine. A `.wasm` file from
+   another source is not checked.
 
-3. **The project is polyglot, and some values live in two places.** Part 1 §05 lists every
-   duplicate and what breaks when the copies drift. Read that table before any change.
+3. **Some values live in several places.** Part 1 §05 lists every duplicate and what catches a
+   drift. Read that table before any change.
 
 ---
 
 > Sources read for this handbook: `src/moveby-lang.langium`, `src/compile.ts`, `src/evaluate.ts`,
-> `src/index.ts`, `runtime/src/op.rs`, `runtime/src/verify.rs`, `runtime/src/eval.rs`,
-> `runtime/tests/runtime.rs`, `test/compile.test.ts`, `scripts/differential.mjs`,
-> `package.json`, `runtime/Cargo.toml`, and `CLAUDE.md`. Line references point at the source as
-> read on **2026-10-03**. **Names and rules are stable. Line numbers move.**
+> `src/index.ts`, `src/verify.ts`, `src/wasm.ts`, `test/compile.test.ts`, `test/verify.test.ts`,
+> `package.json`, and `CLAUDE.md`. Line references point at the source as read on **2026-10-03**,
+> and in Parts 1, 5 and 6 on **2026-12-01**. **Names and rules are stable. Line numbers move.**

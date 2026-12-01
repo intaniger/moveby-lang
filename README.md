@@ -59,24 +59,24 @@ the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 | [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `delta`, `interpolate`, grammar, precedence, the twelve builtins |
 | [3 Compiler](docs/03-compiler.md) | the stages, the exact fold, frame layout, the diagnostic contract |
 | [4 Bytecode](docs/04-bytecode.md) | all 32 instructions, the block table, and their stack effects |
-| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the block-table check, the twenty-five error codes |
-| [6 Runtime](docs/06-runtime.md) | the dispatch loop, the snapshot step, a traced frame, the four guarantees |
-| [7 Testing](docs/07-testing.md) | the gate, the hostile suite, the differential harness |
+| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the tables, the fields, the twenty-seven codes |
+| [6 Runtime](docs/06-runtime.md) | the module: `$init`, `$fill`, the memory, the module rules; the snapshot step; the leaf cache |
+| [7 Testing](docs/07-testing.md) | the gate, the hostile suite, the two paths compared |
 | [8 Recipes](docs/08-recipes.md) | add an instruction, end to end |
 | [9 Roadmap](docs/09-roadmap.md) | done, missing, and the order to build it in |
 
 ## Why it looks like this
 
-Four properties are load-bearing. Each one buys a guarantee the runtime depends on.
+Four properties are load-bearing. Each one buys a guarantee the verifier and the paths depend on.
 
 | property | what it buys |
 |----------|--------------|
 | **first-order** — a function is never a value | every call is direct and saturated, so there is no closure to allocate; and implicit multiplication (`15exp(-x)`) is unambiguous, because application is always `f(a, b)` |
 | **strict** — call by value | the reading order is the evaluation order |
-| **no recursion** — the call graph is acyclic | the frame array can be sized at compile time |
+| **no recursion** — the call graph is acyclic | every run ends, and a module's stack use can be bounded |
 | **total branches** — every `if` has an `else` | both arms leave the stack at the same height |
 
-Breaking any of them invalidates a proof in `runtime/src/verify.rs`.
+Breaking any of them invalidates a proof in `src/verify.ts`.
 
 ## Layout
 
@@ -85,29 +85,26 @@ src/                     the compiler — Langium front end, TypeScript
   moveby-lang.langium           the grammar; the header states the invariants
   compile.ts             collect, resolve, acyclic, check, emit, link
   fold.ts                stage 5b: the exact fold — constants, dead code, five identities
-  evaluate.ts            a reference evaluator, plus init/draw for using inputs
+  verify.ts              the verifier: Proof A, Proof B, the tables, the fields
+  evaluate.ts            the interpreter: evaluate, and init/draw with the leaf cache
   math.ts                the definition of sin, cos, exp and pow: musl's f32 algorithms as one list
   wasm.ts                bytecode to one WebAssembly module per program, and its loader
   index.ts               parse + compile; the only call a host needs
   generated/             Langium output — committed, never hand-edited
-runtime/                 the runtime — Rust, no dependencies, compiles to WASM
-  src/op.rs              the instruction set
-  src/verify.rs          Proof A (operand stack) and Proof B (frames, call depth)
-  src/eval.rs            the dispatch loop, on three fixed arrays
 test/                    front-end tests
 e2e/                     behaviour scenarios (Cucumber), their steps and the case catalogue
-examples/                programs the differential harness sweeps
-scripts/differential.mjs generates a Rust test from the TS evaluator's output
+examples/                programs that test/wasm.test.ts sweeps on both paths
 ```
 
-The compiler and the runtime are deliberately separate processes with one artifact between
-them: bytecode. The runtime never parses, which is what lets it ship with no dependencies.
+The compiler and the paths that run a program are deliberately separate, with one artifact
+between them: bytecode. A module holds no parser, which is what lets it ship with no imports.
 
 ## The two proofs
 
-Bytecode can reach the runtime without passing through the compiler, so nothing is evaluated
-until both proofs pass. `Verified` cannot be built any other way, and the evaluator accepts
-nothing else — it indexes its arrays with no run-time guard, because the proofs are the guard.
+A `Bytecode` object can reach a path without passing through the compiler, so nothing is
+translated or evaluated until the verifier passes: `toWasm`, `init` and `evaluate` each run
+`verify` first, and a refusal is one stable code. The paths index with no run-time guard,
+because the verifier is the guard. A `.wasm` file from another source is not checked.
 
 **Proof A — the operand stack, per function.** A single accumulating scan over the instruction
 array is sound only for straight-line code: it assumes the next instruction always runs after
@@ -116,11 +113,15 @@ target* rather than accumulating. Two jumps to one target must agree. This is th
 WebAssembly validator applies at a block boundary, and it is sound here only because jumps are
 forward-only.
 
-**Proof B — frames and call depth.** Proof A bounds one function; it says nothing about how many
-frames are live at once. The language forbids recursion, so the call graph is acyclic — and
-`verify` is where that stops being a convention and becomes a checked fact. With no cycle the
-graph is a DAG, so the frame bound is the heaviest root-to-leaf path and the call-depth bound is
-the longest one.
+**Proof B — the call graph.** Proof A checks one function; it says nothing about the calls
+between functions. The language forbids recursion, so the call graph must be acyclic — and
+`verify` is where that stops being a convention and becomes a checked fact. With forward jumps
+and no cycle, every run ends, and `toWasm`'s depth bound can price the costliest path through the
+DAG.
+
+The verifier also checks each fact the bytecode states twice — a leaf's code and its read-set, a
+slot and its part of the record, a kind's id and the kind names — and refuses a disagreement with
+its own code (`docs/05-verification.md`).
 
 ## Getting started
 
@@ -133,16 +134,14 @@ npm run check                # every check — the gate
 | command | what it does |
 |---------|--------------|
 | `npm test` | front-end tests (vitest) |
-| `npm run test:runtime` | runtime tests (cargo) — needs no network and no npm |
 | `npm run test:e2e` | behaviour scenarios (Cucumber), on `evaluate` |
 | `npm run test:e2e:wasm` | the same scenarios on the WebAssembly module `toWasm` builds |
 | `npm run test:expected-failures` | each known defect and each harness trap still fails as stated |
 | `npm run cases:check` | the case catalogue and the scenarios agree |
 | `npm run vocabulary` | regenerate `e2e/VOCABULARY.md` from the step doc comments |
-| `npm run check` | all of the above and the runtime; the gate the lifecycle depends on |
+| `npm run check` | `tsc --noEmit` and all of the above; the gate the lifecycle depends on |
 | `npm run langium:generate` | regenerate the parser and AST from the grammar |
 | `npm run build` | generate, then compile TypeScript |
-| `npm run build:wasm` | compile the runtime to wasm — **builds, but exports nothing yet; see Status** |
 
 ### Behaviour scenarios
 
@@ -167,29 +166,18 @@ add a case, add a row to [`e2e/CASES.md`](e2e/CASES.md) and a scenario tagged wi
 row's id. `is` is exact in `f32`. `is about 404.175` allows half a unit of the last written digit,
 for `sin`, `cos`, `exp`, `pow` and `sqrt`. After a change to a step registration, run
 `npm run vocabulary`. The suite drives `src/` directly, so it needs no build, but a grammar edit
-still needs `npm run langium:generate` first. It does not reach the Rust runtime.
+still needs `npm run langium:generate` first.
 
 A scenario tagged `@bug` states the required behaviour for a known defect. `npm run test:e2e`
 leaves it out, and `npm run test:expected-failures` demands that it still fails.
 
-### The differential harness
+### The two paths
 
-There are two implementations of one instruction set, and two implementations of anything drift.
-`scripts/differential.mjs` compiles every example with the front end, records what the
-TypeScript evaluator returns, and writes those samples into a Rust test as literals.
-
-```bash
-npm run build && node scripts/differential.mjs && npm run test:runtime
-```
-
-It uses a relative tolerance rather than exact equality, for one stated reason: the arithmetic,
-comparison, branch and call instructions are bit-exact across both evaluators, but the
-transcendentals are not. The language defines `sin`, `cos`, `exp` and `pow` as musl's `f32`
-algorithms, written once as a list of exact operations in `src/math.ts`; `evaluate` runs that
-list, while Rust's `f32::cos` and its siblings use their own, so the two can differ in the last
-bit. The tolerance
-absorbs that and nothing larger — a wrong branch or a wrong frame slot moves the result by
-orders of magnitude.
+There are two implementations of one instruction set — the interpreter and the module — and two
+implementations of anything drift. The behaviour suite runs every scenario on both, and
+`test/wasm.test.ts` sweeps every example through both, bit for bit. Every comparison is exact:
+the arithmetic is IEEE in `f32` on both, and `sin`, `cos`, `exp` and `pow` run one list of exact
+operations from `src/math.ts` on both.
 
 ## A host of the WebAssembly module
 
@@ -219,32 +207,24 @@ this contract, which the module cannot enforce because it never traps:
 
 **The language has one number type.** Adding a separate `int` is a one-way door, and it is not
 settled: `f32` division by zero yields an infinity, but `i32.div_s` *traps*, so `int` would
-introduce a trap path into code that must not panic. `CLAUDE.md` §10 states the three available
+introduce a trap path into code that must not trap. `CLAUDE.md` §10 states the three available
 answers. Until one is chosen, the language stays single-type.
 
 ## Status
 
-A scaffold, and green: 142 front-end tests, 39 runtime tests, 4 differential tests, 1 doctest.
-The grammar, the compiler stages and the fold, both proofs, the evaluator and the differential harness
-are in place. A program states its results as outputs — fields and objects — with `using`
-values bound at init, dotted reads across outputs, `WHEN` overrides, and `delta f` in a
+Green: 511 vitest tests, 1,734 behaviour scenarios on each backend, 526 catalogue rows and 37
+expected failures (2026-12-01). The grammar, the compiler stages and the fold, programs of many
+files, the verifier, the interpreter, the WebAssembly module and its loader, and the editor
+extension are in place. A program states its results as outputs — fields and objects — with
+`using` values bound at init, dotted reads across outputs, `WHEN` overrides, and `delta f` in a
 block value: the change of a dynamic input since the block turned on, with the snapshot table
 held by the instance; `compileSource` returns a manifest beside the bytecode and a `warnings`
 list on every result.
 
-**The one real gap is the seam between the two halves.** The compiler emits a TypeScript
-object; the runtime consumes a Rust struct; nothing serialises between them. Today the only
-bridge is `scripts/differential.mjs`, which writes Rust *source literals* — fine as a test, not
-a delivery mechanism. So `npm run build:wasm` compiles (362 bytes) but exports nothing, because
-the crate carries no `#[wasm_bindgen]` surface yet.
+A compiled program reaches a host as a `.wasm` module with its host table, so no bytecode wire
+format is needed for delivery. What is open:
 
-Three things follow from that, in order:
-
-1. **A bytecode wire format**, with a writer in the compiler and a reader in the runtime. The
-   reader is untrusted input, so it runs both proofs before anything is evaluated — that is
-   already what `Verified::new` requires.
-2. **The `#[wasm_bindgen]` surface**: load bytes, run both proofs, evaluate against a STATE
-   record written into linear memory once per call.
-3. **A CLI** to compile a `.moveby` file to that format.
-
-Not started, and not needed to evaluate the design: no language server.
+1. **A check of a `.wasm` file from another source.** The verifier reads bytecode, and a module
+   from elsewhere has only the engine's validator.
+2. **A CLI** to compile a `.moveby` file to a module.
+3. **A bytecode wire format**, only for a host that wants bytecode rather than a module.

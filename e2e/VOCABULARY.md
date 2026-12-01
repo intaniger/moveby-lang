@@ -19,10 +19,12 @@ A table form takes `| name | value |` rows.
 | `When the program is initialised with using:` | Initialises the compiled program with the using inputs of the table, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:84` |
 | `When frame {string} is drawn` | Draws one frame of a program that declares no dynamic input, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:100` |
 | `When frame {string} is drawn with dynamic:` | Draws one frame with the dynamic inputs of the table, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:109` |
-| `Then compilation fails with {string}` | Checks that one diagnostic message contains the text. | failure | failure.asserted | `e2e/steps/checks.steps.ts:27` |
-| `Then initialisation fails with code {string}` | Checks the stable code of the init error. | failure | failure.asserted | `e2e/steps/checks.steps.ts:41` |
-| `Then in frame {string}, {path} is {literal}` | Checks one value exactly: numbers as `f32`, `NaN` equals `NaN`, `-0` differs from `0`. | frames[name] | - | `e2e/steps/checks.steps.ts:51` |
-| `Then in frame {string}, {path} is about {f32}` | Checks one number within half a unit of the last written digit. | frames[name] | - | `e2e/steps/checks.steps.ts:67` |
-| `Then in frame {string}, {path} is absent` | Checks that the frame holds no such key. For `object.key`, the object must exist. | frames[name] | - | `e2e/steps/checks.steps.ts:83` |
-| `Then frames {string} and {string} are equal` | Checks that two frames have the same keys and, by the exact rule, the same values. | frames[a], frames[b] | - | `e2e/steps/checks.steps.ts:101` |
-| `Then {path} has {int} run(s), {int} skip(s) and {int} call(s)` | Checks the three totals of one leaf since init: its runs, its skips and its calls. | instance | - | `e2e/steps/checks.steps.ts:113` |
+| `Then compilation fails with {string}` | Checks that one diagnostic message contains the text. | failure | failure.asserted | `e2e/steps/checks.steps.ts:28` |
+| `Then the module is refused with code {string}` | Builds the module of the compiled program with `toWasm` itself, and checks the code of its refusal. The same on both backends. | compiled | - | `e2e/steps/checks.steps.ts:42` |
+| `Then evaluate on a record of {int} number(s) fails with code {string}` | Calls `evaluate` on a flat record of the full width, which must give a frame, then on a record of that many zeros, and checks the code of the error. | compiled | - | `e2e/steps/checks.steps.ts:57` |
+| `Then initialisation fails with code {string}` | Checks the stable code of the init error. | failure | failure.asserted | `e2e/steps/checks.steps.ts:80` |
+| `Then in frame {string}, {path} is {literal}` | Checks one value exactly: numbers as `f32`, `NaN` equals `NaN`, `-0` differs from `0`. | frames[name] | - | `e2e/steps/checks.steps.ts:90` |
+| `Then in frame {string}, {path} is about {f32}` | Checks one number within half a unit of the last written digit. | frames[name] | - | `e2e/steps/checks.steps.ts:106` |
+| `Then in frame {string}, {path} is absent` | Checks that the frame holds no such key. For `object.key`, the object must exist. | frames[name] | - | `e2e/steps/checks.steps.ts:122` |
+| `Then frames {string} and {string} are equal` | Checks that two frames have the same keys and, by the exact rule, the same values. | frames[a], frames[b] | - | `e2e/steps/checks.steps.ts:140` |
+| `Then {path} has {int} run(s), {int} skip(s) and {int} call(s)` | Checks the three totals of one leaf since init: its runs, its skips and its calls. | instance | - | `e2e/steps/checks.steps.ts:152` |

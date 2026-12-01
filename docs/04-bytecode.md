@@ -28,42 +28,45 @@ reference. Read §01 and §02 first, then use the tables.
 
 ## 01 · The shape of a program
 
-Three fields. `runtime/src/op.rs:111`
+`Bytecode`, in `src/compile.ts`. The fields that a path reads:
 
-```rust
-pub struct Program {
-    pub code: Vec<Op>,        // one flat array, every function concatenated
-    pub funcs: Vec<Func>,     // funcs[0] is the entry point
-    pub blocks: Vec<Block>,   // the WHEN blocks that use `delta`, in step order
-    pub record_width: u8,      // width of the whole input record
+```ts
+interface Bytecode {
+    code: Op[];               // one flat array, every function concatenated
+    funcs: Func[];            // each output names its own leaf function
+    recordWidth: number;      // width of the whole input record
+    dynamicFields: string[];  // the dynamic input paths, in slot order
+    usingInputs: string[];    // the using input paths, in the slots after them
+    blocks: BlockEntry[];     // the WHEN blocks that use `delta`, in step order
+    outputs: OutputEntry[];   // each field, and each object with its leaves and its kind
 }
 
-pub struct Func {             // runtime/src/op.rs:91
-    pub entry: u32,           // index into `code` of the first instruction
-    pub len: u32,             // instruction count, including the trailing Ret
-    pub arity: u8,            // parameter count
-    pub frame: u8,            // frame slots: parameters first, then locals
+interface Func {
+    name: string;
+    entry: number;            // index into `code` of the first instruction
+    len: number;              // instruction count, including the trailing Ret
+    arity: number;            // parameter count
+    frame: number;            // frame slots: parameters first, then locals
 }
 
-pub struct Block {            // runtime/src/op.rs
-    pub cond: u32,            // index into `funcs` of the block's condition function
-    pub pairs: Vec<(u8, u8)>, // (field slot, snapshot slot), one per field the block names
+interface BlockEntry {
+    cond: number;             // index into `funcs` of the block's condition function
+    at: string; when: number; // the block's line and file index
+    fields: { name: string; slot: number; snap: number }[];  // one per field the block names
 }
 ```
 
-`record_width` is the width of the whole record: the dynamic inputs, then the using inputs,
-then the snapshot slots of `blocks`. A program with no `delta` has `blocks: vec![]` and a
-record exactly as wide as before. The host that runs one holds the snapshot values between
-frames and hands them to `Verified::step` (Part 6 §03).
+`recordWidth` is the width of the whole record: the dynamic inputs, then the using inputs, then
+the snapshot slots of `blocks`. A program with no `delta` has `blocks: []`. The instance holds the
+snapshot values between frames (Part 6 §09).
 
-**The read-set of a leaf.** Each output value is one leaf function. The TypeScript
-`Bytecode.outputs` table gives each leaf a `reads` array: every slot of the input record the
-leaf can read, in ascending order and each once. A leaf reads the record only through
-`LoadInput`, so the set holds the slots in its own code and in the code of every function it
-calls, through any depth and in either arm of every branch. The compiler derives it from the
-linked code, after stage 6, and the instance uses it to skip a leaf whose inputs did not
-change (Part 6 §10). The Rust runtime derives the same set from a verified program,
-`Verified::reads`; the differential harness holds the two together (Part 7 §03).
+**The read-set of a leaf.** Each output value is one leaf function. The output table gives each
+leaf a `reads` array: every slot of the input record the leaf can read, in ascending order and
+each once. A leaf reads the record only through `LoadInput`, so the set holds the slots in its own
+code and in the code of every function it calls, through any depth and in either arm of every
+branch. The compiler derives it from the linked code, after stage 6, and the instance uses it to
+skip a leaf whose inputs did not change (Part 6 §10). The verifier walks the code itself and
+refuses a `reads` that differs (`read_set_mismatch`, Part 5 §05).
 
 ```
    code: one flat array. `funcs` carves it into windows.
@@ -82,74 +85,71 @@ Two conventions carry weight.
 
 | Convention | Why | What breaks if ignored |
 |------------|-----|------------------------|
-| `funcs[0]` is the entry point | `runtime/src/eval.rs:91` starts at `p.funcs[0].entry` | The program runs the wrong function, silently |
+| An output names its leaf by index into `funcs` | `src/evaluate.ts` and `$fill` start each leaf at `funcs[func].entry` | A wrong index runs the wrong function; the verifier refuses one past the table (`output_out_of_range`) |
 | Every target is an **absolute index** into `code`, not an offset | One addressing mode, so `verify` needs no offset arithmetic | A target computed as an offset points into a different function |
 
 ---
 
-## 02 · The two obligations every instruction carries
+## 02 · The obligations every instruction carries
 
-Adding an instruction is not a one-file change. Each variant owes its stack effect in **two**
-places, and they must agree.
+Adding an instruction is not a one-file change. Each member of `Op` owes its stack effect to the
+verifier, an arm to the interpreter, and a lowering to the module, and they must agree.
 
 ```mermaid
 flowchart TD
-  OP["<b>runtime/src/op.rs:20</b><br/>the variant"]
-  PA["<b>runtime/src/verify.rs:178</b><br/>verify_func — Proof A<br/><i>the compile-time prover</i>"]
-  EV["<b>runtime/src/eval.rs:93</b><br/>the dispatch loop<br/><i>no index guard</i>"]
-  TS["<b>src/compile.ts:37</b><br/>the TypeScript mirror"]
-  REF["<b>src/evaluate.ts:28</b><br/>the reference evaluator"]
+  OP["<b>src/compile.ts</b><br/>the Op type"]
+  PA["<b>src/verify.ts</b><br/>KNOWN + proofA<br/><i>the stack effect</i>"]
+  EV["<b>src/evaluate.ts</b><br/>runLeaf<br/><i>the interpreter</i>"]
+  WM["<b>src/wasm.ts</b><br/>translateFunc<br/><i>the module</i>"]
 
-  OP -->|"exhaustive match<br/>⇒ COMPILE ERROR"| PA
-  OP -->|"exhaustive match<br/>⇒ COMPILE ERROR"| EV
-  OP -.->|"no compiler help<br/>⇒ SILENT DRIFT"| TS
-  TS -.->|"no compiler help<br/>⇒ SILENT DRIFT"| REF
-
-  PA -->|"proves the indices<br/>eval does not check"| EV
+  OP -->|"Record over every op + never arm<br/>⇒ TYPE ERROR"| PA
+  OP -->|"never arm<br/>⇒ TYPE ERROR"| EV
+  OP -->|"never arm<br/>⇒ TYPE ERROR"| WM
+  PA -->|"proves the indices<br/>the paths do not check"| EV
+  PA --> WM
 ```
 
-**Fig 1** The two Rust obligations are enforced by the compiler. The two TypeScript ones are not.
-The dotted edges are where an instruction goes missing in practice.
-`runtime/src/op.rs:20` · `runtime/src/verify.rs:178`
+**Fig 1** Each obligation is enforced by `npx tsc --noEmit`, the first step of `npm run check`.
+What no type can enforce is that the interpreter and the module compute the same bits: the
+behaviour suite on both backends and the sweeps of `test/wasm.test.ts` hold that.
 
-> ### The match arms are exhaustive on purpose
+> ### No `default` arm accepts
 >
-> `runtime/src/verify.rs:178` and `runtime/src/eval.rs:93` both match `Op` with **no `_`
-> wildcard**.
+> The verifier's table of instruction names is a `Record` over every `op`, and each `switch` over
+> `Op` in `src/verify.ts`, `src/evaluate.ts` and `src/wasm.ts` ends in a `never` arm.
 >
-> A wildcard would be shorter. It would also mean a new instruction compiles, verifies with the
-> wrong stack effect, and evaluates as a no-op. The proof would then be wrong rather than absent,
-> which is worse.
+> A `default` would be shorter. It would also mean a new instruction verifies with no stack
+> effect and evaluates as a no-op. The proof would then be wrong rather than absent, which is
+> worse.
 >
-> So the missing wildcard is the mechanism. Add a variant to `runtime/src/op.rs` and `cargo
-> build` fails in both files until both are answered. Keep it that way.
->
-> `CLAUDE.md` §10 records this under Craft rules. Part 8 is the recipe that walks it.
+> So the `never` arm is the mechanism. Add a member to `Op` and `tsc` fails in each file until it
+> is answered. Keep it that way. `CLAUDE.md` §10 records this under Craft rules. Part 8 is the
+> recipe that walks it.
 
 ### `Call` is the one to be careful with
 
-Its stack effect is **pop `arity`, push 1**. `runtime/src/verify.rs:318`
+Its stack effect is **pop `arity`, push 1**. `src/verify.ts` (the `Call` arm of `proofA`)
 
-That is correct **only because Proof B accounts for the callee's frame separately**. Proof A
-treats a call as a single instruction and never looks inside the callee. Part 5 §03 holds the
-other half.
+That is correct **only because every callee is checked on its own**: Proof A requires each
+function's `Ret` to find exactly one value, and Proof B requires the call graph to have no cycle.
+Proof A treats a call as a single instruction and never looks inside the callee.
 
-Write that sentence next to any change to `Call`, or the two provers drift apart.
+Write that sentence next to any change to `Call`, or the proof and the paths drift apart.
 
 ---
 
 ## 03 · Operands
 
-| Instruction | Immediate | Stack effect | Reads | Line |
+| Instruction | Immediate | Stack effect | Reads | Where |
 |-------------|-----------|--------------|-------|------|
-| `Push(f32)` | the literal | +1 | — | `runtime/src/op.rs:23` |
-| `LoadInput(u8)` | field index | +1 | `state[i]` | `runtime/src/op.rs:25` |
-| `LoadLocal(u8)` | frame slot | +1 | `frame[fp + i]` | `runtime/src/op.rs:27` |
-| `StoreLocal(u8)` | frame slot | −1 | pops into `frame[fp + i]` | `runtime/src/op.rs:29` |
+| `Push(value)` | the literal, rounded to `f32` | +1 | — | `Op` |
+| `LoadInput(index)` | field index | +1 | `state[i]` | `Op` |
+| `LoadLocal(index)` | frame slot | +1 | `frame[fp + i]` | `Op` |
+| `StoreLocal(index)` | frame slot | −1 | pops into `frame[fp + i]` | `Op` |
 
-`LoadInput` and `LoadLocal` both read an array the evaluator does not bounds-check. Proof A checks
-the index against `record_width` and against the function's `frame`.
-`runtime/src/verify.rs:233` · `runtime/src/verify.rs:239`
+`LoadInput` and `LoadLocal` both read an array that no path bounds-checks: the record in the
+module's memory, the frame in the interpreter. Proof A checks the index against `recordWidth` and
+against the function's `frame` (`bad_state_index`, `bad_local_index`).
 
 ---
 
@@ -157,40 +157,40 @@ the index against `record_width` and against the function's `frame`.
 
 Seven instructions. All consume from the top of the stack.
 
-| Instruction | Stack effect | Meaning | Line |
+| Instruction | Stack effect | Meaning | Where |
 |-------------|--------------|---------|------|
-| `Add` `Sub` `Mul` `Div` | −1 | the two operands, in postfix order | `runtime/src/op.rs:32-35` |
-| `Mod` | −1 | the Euclidean remainder, `f32::rem_euclid`. The surface spells it `%`; `x % 0` gives `NaN`, no trap. | `runtime/src/op.rs:37` |
-| `Pow` | −1 | The surface spells it `^`. The language defines it as musl's `powf`, written as a list of exact operations in `src/math.ts`; `evaluate` runs that list, and `toWasm` encodes it into the module. The Rust runtime calls `f32::powf`, so it can differ in the last bit. | `runtime/src/op.rs:39` |
-| `Neg` | 0 | rewrites the top in place | `runtime/src/op.rs:40` |
+| `Add` `Sub` `Mul` `Div` | −1 | the two operands, in postfix order | `Op` |
+| `Mod` | −1 | the Euclidean remainder, `f32::rem_euclid`. The surface spells it `%`; `x % 0` gives `NaN`, no trap. | `Op` |
+| `Pow` | −1 | The surface spells it `^`. The language defines it as musl's `powf`, written as a list of exact operations in `src/math.ts`; `evaluate` runs that list, and `toWasm` encodes it into the module, so the two give the same bits. | `Op` |
+| `Neg` | 0 | rewrites the top in place | `Op` |
 
 > ### `Div` by zero does not trap, and that is why the language has one number type
 >
-> `runtime/src/eval.rs:133` divides two `f32` values. Division by zero gives an infinity, and
-> the program continues.
+> The `Div` arm divides two `f32` values. Division by zero gives an infinity, and the program
+> continues.
 >
 > That is an IEEE-754 property, not a check. There is no guard in the evaluator and none is
 > needed.
 >
 > **Integer division is different.** In WebAssembly, `i32.div_s` *traps* on divide-by-zero and on
-> `MIN / -1`. A trap is a panic on the evaluation path.
+> `MIN / -1`. A trap is an error during a frame.
 >
-> So adding an `int` type would introduce a trap path into code that must not panic. Part 1 §07
+> So adding an `int` type would introduce a trap path into code that must not trap. Part 1 §07
 > states the open decision and the three answers to it. This instruction is where the cost lands.
 
 ---
 
 ## 05 · The twelve builtins
 
-| Instruction | Arity | Stack effect | Definition | Line |
+| Instruction | Arity | Stack effect | Definition | Where |
 |-------------|-------|--------------|------------|------|
-| `Sin` `Cos` `Sqrt` `Abs` `Exp` | 1 | 0 | the named function | `runtime/src/op.rs:44-49` |
-| `Sign` | 1 | 0 | `-1`, `0`, or `1`. **`Sign(0)` is `0`.** | `runtime/src/eval.rs:172` |
-| `Max` `Min` | 2 | −1 | the larger or smaller | `runtime/src/op.rs:50-51` |
-| `Step` | 2 | −1 | `step(edge, x)` = `0.0` when `x < edge`, else `1.0` | `runtime/src/eval.rs:193` |
-| `Mix` | 3 | −2 | `mix(a, b, t)` = `(1 - t) * a + t * b` | `runtime/src/eval.rs:201` |
-| `Clamp` | 3 | −2 | `clamp(x, lo, hi)` | `runtime/src/eval.rs:203` |
-| `Select` | 4 | −3 | `select(edge, x, a, b)` = `a` when `x < edge`, else `b` | `runtime/src/eval.rs:211` |
+| `Sin` `Cos` `Sqrt` `Abs` `Exp` | 1 | 0 | the named function | `Op` |
+| `Sign` | 1 | 0 | `-1`, `0`, or `1`. **`Sign(0)` is `0`.** | the `Sign` arm |
+| `Max` `Min` | 2 | −1 | the larger or smaller | `Op` |
+| `Step` | 2 | −1 | `step(edge, x)` = `0.0` when `x < edge`, else `1.0` | the `Step` arm |
+| `Mix` | 3 | −2 | `mix(a, b, t)` = `(1 - t) * a + t * b`, each step rounded to `f32` | the `Mix` arm |
+| `Clamp` | 3 | −2 | `clamp(x, lo, hi)`; a `NaN` operand gives `NaN` | the `Clamp` arm |
+| `Select` | 4 | −3 | `select(edge, x, a, b)` = `a` when `x < edge`, else `b` | the `Select` arm |
 
 ### Argument order on the stack
 
@@ -210,9 +210,8 @@ them in reverse.
    └─────┘
 ```
 
-`runtime/src/eval.rs:201` reads `t` at `top - 1`, `b` at `top - 2`, and `a` at `top - 3`. It reads
-all three **before** it shrinks `top`, because shrinking first would make the later reads index
-above the live region.
+The `Mix` arm of `src/evaluate.ts` pops `t`, then `b`, then `a`. The module reads them in the same
+order, from three locals.
 
 > ### `Step`, `Mix` and `Select` are branches written as arithmetic
 >
@@ -231,30 +230,31 @@ above the live region.
 
 ## 06 · Comparison
 
-| Instruction | Stack effect | Result | Line |
+| Instruction | Stack effect | Result | Where |
 |-------------|--------------|--------|------|
-| `Lt` `Gt` `Le` `Ge` `Eq` | −1 | `1.0` for true, `0.0` for false | `runtime/src/op.rs:64-68` |
+| `Lt` `Gt` `Le` `Ge` `Eq` | −1 | `1.0` for true, `0.0` for false | `Op` |
 
 A truth value is one `f32`. So the value representation needs no tag, and `if` costs no extra
-machine word. `runtime/src/eval.rs:291` is the one-line helper that produces it.
+machine word. The `cmp` helper of `src/evaluate.ts` produces it.
 
-`JumpIfFalse` tests against `0.0` exactly. `runtime/src/eval.rs:253`
+`JumpIfFalse` tests against `0.0` exactly: only `0` and `-0` take the jump, and `NaN` falls
+through. The module uses `f32.ne 0` for the same rule.
 
 ---
 
 ## 07 · Control flow
 
-| Instruction | Immediate | Stack effect | Line |
+| Instruction | Immediate | Stack effect | Where |
 |-------------|-----------|--------------|------|
-| `Jump(u32)` | absolute target | 0 | `runtime/src/op.rs:76` |
-| `JumpIfFalse(u32)` | absolute target | −1 | `runtime/src/op.rs:76` |
-| `Call { target, arity, fp_delta }` | three fields | −`arity`, +1 | `runtime/src/op.rs:83` |
-| `Ret` | — | leaves exactly 1 | `runtime/src/op.rs:86` |
+| `Jump(target)` | absolute target | 0 | `Op` |
+| `JumpIfFalse(target)` | absolute target | −1 | `Op` |
+| `Call { target, arity, fpDelta }` | three fields | −`arity`, +1 | `Op` |
+| `Ret` | — | leaves exactly 1 | `Op` |
 
 ### Both jumps are forward only
 
-`runtime/src/verify.rs:164` rejects a target that is not strictly greater than the jump's own
-index.
+`record` in `src/verify.ts` rejects a target that is not strictly greater than the jump's own
+index (`backward_jump`).
 
 ```mermaid
 flowchart LR
@@ -268,8 +268,8 @@ flowchart LR
 ```
 
 **Fig 2** The language has no loop form and no recursion, so no legal program needs a backward
-jump. Accepting one would let malformed bytecode spin forever inside one call, and the evaluator
-has no iteration counter. `runtime/src/verify.rs:164` · `runtime/src/eval.rs:93`
+jump. Accepting one would let malformed bytecode spin forever inside one call, and the interpreter
+has no iteration counter. `src/verify.ts` (`record`)
 
 ### `Call` passes arguments through the frame
 
@@ -280,33 +280,33 @@ has no iteration counter. `runtime/src/verify.rs:164` · `runtime/src/eval.rs:93
    ─────────────────             ──────────────────────────────
    stack: [21.0]                 stack: []
    frame: [ … ]                  frame: [21.0]        ← copied from the stack
-   fp = 0                        fp = 0 + fp_delta(0) = 0
+   fp = 0                        fp = 0 + fpDelta(0) = 0
    calls: []                     calls: [{ pc: 2, fp: 0 }]
    pc = 1                        pc = 3               ← double's entry
 ```
 
-`runtime/src/eval.rs:258` does this in five steps: take the arguments off the operand stack, save
-the return site, move `fp`, copy the arguments into the callee's window, and jump.
+The `Call` arm of `src/evaluate.ts` does this in five steps: take the arguments off the operand
+stack, save the return site, move `fp`, copy the arguments into the callee's window, and jump. In
+the module, a call is a wasm `call`, and the arguments are the callee's parameters.
 
 > ### The return stack saves two words, not one
 >
-> `runtime/src/eval.rs:262` stores a `Resume { pc, fp }`. A naive version would store only `pc`.
+> The `Call` arm stores `{ pc, fp }`. A naive version would store only `pc`.
 >
 > Then `Ret` could restore where to continue but not **which frame window to continue in**. The
 > caller would read the callee's locals, and the bug would appear only in a function that both
 > calls something and has a local of its own.
 >
-> `runtime/src/eval.rs:274` restores both. The test
+> The `Ret` arm restores both. The test
 > `fpDelta is the caller frame size, so a caller with locals offsets the callee` in
 > `test/compile.test.ts` is the one that would catch a regression here.
 
 ### `Ret` leaves its result on the operand stack
 
 It does not move the value. The callee's single result is already where the caller's operand
-would be, which is why `Call`'s net effect is "+1". `runtime/src/eval.rs:274`
+would be, which is why `Call`'s net effect is "+1".
 
-When the return stack is empty, `Ret` ends the program and returns `stack[0]`.
-`runtime/src/eval.rs:275`
+When the return stack is empty, `Ret` ends the leaf and returns `stack[0]`.
 
 ---
 
@@ -328,46 +328,37 @@ Every instruction, in one place. Use this when writing a prover arm or an evalua
 | return | `Ret` | exactly 1 | the path ends |
 
 Counts: 4 operand, 7 arithmetic, 12 builtin, 5 comparison, 4 control flow. **32 total.**
-`runtime/src/op.rs:20-86`
+`Op` in `src/compile.ts`
 
-Proof A reads this table at `runtime/src/verify.rs:206-330`. The reference evaluator reads it at
-`src/evaluate.ts:47-157`.
+Proof A reads this table in `proofA` (`src/verify.ts`). The interpreter reads it in `runLeaf`
+(`src/evaluate.ts`), and the module in `translateFunc` (`src/wasm.ts`).
 
 ---
 
 ## 09 · The limits
 
-Five ceilings. `verify` rejects a program that exceeds any one.
+**The verifier has no size limit.** The crate this project retired on 2026-12-01 had six:
+4,096 instructions, 32 operands, 64 frame slots, 16 call levels, 256 functions and 256 snapshot
+slots. They refused programs that the behaviour suite runs, and the owner chose to drop them
+(`retire-runtime`, OQ6). A very large program can make a path use much time and memory.
 
-| Limit | Value | Checked | Cost if raised |
-|-------|-------|---------|----------------|
-| `MAX_CODE` | 4096 instructions | `runtime/src/verify.rs:116` | None at run time. Proof A allocates one `Vec<Option<i64>>` per function, so a larger cap costs verification memory. |
-| `MAX_STACK` | 32 operands | `runtime/src/verify.rs:125` | 4 bytes per slot on the evaluator's own stack frame. Raising it is nearly free. |
-| `MAX_FRAME` | 64 slots | `runtime/src/verify.rs:131` | 4 bytes per slot. Part 9 lists slot reuse as the alternative to raising it. |
-| `MAX_CALLS` | 16 frames | `runtime/src/verify.rs:134` | 8 bytes per entry. The deepest observed program needs 2. |
-| `MAX_FUNCS` | 256 functions | `runtime/src/verify.rs:113` | Bounds the verifier's own recursion over the call graph. See Part 5 §03. |
-| `MAX_SLOTS` | 256 snapshot slots | the block-table check | 4 bytes per slot in the host's `Snapshots`. A snapshot slot is a record index, and `LoadInput`'s index is one byte wide, so no record the wire can hold has more. |
+A module has the engine's limits, and the depth bound. `toWasm` checks them and refuses with a
+diagnostic (Part 6 §05):
 
-All six are `pub const` in `runtime/src/verify.rs`. The evaluator sizes its three arrays
-from `MAX_STACK`, `MAX_FRAME` and `MAX_CALLS` directly, so a change to one changes the
-evaluator's stack footprint. `runtime/src/eval.rs:84-86`
+| Limit | Value | Refusal |
+|-------|-------|---------|
+| parameters of one function | 1,000 | `too_many_params` |
+| locals of one function, its parameters included | 50,000 | `too_many_locals` |
+| bytes of one function body | 7,654,321 | `body_too_long` |
+| the costliest call path | half the stack Node gives a module, 248,588 bytes | `depth` |
 
-> ### The limits are ceilings, and `Bounds` is the real cost
->
-> A program that passes verification carries a `Bounds` record with what it **actually** needs.
-> `runtime/src/verify.rs:97`
->
-> `Verified::bounds()` returns it. `runtime/src/eval.rs:65`
->
-> So a host can report the real stack depth of a program rather than the ceiling. A four-arm
-> piecewise function needs a stack of 3, not 32. The test
-> `bounds_report_the_program_not_the_ceiling` in `runtime/tests/runtime.rs` pins the distinction.
+The program still runs on `init` and `evaluate`.
 
 ---
 
-> Sources read for this part: `runtime/src/op.rs` in full, `runtime/src/verify.rs` lines 29–37,
-> 97–145, 151–175 and 206–340, `runtime/src/eval.rs` in full, `src/evaluate.ts` lines 28–160,
-> and `runtime/tests/runtime.rs`. The 31 count in §08 was taken by counting the variants in
-> `runtime/src/op.rs:20-84`, not from a comment. Stack effects were read from the prover arms,
-> and each one was cross-checked against the matching evaluator arm. Line references point at the
-> source as read on **2026-10-03**. **Names and rules are stable. Line numbers move.**
+> Sources read for this part: `src/compile.ts` (`Op`, `Bytecode`), `src/verify.ts`,
+> `src/evaluate.ts` (`runLeaf`), and `src/wasm.ts` (`translateFunc`, `moduleLimits`). The 32 count
+> in §08 was taken by counting the members of `Op`, not from a comment. Stack effects were read
+> from `proofA`, and each one was cross-checked against the matching arm of `runLeaf`. Line
+> references point at the source as read on **2026-12-01**. **Names and rules are stable. Line
+> numbers move.**

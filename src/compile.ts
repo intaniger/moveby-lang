@@ -1,13 +1,14 @@
-// The compiler: a `moveby-lang` source file becomes bytecode the Rust runtime can verify and run.
+// The compiler: a `moveby-lang` source file becomes bytecode that `src/verify.ts` checks and
+// `evaluate` and the WebAssembly module run.
 //
 // Seven stages. Each one names what it rejects, because every error in this language is a
-// compile-time error — the runtime's only run-time faults are an input record that is too short
-// and a using value missing at init.
+// compile-time error. After compile, `src/verify.ts` refuses bytecode that no compile wrote, and
+// a call refuses its own input: a short record, a missing using value, a missing dynamic value.
 //
 //   1. collect    join the files (`src/modules.ts`), expand every `move` into an instance, and
 //                 gather the input record, the outputs, and the functions
 //   2. resolve    give every name one target, per expression, with its scope
-//   3. acyclic    reject recursion over the resolved edges, so the frame bound is provable
+//   3. acyclic    reject recursion over the resolved edges, so every run ends
 //   4. check      arity, and the first-order rule
 //   5. emit       walk each function body to postfix, with jump placeholders
 //   5b fold       compute the constants, and drop the code that cannot run
@@ -68,7 +69,7 @@ import {
     type SourceFile,
 } from './modules.js';
 
-// ── the instruction set, mirroring runtime/src/op.rs ────────────────────────────
+// ── the instruction set; `src/verify.ts` gives each one its stack effect ────────────
 
 export type Op =
     | { op: 'Push'; value: number }

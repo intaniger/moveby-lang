@@ -125,3 +125,28 @@ Feature: Branches — if, then, else
       | then 1 else 2                 |
       | if 1 then 2 else 3 else 4     |
       | if 1 then 2 then 3 else 4     |
+
+  # `step` gives exactly 0 or 1, so `mix` computes `1·a + 0·b` or `0·a + 1·b`: exact in
+  # f32, whatever `a` and `b` are. The blend and the branch give the same bits.
+  @BR-06
+  Scenario: a branchless blend and a branch give the same value
+    Given the program:
+      """
+      dynamic { s }
+      out field flat = mix(0.1, 0.7, step(10, s))
+      out field branched = if s < 10 then 0.1 else 0.7
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "below" is drawn with dynamic:
+      | s | 9.99 |
+    And frame "at" is drawn with dynamic:
+      | s | 10 |
+    And frame "above" is drawn with dynamic:
+      | s | 10.01 |
+    Then in frame "below", flat is 0.1
+    And in frame "below", branched is 0.1
+    And in frame "at", flat is 0.7
+    And in frame "at", branched is 0.7
+    And in frame "above", flat is 0.7
+    And in frame "above", branched is 0.7

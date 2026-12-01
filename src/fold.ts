@@ -29,10 +29,10 @@ const f32 = Math.fround;
 // ── the table ─────────────────────────────────────────────────────────────────
 
 /**
- * The operations the fold computes. Each one is bit-exact between the two evaluators
- * (`CLAUDE.md` §10, Numbers). The five transcendentals are not here: `evaluate` rounds them
- * from `f64`, and the Rust runtime computes them in `f32`, so a constant of one host can differ
- * from the other in the last bit. They stay instructions.
+ * The operations the fold computes. Each one is bit-exact between `evaluate` and the module
+ * (`CLAUDE.md` §10, Numbers). The five transcendentals are not here: commitment 7 keeps
+ * `sin`, `cos`, `sqrt`, `exp` and `^` out of the fold (owner, 2026-11-30). They stay
+ * instructions.
  */
 type FoldOp =
     | 'Add' | 'Sub' | 'Mul' | 'Div' | 'Mod' | 'Neg'

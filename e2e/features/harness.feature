@@ -415,3 +415,55 @@ Feature: Harness — no check passes on nothing
     And the program is initialised
     And frame "f" is drawn
     Then in frame "f", a.nope.v is absent
+
+  # The refusal of the module. The step builds the module itself, so it is the same on both
+  # backends. The background program has two inputs and one leaf: `toWasm` builds it.
+
+  @HARN-22 @must-fail
+  Scenario: a module refusal stated for a program that toWasm builds
+    Fails with: toWasm built a module, expected the refusal too_many_params
+
+    When the program is compiled
+    Then the module is refused with code "too_many_params"
+
+  @HARN-22 @must-fail
+  Scenario: a module refusal with another code
+    Fails with: toWasm refused with too_many_params, expected too_many_locals
+
+    Given the program:
+      """
+      dynamic { a }
+      move "./harn/wide.moveby"
+      """
+    When the program is compiled
+    Then the module is refused with code "too_many_locals"
+
+  @HARN-22 @must-fail
+  Scenario: a module refusal with an empty code
+    Fails with: the expected text is empty
+
+    When the program is compiled
+    Then the module is refused with code ""
+
+  # The short record of `evaluate`. The background record is 2 wide: `a`, then `k`.
+
+  @HARN-23 @must-fail
+  Scenario: a short record stated for a record of the full width
+    Fails with: evaluate on 2 number(s) gave no EvaluateError
+
+    When the program is compiled
+    Then evaluate on a record of 2 numbers fails with code "input_too_short"
+
+  @HARN-23 @must-fail
+  Scenario: a short record with another code
+    Fails with: input_too_short
+
+    When the program is compiled
+    Then evaluate on a record of 1 number fails with code "another_code"
+
+  @HARN-23 @must-fail
+  Scenario: a short record with an empty code
+    Fails with: the expected text is empty
+
+    When the program is compiled
+    Then evaluate on a record of 1 number fails with code ""

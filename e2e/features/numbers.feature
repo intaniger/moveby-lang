@@ -237,8 +237,8 @@ Feature: Numbers — one number type, f32, with IEEE 754 arithmetic
       | 340282346638528859811704183484516925440                | 3.4028234663852886e38  |
       | 340282346638528859811704183484516925440 * 2            | Infinity               |
 
-  # The constants: the f32 values nearest π and 2π (`mod-pi-tau`, Architecture; Rust
-  # std::f32::consts::PI and TAU). The full decimal pins the exact f32, bits and all.
+  # The constants: the f32 values nearest π and 2π (`mod-pi-tau`, Architecture).
+  # Their source is Rust std::f32::consts::PI and TAU. The full decimal pins the exact f32.
   @CONST-01
   Scenario Outline: pi and tau read as their f32 values
     Given the program:

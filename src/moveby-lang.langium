@@ -13,7 +13,7 @@
 // to one helper per spring curve used. No instruction and no proof is involved.
 //
 // Four properties are load-bearing. Each one buys something the runtime depends on, and
-// breaking any of them invalidates a proof in `runtime/src/verify.rs`.
+// breaking any of them invalidates a proof in `src/verify.ts`.
 //
 //   FIRST-ORDER      A function is never a value. There is no lambda, and a parameter
 //                    is always a number. So every call site is known and saturated,

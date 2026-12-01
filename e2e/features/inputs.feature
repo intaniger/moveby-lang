@@ -399,3 +399,19 @@ Feature: Inputs — the dynamic inputs of each frame, and the using inputs of in
       | k | 4 |
     Then in frame "f", y is 5
     And in frame "f", k is absent
+
+  # The record of `evaluate` is the dynamic inputs, then the using inputs, then the snapshot
+  # slots of `delta`. The step first evaluates the full width, which must give a frame.
+  @IN-22
+  Scenario: evaluate on a record that is too short gives input_too_short
+    Given the program:
+      """
+      dynamic { t }
+      using { k }
+      out field y = t + k
+      WHEN t > 1 { y = delta t }
+      """
+    When the program is compiled
+    Then evaluate on a record of 0 numbers fails with code "input_too_short"
+    And evaluate on a record of 1 number fails with code "input_too_short"
+    And evaluate on a record of 2 numbers fails with code "input_too_short"

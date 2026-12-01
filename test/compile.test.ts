@@ -6,6 +6,7 @@ import {
     compile,
     compileSource,
     evaluate,
+    EvaluateError,
     init,
     InitError,
     DrawError,
@@ -571,6 +572,33 @@ describe('rename: api', () => {
         );
         // And the low-level evaluate, which takes the whole record, says the same.
         expect(() => evaluate(b, [])).toThrow(/input record has 0 value\(s\)/);
+    });
+
+    test('evaluate on a short record throws input_too_short', async () => {
+        // The record of `evaluate` is the dynamic inputs, the using inputs, then the snapshot
+        // slots: here 1 + 1 + 1. The full width gives a frame; each shorter one is refused.
+        const b = await build('dynamic { t }\nusing { k }\nout field y = t + k\nWHEN t > 1 { y = delta t }');
+        expect(b.recordWidth).toBe(3);
+        expect(evaluate(b, [0, 2, 0])).toEqual({ y: 2 });
+        for (const length of [0, 1, 2]) {
+            let thrown: unknown;
+            try {
+                evaluate(b, new Array<number>(length).fill(0));
+            } catch (error) {
+                thrown = error;
+            }
+            expect(thrown).toBeInstanceOf(EvaluateError);
+            expect((thrown as EvaluateError).code).toBe('input_too_short');
+            expect((thrown as EvaluateError).message).toBe(
+                `input record has ${length} value(s), the program needs 3`,
+            );
+        }
+    });
+
+    test('the package exports EvaluateError (input_too_short)', async () => {
+        const pkg = await import('../src/index.js');
+        expect(pkg.EvaluateError).toBe(EvaluateError);
+        expect(new pkg.EvaluateError(0, 1).code).toBe('input_too_short');
     });
 
     test('the manifest and the bytecode carry the new names', async () => {
@@ -1330,7 +1358,7 @@ describe('operators: remainder', () => {
     test('% matches the pinned Rust rem_euclid bits', async () => {
         // The plan's measurement, re-derived 2026-11-30: 198,393 random finite f32 pairs,
         // `f32::rem_euclid` against this arm, 0 mismatches. A sample is pinned here, the
-        // bits taken from the Rust run. The differential harness sweeps the whole example.
+        // bits taken from the Rust run.
         const pinned: [number, number, string][] = [
             [7.25, 2.5, '0x40100000'], // 2.25
             [-7.25, 2.5, '0x3e800000'], // 0.25 — the fix branch ran
@@ -2861,9 +2889,28 @@ describe('draw skips unchanged leaves', () => {
             const base = b.dynamicFields.length + b.usingInputs.length;
             record.push(...memory.snaps);
             b.blocks.forEach((block, i) => {
+                // The verifier checks a leaf's read-set against its code, so the condition,
+                // run as a leaf, states the slots it reads: its own and those of its callees.
+                const reads = new Set<number>();
+                const todo = [block.cond];
+                const seen = new Set(todo);
+                while (todo.length > 0) {
+                    const f = b.funcs[todo.pop()!];
+                    for (const op of b.code.slice(f.entry, f.entry + f.len)) {
+                        if (op.op === 'LoadInput') reads.add(op.index);
+                        if (op.op !== 'Call') continue;
+                        const callee = b.funcs.findIndex((g) => g.entry === op.target);
+                        if (!seen.has(callee)) {
+                            seen.add(callee);
+                            todo.push(callee);
+                        }
+                    }
+                }
                 const condition: Bytecode = {
                     ...b,
-                    outputs: [{ name: 'c', type: 'field', func: block.cond, reads: [] }],
+                    outputs: [
+                        { name: 'c', type: 'field', func: block.cond, reads: [...reads].sort((x, y) => x - y) },
+                    ],
                 };
                 const isOn = evaluate(condition, record).c !== 0;
                 if (isOn) {
@@ -3591,9 +3638,8 @@ describe('fold: calls', () => {
 });
 
 describe('fold: identities', () => {
-    // Each identity is exact by IEEE 754, on both evaluators. Measured 2026-11-30 on
-    // 1,000,020 TypeScript values and 1,000,016 Rust values: 0 mismatches for the five, and
-    // `x + 0` differs at one value, `-0`.
+    // Each identity is exact by IEEE 754. Measured 2026-11-30 on 1,000,020 values: 0
+    // mismatches for the five, and `x + 0` differs at one value, `-0`.
     const state = 'dynamic { x } out field v = ';
     const at = (b: Bytecode, x: number): number => run(b, [x]).v;
     // Exact `f32` values: the evaluator rounds a state value through `f32`, so a value that is
@@ -4022,7 +4068,7 @@ describe('math: the definition', () => {
         }
         expect(worst).toBeLessThanOrEqual(1);
         expect(worst).toBeGreaterThan(0.4); // the measurement is real, not vacuous
-    });
+    }, 30_000); // 4.2 s alone (2026-12-01), near the 5 s default; the gate runs it beside heavier files
 
     test('each operation of the list gives the bits that IEEE 754 defines, over a grid per operation', async () => {
         // One tiny function per operation, run over a grid, against a reference that

@@ -672,24 +672,21 @@ to animate something evaluates it once per frame and does the animating itself.
 
 ```
 Test (front end):   npm test                 # vitest, test/
-Test (runtime):     npm run test:runtime     # cargo test, runtime/
 Test (behaviour):   npm run test:e2e         # Cucumber, e2e/, on evaluate
 Test (on wasm):     npm run test:e2e:wasm    # the same scenarios on the toWasm module
 Test (defects):     npm run test:expected-failures  # every @bug and @must-fail scenario fails
 Catalogue:          npm run cases:check      # e2e/CASES.md and the features agree
 Vocabulary:         npm run vocabulary       # after ANY edit to a step registration
 Test (all):         npm run check            # the gate; run this before any `verified`
-Differential:       node scripts/differential.mjs && npm run test:runtime
-Typecheck:          npx tsc --noEmit
+Typecheck:          npx tsc --noEmit         # also the first step of `npm run check`
 Codegen:            npm run langium:generate # after ANY edit to src/moveby-lang.langium
 Build (TS):         npm run build
-Build (wasm):       npm run build:wasm
 ```
 
-`npm run check` is the gate the lifecycle depends on. It must be green at every phase. The
-runtime half needs no network and no npm: `cargo test` runs against an empty dependency graph.
-The gate runs six checks before it: vitest, the Cucumber suite on `evaluate`, the same suite on
-the WebAssembly module, the generated vocabulary, the case catalogue and the expected failures.
+`npm run check` is the gate the lifecycle depends on. It must be green at every phase. It runs
+seven checks in order: `tsc --noEmit`, vitest, the Cucumber suite on `evaluate`, the same suite
+on the WebAssembly module, the generated vocabulary, the case catalogue and the expected
+failures.
 
 **A behaviour change adds or changes a scenario and its row in `e2e/CASES.md`.** A known
 defect keeps a scenario that states the required behaviour, tagged `@bug` and its board id, with a
@@ -705,31 +702,35 @@ pass against a grammar that is no longer the source of truth.
 These are load-bearing. Do not design around one for convenience. If a shortcut trades one of
 them for simpler code, name the trade-off and let the owner decide.
 
-1. **The runtime has no dependencies and no allocator.** `runtime/Cargo.toml` lists
-   `wasm-bindgen` only behind the optional `wasm` feature. The evaluator runs on three
-   fixed-size arrays and allocates nothing per call. Do not add a crate to the runtime, and do
-   not introduce a heap value.
+1. **The module and its writers have no dependencies.** `src/wasm.ts`, `src/math.ts` and
+   `src/verify.ts` add no npm package. A module that `toWasm` writes has no imports, and its
+   memory has a fixed size and never grows. Do not add a package to these files, and do not
+   give a module an import or a growing memory.
 
-2. **The runtime never parses.** The Langium front end in `src/` is the only parser. Keeping it
-   out of the runtime is what lets the runtime stay dependency-free and small.
+2. **The module holds no parser.** The Langium front end in `src/` is the only parser. Keeping
+   it out of the module is what lets the module stay free of imports and small.
 
-3. **Nothing is evaluated until both proofs pass.** `runtime/src/verify.rs` holds them:
+3. **Nothing is translated or evaluated until the verifier passes.** `src/verify.ts` holds the
+   two proofs, and `toWasm`, `init` and `evaluate` run it first:
 
-   * **Proof A** bounds the operand stack per function. A single accumulating scan over the
+   * **Proof A** checks the operand stack per function. A single accumulating scan over the
      instruction array is sound only for straight-line code, so Proof A keeps a height table
      and checks it **at each jump target** rather than accumulating. This is the rule a
      WebAssembly validator applies at a block boundary.
-   * **Proof B** bounds the frame array and the return stack. It builds the call graph, rejects
-     any cycle, and takes the heaviest root-to-leaf path through the resulting DAG.
+   * **Proof B** builds the call graph and rejects any cycle. With forward jumps and no cycle,
+     every run ends. The graph is a DAG, so `toWasm`'s depth bound can take the costliest
+     root-to-leaf path through it.
 
-   `Verified` can only be built by running both. The evaluator accepts nothing else, and it
-   indexes its arrays with no run-time guard — the proofs are the guard.
+   The verifier also checks each fact that the bytecode states twice: a leaf's code and its
+   `reads`, a slot and its part of the record, a slot and its path, the record width, a kind's
+   `id`. A refusal is a stable code: a `toWasm` diagnostic of kind `verify`, or `VerifyError`
+   from `init` and `evaluate`. The verifier has no size limit.
 
-   **On the wasm path the proofs do not run.** `toWasm` (`src/wasm.ts`) turns bytecode into a
-   WebAssembly module, and the engine's own validator checks the operand stack at each block
-   boundary. A module is safe to run only when this compiler produced it. `toWasm` re-checks
-   the facts the proofs stand on — commitments 5 and 6 — and in place of Proof B it refuses a
-   program whose costliest call path is over half the stack Node gives a module.
+   `toWasm` (`src/wasm.ts`) then refuses what only a module cannot hold: a jump outside the
+   `emitBranch` shape, the engine's parameter, local and body limits, and a costliest call
+   path over half the stack Node gives a module. The engine's own validator checks the operand
+   stack at each block boundary. **A `.wasm` file from another source is not checked:** the
+   verifier reads bytecode, and `loadWasm` reads a module.
 
 4. **The language is first-order.** A function is never a value. There is no lambda, and a
    parameter is always a number. This is what makes every call direct and saturated, and it is
@@ -739,37 +740,38 @@ them for simpler code, name the trade-off and let the owner decide.
    **Adding curried application would break both.** It would require a closure representation
    and it would make `15exp(x)` ambiguous.
 
-5. **Recursion is forbidden, and the ban is checked twice.** The compiler rejects a cycle by
-   name, because a name is more use than an opcode index. `verify` rejects it again, because
-   bytecode can arrive without passing through the compiler. `toWasm` rejects it a third
-   time, on the wasm path, where `verify` does not run. The ban is not a style rule: an
-   acyclic call graph is the premise of Proof B and of `toWasm`'s depth bound.
+5. **Recursion is forbidden, and the ban is checked three times.** The compiler rejects a
+   cycle by name, because a name is more use than an opcode index. `src/verify.ts` rejects it
+   again, because bytecode can arrive without passing through the compiler. `toWasm` rejects
+   it a third time, in its own call graph. The ban is not a style rule: an acyclic call graph
+   is the premise of Proof B and of `toWasm`'s depth bound.
 
 6. **Jumps are forward-only.** The language has no loop form, so no legal program needs a
-   backward jump. `verify` rejects one. This is a fail-loud requirement, not a simplification:
-   a backward jump in untrusted bytecode is an infinite loop in the evaluator. On the wasm
-   path `toWasm` refuses a backward jump and any jump outside the `emitBranch` shape, and no
-   module holds a `loop`: the math functions are unrolled lists with forward branches only.
+   backward jump. The verifier rejects one, and `toWasm` checks the shape of each jump again.
+   This is a fail-loud requirement, not a simplification: a backward jump in untrusted
+   bytecode is an infinite loop in the evaluator. No module holds a `loop`: the math
+   functions are unrolled lists with forward branches only.
 
 7. **The compiler changes code only into code that gives the same bits for every input.** Stage
    5b, `src/fold.ts`, computes in `f32`, one instruction at a time, with the arithmetic of
    `src/evaluate.ts`, in the order of the instructions. It never reassociates, distributes or
    cancels: `f32` arithmetic is not associative, and `-0 + 0` is `+0`. `sin`, `cos`, `sqrt`,
-   `exp` and `^` are not folded, because the two evaluators can differ in the last bit there
-   (owner, 2026-11-30). The gate of each new optimization is a bit-for-bit comparison of both
-   paths over every example. `.claude/tasks/fold.md` states the rules.
+   `exp` and `^` are not folded (owner, 2026-11-30). The gate of each new optimization is a
+   bit-for-bit comparison of `evaluate` and the module over every example.
+   `.claude/tasks/fold.md` states the rules.
 
-8. **Every error is a compile-time or verify-time error.** The exceptions are
-   `EvalError::InputTooShort`, a property of the call, `InitError` with the stable code
-   `using_missing` on the TypeScript surface, and `DrawError` with the stable code
-   `dynamic_missing` beside it — both properties of the host calls that bind the inputs,
-   one at init, one per frame. Errors leave the runtime as stable string codes, never as a
-   panic and never as a formatted message.
+8. **Every error is a compile-time or verify-time error.** The verify-time errors are
+   `VerifyError` and the `toWasm` diagnostics, each with a stable code. The exceptions are
+   `EvaluateError` with the stable code `input_too_short`, a property of the `evaluate` call,
+   `InitError` with the stable code `using_missing`, and `DrawError` with the stable code
+   `dynamic_missing` beside it — both properties of the host calls that bind the inputs, one
+   at init, one per frame. Errors leave the library as stable string codes, never as a trap
+   and never as a formatted message alone.
 
 ### The open decision — do not settle this by implementation
 
 **The language has one number type.** `terminal NUMBER` in `src/moveby-lang.langium`, and `f32`
-throughout the runtime.
+throughout `evaluate` and the module.
 
 Adding a separate `int` is **a one-way door**, and it is the owner's decision:
 
@@ -792,64 +794,55 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 | `C` | compiler | `src/compile.ts` — the seven stages: collect, resolve, acyclic, check, emit, fold (5b), link — `src/modules.ts`, the file graph and the instances of a program of many files, and `src/fold.ts`, stage 5b |
 | `F` | front-end API | `src/index.ts`, `src/evaluate.ts`, `src/math.ts` — the definition of `sin`, `cos`, `exp`, `pow` |
 | `W` | wasm backend | `src/wasm.ts` — bytecode to one WebAssembly module per program, and its loader |
-| `R` | runtime: ops | `runtime/src/op.rs` — the instruction set |
-| `V` | runtime: proofs | `runtime/src/verify.rs` — Proof A and Proof B |
-| `E` | runtime: evaluator | `runtime/src/eval.rs` — the dispatch loop |
-| `T` | tests | `test/**`, `runtime/tests/**` |
-| `D` | differential | `scripts/differential.mjs`, `runtime/tests/differential.rs` (generated) |
-| `X` | examples | `examples/*.moveby` — the differential harness sweeps these, and `e2e/features/examples.feature` pins their values |
+| `P` | verifier | `src/verify.ts` — the operands, Proof A, Proof B, the tables, the fields |
+| `T` | tests | `test/**` |
+| `X` | examples | `examples/*.moveby` — `test/wasm.test.ts` sweeps these on both paths, and `e2e/features/examples.feature` pins their values |
 | `A` | behaviour suite | `e2e/**` |
 | `S` | editor extension | `editors/vscode/**` — the declarative VS Code extension: manifest, TextMate grammar, language configuration; its sync test joins the gate through `test/editor.test.ts` |
 
-**The coupling that matters most:** adding an instruction touches `R`, `V` and `E` together.
-A new variant in `op.rs` is a compile error in `verify.rs` by design — the matches there are
-exhaustive with no wildcard, so the prover cannot silently miss it. It owes a stack effect in
-Proof A **and** the same effect re-derived for untrusted input. `Call` is the one to watch: its
+**The coupling that matters most:** adding an instruction touches `C`, `P`, `F` and `W`
+together. A new member of `Op` in `src/compile.ts` is a type error in `src/verify.ts` by design:
+the table of instruction names is a `Record` over every `op`, and each `switch` ends in a
+`never` arm, so the verifier cannot silently miss it. `npx tsc --noEmit`, the first step of
+`npm run check`, reports it. It owes a stack effect in Proof A. `Call` is the one to watch: its
 effect is "pop arity, push one" **only because** Proof B accounts for the callee's frame
 separately.
 
-A new instruction also owes an arm in `src/evaluate.ts`, or the two evaluators diverge and the
-differential test is the thing that will tell you.
+A new instruction also owes an arm in `src/evaluate.ts` and a lowering in `src/wasm.ts`. Both
+end in a `never` arm too. The wasm run of the behaviour suite and the sweeps of
+`test/wasm.test.ts` compare the two paths bit for bit.
 
 ### Review procedure
 
 Owner check only. There is no separate review workflow in this project yet.
 
-Before presenting any change, run `npm run check`. A change to the instruction set, the proofs
-or the evaluator additionally owes a regenerated differential test:
-
-```
-npm run build && node scripts/differential.mjs && npm run test:runtime
-```
+Before presenting any change, run `npm run check`.
 
 ### Craft rules
 
-**Rust.**
+**The verifier.**
 
-* `#![forbid(unsafe_code)]` stays in `runtime/src/lib.rs`.
-* No panic on the evaluation path. A panic there means a proof is wrong — fix the proof.
-* The matches in `verify.rs` are exhaustive with no `_` wildcard. Keep them that way: the
-  compile error on a new variant is the mechanism, not an inconvenience.
-* Every `VerifyError` has a distinct stable `code()`. A test asserts they do not collide,
-  because the codes cross the host boundary.
+* Each `switch` over `Op` in `src/verify.ts` ends in a `never` arm, with no `default` that
+  accepts. Keep it that way: the type error on a new instruction is the mechanism, not an
+  inconvenience.
+* No throw and no trap after the verifier passes. A throw there means a rule is missing — add
+  the rule.
+* Each rule has one distinct code in `VERIFY_CODES`. A test asserts that they do not collide,
+  and that no call error uses one, because the codes cross the host boundary.
 
 **TypeScript.**
 
 * The compiler returns diagnostics; it never throws on bad input. A throw means a compiler bug.
 * A diagnostic says what is wrong **and** what the rule is. `` `g` is a function, so it cannot
   be used as a value. moveby-lang is first-order: write `g(…)` to call it. `` is the standard to match.
-* `src/evaluate.ts` rounds every arithmetic result through `Math.fround`, because the runtime
-  works in `f32`. Without it the two evaluators drift.
+* `src/evaluate.ts` rounds every arithmetic result through `Math.fround`, because the language
+  works in `f32`. Without it `evaluate` and the module drift.
 
 **Numbers.**
 
 * `sin`, `cos`, `exp` and `pow` are **defined** by `src/math.ts`: musl's `f32` algorithms as one
   list of exact operations. `evaluate` runs that list, so it is the oracle for every other
   backend that runs the same list, and a comparison with such a backend is exact.
-* The transcendentals are **not** guaranteed bit-identical between `evaluate` and the Rust
-  runtime. Rust's `f32::cos` and its siblings use their own algorithm. The differential harness
-  uses a relative tolerance for this reason, and the reason is written at the top of the
-  generated file. Do not tighten it to exact equality.
 * The arithmetic, comparison, branch and call instructions **are** bit-exact. A difference there
   is a fault, not rounding.
 * When asserting a numeric result in a test, state the measured value and why the tolerance is

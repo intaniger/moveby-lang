@@ -21,16 +21,18 @@
 // file index and snapshot slots, and the format version. `loadWasm` reads it and needs
 // nothing but the bytes.
 //
-// A module does not pass through `runtime/src/verify.rs`. It is safe to run only when this
-// compiler produced it (the owner accepted that cost with option B). The engine's own
-// validator checks the operand stack at each block boundary, and `toWasm` re-checks the two
-// facts the proofs stand on — an acyclic call graph and forward-only jumps — plus the
-// `emitBranch` shape the branch translation depends on.
+// `toWasm` runs the verifier first (`src/verify.ts`): a program it refuses gives a diagnostic
+// of kind `verify`, with the verifier's code, and no module. Then `toWasm` refuses what only a
+// module cannot hold: a jump outside the `emitBranch` shape the branch translation depends on,
+// and the engine's limits. The engine's own validator checks the operand stack at each block
+// boundary. A `.wasm` file from another source passes through none of this: `loadWasm` reads
+// a module, not bytecode.
 //
 // Nothing here uses a wasm builder library: the encoder below owns LEB128 and the section
 // layout by hand, so the backend adds no dependency.
 
 import type { Bytecode, Diagnostic, ObjectKind, Op } from './compile.js';
+import { verify, type VerifyCode } from './verify.js';
 import {
     buildFrame,
     buildSnapshots,
@@ -67,14 +69,48 @@ export class WasmError extends Error {}
 export class LoadError extends Error {}
 
 /**
- * `toWasm` refuses a legal program whose costliest call path costs more than the stack
- * budget measured on Node (OQ12, OQ17). The refusal is a diagnostic, not a throw: the
- * program runs on `evaluate`; only the wasm path declines it.
+ * `toWasm` refuses a program the verifier refuses (`verify`, with the verifier's `code`), and
+ * a program that a module cannot hold. Each refusal is a diagnostic, not a throw. A program
+ * refused for a module rule runs on `evaluate`; only the wasm path declines it.
+ *
+ * - `bad_branch_shape`: a jump outside the shape the compiler writes for an `if`: the
+ *   condition, `JumpIfFalse` to the second arm, the first arm, `Jump` to the join, the
+ *   second arm. A module has no jump, only blocks, so `toWasm` translates that shape alone.
+ * - `depth`: the costliest call path costs more than the stack budget measured on Node
+ *   (OQ12, OQ17). The message gives the path's cost in bytes, and the bound.
+ * - `too_many_params`: a function of the module takes more than 1,000 parameters.
+ * - `too_many_locals`: a function of the module has more than 50,000 locals, its
+ *   parameters included.
+ * - `body_too_long`: a function body is longer than 7,654,321 bytes.
+ *
+ * The three limits are the engine's [WebAssembly JavaScript Interface, §8,
+ * "Implementation-defined Limits"]. Over them, `loadWasm` would throw a `CompileError`
+ * with no stable code (defect D19).
  */
-export interface WasmDiagnostic extends Diagnostic {
-    /** The path's cost in bytes, and the same measurement for the bound. */
-    kind: 'depth';
+export type WasmDiagnostic = Diagnostic &
+    (
+        | {
+              kind:
+                  | 'depth'
+                  | 'too_many_params'
+                  | 'too_many_locals'
+                  | 'body_too_long'
+                  | 'bad_branch_shape';
+          }
+        | { kind: 'verify'; /** The verifier's stable code. */ code: VerifyCode }
+    );
+
+/** A jump outside the `emitBranch` shape. Internal: `toWasm` turns it into a diagnostic. */
+class BranchShape {
+    constructor(readonly message: string) {}
 }
+
+/** The parameters of one function, at most: an engine limit. */
+export const MAX_PARAMS = 1_000;
+/** The locals of one function, its parameters included, at most: an engine limit. */
+export const MAX_LOCALS = 50_000;
+/** The bytes of one function body, its local declarations included, at most: an engine limit. */
+export const MAX_BODY_BYTES = 7_654_321;
 
 export type ToWasmResult =
     | { ok: true; bytes: Uint8Array }
@@ -1047,6 +1083,52 @@ interface Emitted {
     maxDepth: number;
 }
 
+/**
+ * The first parameter or local count of the module over an engine limit, or nothing. Each
+ * program function takes its arity and holds its frame and four scratch locals; `$init` takes
+ * the using inputs; `$fill` takes the dynamic inputs and holds one condition local and one
+ * change bit per dynamic input, snapshot slot and leaf. The counts are those `toWasm` declares.
+ */
+function moduleLimits(bytecode: Bytecode): WasmDiagnostic | undefined {
+    const n = bytecode.dynamicFields.length;
+    const k = bytecode.usingInputs.length;
+    const snapCount = bytecode.recordWidth - n - k;
+    const leaves = countLeaves(bytecode);
+    const shapes: { name: string; params: number; locals: number; per: string }[] = [
+        ...bytecode.funcs.map((f) => ({
+            name: `\`${f.name}\``,
+            params: f.arity,
+            locals: f.frame + 4,
+            per: 'parameter',
+        })),
+        { name: '`$init`', params: k, locals: k, per: 'using input' },
+        { name: '`$fill`', params: n, locals: n + 1 + n + snapCount + leaves, per: 'dynamic input' },
+    ];
+    for (const { name, params, per } of shapes) {
+        if (params > MAX_PARAMS) {
+            return {
+                kind: 'too_many_params',
+                message:
+                    `${name} takes ${params} parameters, one per ${per}. A module holds no ` +
+                    `function of more than ${MAX_PARAMS} parameters, so this program runs on ` +
+                    `\`init\` only.`,
+            };
+        }
+    }
+    for (const { name, locals } of shapes) {
+        if (locals > MAX_LOCALS) {
+            return {
+                kind: 'too_many_locals',
+                message:
+                    `${name} needs ${locals} locals. A module holds no function of more than ` +
+                    `${MAX_LOCALS} locals, its parameters included, so this program runs on ` +
+                    `\`init\` only.`,
+            };
+        }
+    }
+    return undefined;
+}
+
 /** The module's function index space, in order. */
 /**
  * Translate one program into a module. The code below walks the linked bytecode; every
@@ -1065,6 +1147,25 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
         if (!LOWERED.has(instr.op)) {
             throw new WasmError(`\`${instr.op}\` is not an instruction toWasm knows`);
         }
+    }
+
+    // ── the verifier: nothing is translated until it passes ──────────────────
+    {
+        const verified = verify(bytecode);
+        if (!verified.ok) {
+            return {
+                ok: false,
+                diagnostic: { kind: 'verify', code: verified.code, message: verified.message },
+            };
+        }
+    }
+
+    // ── what a module can hold ───────────────────────────────────────────────
+    // The counts first, before anything is encoded: an encoder cannot write a count past
+    // its range, and the depth bound would read a frame no module can hold.
+    {
+        const limit = moduleLimits(bytecode);
+        if (limit) return { ok: false, diagnostic: limit };
     }
 
     // ── the math functions: only those the program calls ─────────────────────
@@ -1141,7 +1242,13 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     const leafOfFunc = new Map<number, number>();
     forEachLeaf(bytecode, (leaf, func) => leafOfFunc.set(func, leaf));
     if (stats) lowering.counts = { offset: layout.countsOffset, leaves: leafCount, leafOfFunc };
-    const emitted: Emitted[] = funcs.map((_, index) => translateFunc(bytecode, index, lowering));
+    let emitted: Emitted[];
+    try {
+        emitted = funcs.map((_, index) => translateFunc(bytecode, index, lowering));
+    } catch (error) {
+        if (!(error instanceof BranchShape)) throw error;
+        return { ok: false, diagnostic: { kind: 'bad_branch_shape', message: error.message } };
+    }
     const regionBase: number[] = [];
     {
         let address = layout.tablesOffset;
@@ -1496,6 +1603,22 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
 
     // ── sections ─────────────────────────────────────────────────────────────
     const bodies = [...emitted, init, fill, reset, ...mathEmitted];
+    for (const [i, body] of bodies.entries()) {
+        if (body.body.length > MAX_BODY_BYTES) {
+            const name =
+                i < funcs.length ? `\`${funcs[i].name}\`` : ['$init', '$fill', '$reset'][i - funcs.length] ?? 'a math function';
+            return {
+                ok: false,
+                diagnostic: {
+                    kind: 'body_too_long',
+                    message:
+                        `the body of ${name} is ${body.body.length} bytes. A module holds no ` +
+                        `function body longer than ${MAX_BODY_BYTES} bytes, so this program ` +
+                        `runs on \`init\` only.`,
+                },
+            };
+        }
+    }
     const typeIndex = new Map<string, number>();
     const typeOf = (params: number, result: boolean): number => {
         const key = `${params}:${result ? 'f' : 'v'}`;
@@ -2215,7 +2338,7 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
                 }
 
                 case 'Jump':
-                    throw new WasmError(
+                    throw new BranchShape(
                         `a Jump at ${pc} in \`${f.name}\` has no JumpIfFalse before it. ` +
                             'Jumps are legal only in the emitBranch shape: the condition, JumpIfFalse → else, ' +
                             'the first arm, Jump → join, the second arm.',
@@ -2226,37 +2349,37 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
                     // the Jump that ends the first arm, and the join follows the second arm.
                     const toElse = instr.target;
                     if (toElse <= pc) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `a jump at ${pc} in \`${f.name}\` goes backward, to ${toElse}. ` +
                                 'Jumps are forward only: a backward jump is an infinite loop in the module.',
                         );
                     }
                     if (toElse >= end) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `a jump at ${pc} in \`${f.name}\` leaves its function, to ${toElse}`,
                         );
                     }
                     const jumpBefore = code[toElse - 1];
                     if (jumpBefore.op !== 'Jump') {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `a JumpIfFalse at ${pc} in \`${f.name}\` is not in the emitBranch shape: ` +
                                 'the instruction before its target must be the Jump that ends the first arm',
                         );
                     }
                     if (jumpBefore.target <= toElse - 1) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `a jump at ${toElse - 1} in \`${f.name}\` goes backward, to ${jumpBefore.target}. ` +
                                 'Jumps are forward only: a backward jump is an infinite loop in the module.',
                         );
                     }
                     const join = jumpBefore.target;
                     if (join > end - 1) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `a jump at ${pc} in \`${f.name}\` leaves its function, to ${join}`,
                         );
                     }
                     if (join > to) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `a jump at ${pc} in \`${f.name}\` leaves its arm, to ${join}`,
                         );
                     }
@@ -2274,7 +2397,7 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
                     body.pop();
                     walk(pc + 1, toElse - 1);
                     if (body.depth !== d + 1) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `the first arm at ${pc + 1} in \`${f.name}\` leaves ` +
                                 `${body.depth - d} value(s), not one`,
                         );
@@ -2283,7 +2406,7 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
                     body.depth = d; // the arm's value is gone at the block boundary
                     walk(toElse, join);
                     if (body.depth !== d + 1) {
-                        throw new WasmError(
+                        throw new BranchShape(
                             `the second arm at ${toElse} in \`${f.name}\` leaves ` +
                                 `${body.depth - d} value(s), not one`,
                         );
@@ -2294,7 +2417,7 @@ function translateFunc(bytecode: Bytecode, index: number, lowering: Lowering): E
                 }
 
                 case 'Ret':
-                    throw new WasmError(
+                    throw new BranchShape(
                         `\`${f.name}\` holds a Ret at ${pc}, before its last instruction`,
                     );
 

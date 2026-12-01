@@ -1,23 +1,36 @@
 // A reference evaluator, in TypeScript.
 //
-// This is the twin of `runtime/src/eval.rs`. It exists so the front end can be tested without
-// a Rust toolchain, and so the two implementations can be compared against each other.
+// This is the oracle of the WebAssembly module that `toWasm` writes (`src/wasm.ts`): both run
+// the same bytecode, and the tests compare their frames bit for bit.
 //
-// Every arithmetic result passes through `Math.fround`, because the runtime works in `f32` and
-// JavaScript numbers are `f64`. Without that rounding the two would drift and the comparison
-// would be worthless.
+// Every arithmetic result passes through `Math.fround`, because the language works in `f32`
+// and JavaScript numbers are `f64`. Without that rounding the two paths would drift and the
+// comparison would be worthless.
 //
 // The transcendentals come from `src/math.ts`: musl's `f32` algorithms as one list of
 // operations, which the wasm backend encodes too. They are bit-identical between the two
-// TypeScript paths by construction, and approximate against the Rust runtime, which keeps
-// its own `f32::sin` and the others until a later plan retires it.
+// paths by construction.
 
 import type { Bytecode, ObjectKind, Op } from './compile.js';
 import { cosf, expf, powf, sinf } from './math.js';
+import { requireVerified } from './verify.js';
 
 const f32 = Math.fround;
 
-export class EvaluateError extends Error {}
+/**
+ * The record passed to `evaluate` is shorter than the program's record. `code` is stable
+ * (`input_too_short`), beside `using_missing` and `dynamic_missing`: a property of the call,
+ * not of the program.
+ */
+export class EvaluateError extends Error {
+    readonly code = 'input_too_short';
+    constructor(
+        readonly length: number,
+        readonly width: number,
+    ) {
+        super(`input record has ${length} value(s), the program needs ${width}`);
+    }
+}
 
 /**
  * One object's record in a frame result: its properties under their names, and its `$kind` —
@@ -227,6 +240,8 @@ export interface Instance {
  * must match, bit for bit.
  */
 export function init(bytecode: Bytecode, statics: UsingValues): Instance {
+    // Nothing runs on a program the verifier refuses: `VerifyError`, with the rule's code.
+    requireVerified(bytecode);
     const usingPlan = inputPlanOf(bytecode.usingInputs);
     const dynamicPlan = inputPlanOf(bytecode.dynamicFields);
     const tail: number[] = readInputValues(usingPlan, statics, (path) => new InitError(path));
@@ -351,10 +366,10 @@ export function init(bytecode: Bytecode, statics: UsingValues): Instance {
  * same frame with the leaf cache.
  */
 export function evaluate(bytecode: Bytecode, input: readonly number[]): DrawResult {
+    // Each call verifies: a host can change the object between two calls (no cache).
+    requireVerified(bytecode);
     if (input.length < bytecode.recordWidth) {
-        throw new EvaluateError(
-            `input record has ${input.length} value(s), the program needs ${bytecode.recordWidth}`,
-        );
+        throw new EvaluateError(input.length, bytecode.recordWidth);
     }
     return runFrame(bytecode, input, new Map(), undefined, (_leaf, run) => run());
 }
@@ -525,8 +540,8 @@ function runLeaf(
 
     let fp = 0;
     let pc = entry;
-    // No step ceiling. The compiler emits only forward jumps over an acyclic call graph — the
-    // two facts `runtime/src/verify.rs` proves — so every run ends. A fixed ceiling cannot hold
+    // No step ceiling. The verifier admits only forward jumps over an acyclic call graph
+    // (`src/verify.ts`, Proof A and Proof B), so every run ends. A fixed ceiling cannot hold
     // anyway: a legal program's work grows with the path count of its call graph, and commitment
     // 8 permits no error at draw time. That ceiling fired on just such a program (D15).
 
@@ -674,8 +689,9 @@ function runLeaf(
             }
 
             default: {
+                // The verifier refuses an unknown instruction before anything runs.
                 const never: never = instr;
-                throw new EvaluateError(`unknown instruction ${JSON.stringify(never)}`);
+                throw new Error(`unknown instruction ${JSON.stringify(never)}`);
             }
         }
     }

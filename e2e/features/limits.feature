@@ -122,9 +122,9 @@ Feature: Limits — a legal program of a large shape still runs
     And frame "f" is drawn
     Then in frame "f", y is 7
 
-  # Every leaf of this program is legal for the verifier in `runtime/`: ten frames deep, of 16,
-  # and a stack of four. Measured 2026-11-30 in a scratch copy of `runtime/`: it verifies and
-  # gives 4^9 = 262144. §10 commitment 8: every error is a compile-time or verify-time error, so
+  # Every leaf of this program was legal for the size limits of the retired crate: ten frames
+  # deep, of 16, and a stack of four. Measured 2026-11-30 in a scratch copy of that crate: it
+  # verified and gave 4^9 = 262144. §10 commitment 8: every error is a compile-time or verify-time error, so
   # `draw` must give the value.
   @LIM-06
   Scenario: a call fan-out through a function with an argument

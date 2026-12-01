@@ -10,12 +10,15 @@
 | compile | "names a file, and this compile reads none" | Pass [`resolve`](many-files.md). |
 | compile | "nests deeper than the compiler can read" | Known issue B1. Split the expression. |
 | `toWasm` | `ok: false`, `diagnostic.kind === 'depth'` | The chain of calls is too deep for a module. The program still runs on `init`. |
+| `toWasm` | `ok: false`, `diagnostic.kind` is `'too_many_params'`, `'too_many_locals'` or `'body_too_long'` | The program is over a limit of the WebAssembly engine: more than 1,000 inputs of one kind or parameters of one `let`, or more than 50,000 locals in one function. The program still runs on `init`. |
+| `toWasm` | `ok: false`, `diagnostic.kind === 'verify'`, with `diagnostic.code` | The bytecode breaks a rule of the verifier. The compiler never writes such bytecode. Read `code`. |
+| `init`, `evaluate` | `VerifyError`, with `error.code` | The same refusal of the verifier, from the interpreter. |
 | `init` | `InitError`, `code: 'using_missing'` | A `using` input is missing or not a number. The path is in `error.name` (known issue B2). |
 | `draw` | `DrawError`, `code: 'dynamic_missing'` | A `dynamic` input is missing or not a number. The path is in `error.path`. |
-| `evaluate` | "input record has … value(s), the program needs …" | The flat array is too short. See [`evaluate`](running.md#evaluate). |
+| `evaluate` | `EvaluateError`, `code: 'input_too_short'` | The flat array is too short. See [`evaluate`](running.md#evaluate). |
 | `loadWasm` | `LoadError` | Not a moveby-lang module, or one from a different version of the compiler. |
 | `loadWasm` | `WebAssembly.CompileError` | The bytes are not a WebAssembly module. |
-| `toWasm` | `WasmError` thrown | Bytecode that the compiler did not make, or a fault inside the compiler. Report the second with the program. |
+| `toWasm` | `WasmError` thrown | A fault inside the compiler or `toWasm`: the verifier passed the program. Report it with the program. |
 
 Test `error.code` where there is one, not the message.
 

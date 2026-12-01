@@ -185,8 +185,8 @@ and power. **Width** is length: terms in a sum, declarations, properties, `WHEN`
 - Measure the time too. A parse that grows by a constant factor per level is a defect before it is
   a crash.
 - A legal program of any size compiles, or fails with a diagnostic. It never throws.
-- The verifier's ceilings in `runtime/` are not reached by this suite. Their cases live in the
-  runtime tests (`docs/07-testing.md` §04).
+- The verifier has no size limit. A module has the engine's limits: `wasm-limits.feature`
+  reaches the parameter limit, and `test/wasm.test.ts` (`toWasm limits`) the others.
 
 ### 3.6 Host input
 
@@ -257,13 +257,14 @@ Where the language gives two spellings for one meaning, the two must agree. A ze
 reads as `g` and as `g()`. A sibling reads by its bare name and by the dotted name. Write one case
 that compares both spellings in the same frame.
 
-Where two evaluators give one result, the differential harness owns the comparison, and this suite
-does not repeat it. The suite runs on two backends, `evaluate` and the WebAssembly module, and
-checks each scenario's expected values on each one. It never compares one backend's frame with the
-other's. Keep the split that §10 states: the arithmetic is bit-exact, the
-transcendentals have a tolerance. A behaviour that no example in `examples/` exercises is not
-checked by the harness (`docs/07-testing.md` §05). Add an example, or route the case to the
-runtime tests.
+Where two evaluators give one result, `test/wasm.test.ts` owns the comparison of their frames, and
+this suite does not repeat it. The suite runs on two backends, `evaluate` and the WebAssembly
+module, and checks each scenario's expected values on each one. It never compares one backend's
+frame with the other's. Every comparison of the two paths is exact (`CLAUDE.md` §10, Numbers): the
+arithmetic is IEEE in `f32` on both, and the transcendentals run one list of exact steps on both. A
+behaviour that no example in `examples/` exercises is not checked by the sweeps
+(`docs/07-testing.md` §05). Add an example, or write a scenario that pins the behaviour on both
+backends.
 
 ### 3.12 A form added to the language
 
@@ -362,5 +363,5 @@ Then run the gate:
 
 ```
 npm run vocabulary    # after a change to a step registration
-npm run check         # vitest, the suite, the vocabulary, the catalogue, the expected failures, cargo
+npm run check         # tsc, vitest, the suite, the vocabulary, the catalogue, the expected failures
 ```
