@@ -47,6 +47,9 @@ to animate something evaluates it per frame and does the animating itself.
 
 ## Documentation
 
+**[`guide/`](guide/README.md) is the user guide**: installation, a quick start, how to run a
+program and read its frames, and the API reference (`npm run docs:api`).
+
 **[`docs/`](docs/README.md) is the handbook** — nine parts that take a reader with no context to
 the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
 

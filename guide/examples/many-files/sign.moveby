@@ -1,0 +1,9 @@
+import { ramp } from "./lib.moveby"
+
+dynamic { position }
+using { look, anchor }
+
+object board = image(look) {
+    z = anchor - position,
+    scale = ramp(anchor - 40, anchor, position)
+}

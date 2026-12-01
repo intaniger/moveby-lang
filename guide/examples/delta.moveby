@@ -1,0 +1,5 @@
+dynamic { time }
+
+out field walked = 0
+
+WHEN time > 1 { walked = delta time }

@@ -1,0 +1,12 @@
+dynamic { time }
+
+let ramp a b = clamp((time - a) / (b - a), 0, 1)
+
+out field sun_height = 2 + 8 ramp(0, 4)
+
+object title = text("HELLO") {
+    x = 0, y = sun_height + 1,
+    alpha = ramp(0, 2)
+}
+
+WHEN time > 3 { title.alpha = 0.5 }

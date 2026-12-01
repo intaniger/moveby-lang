@@ -1,0 +1,7 @@
+dynamic { position }
+using { atlas { tree, oak }, start }
+
+move "./sign.moveby" as first  with { look = atlas.tree, anchor = start + 100 }
+move "./sign.moveby" as second with { look = atlas.oak,  anchor = start + 200 }
+
+out field gap = second.board.z - first.board.z

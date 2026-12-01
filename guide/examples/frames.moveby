@@ -1,0 +1,7 @@
+dynamic { position, camera { x } }
+using { atlas { tree } }
+
+out field camera_x = camera.x
+
+object tree_1 = image(atlas.tree) { x = 12, z = 20 - position, scale = 1.5 }
+object sign = text("EXIT") { x = camera.x + 2, z = tree_1.z + 4 }
