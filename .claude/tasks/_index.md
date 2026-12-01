@@ -734,7 +734,7 @@ memory) and the push to `origin/main` were done on the owner's explicit order 20
 `nested-inputs`: written 2026-12-01 from the owner's picks N1–N6: groups (`camera { x, y }`) for
 `dynamic` and `using`, `init`/`draw` take nested objects, the loader maps paths to slots once.
 OQ1 (a) `dynamic_missing` · OQ2 (b) a non-number leaf is missing — answered + folded 2026-12-01.
-2026-12-01, later: owner chose every object kind is a call (`image(moveby.asset.tree)`), call
+2026-12-01, later: owner chose every object kind is a call (`image(<using leaf>)`), call
 names form an enum numbered in the manifest. New ph2 (kinds as calls); old ph2 is ph3. **OQ3–OQ8
 open** (numbering · `$kind` type · argument forms · path · zero args · `$kind` per frame). T3
 blocked. Breaking: `draw` takes an object (135 call sites in `test/`); every bare kind and `$kind`

@@ -10,7 +10,7 @@ leaf its own slot, and the loader maps each path to its slot once, at load. The 
 and the Rust runtime see flat slots, as today. The cost: `Instance.draw` takes an object instead
 of an array, which breaks every host, and each frame walks a list of paths.
 
-The plan also makes every object kind a call: `image(moveby.asset.tree)`, `text("SUN")`. The bare
+The plan also makes every object kind a call: `image(<a using leaf>)`, `text("SUN")`. The bare
 name kind leaves the language. The call names form an enum, and the manifest gives the number of
 each name. The cost: every bare kind in the tests, the features and the documents is rewritten, and
 every `$kind` assertion changes.
@@ -69,7 +69,7 @@ The owner decided these on 2026-12-01:
 The owner also decided these on 2026-12-01:
 
 - Every object kind is a call. `NameKind` leaves the grammar. An asset is an argument of the call:
-  `object tree_1 = image(moveby.asset.tree) { … }`.
+  `object tree_1 = image(<a using leaf>) { … }`. OQ6 holds how the argument names the leaf.
 - The call names of a program form an enum. The compiler gives each name a number, and the
   manifest returns the numbers. The language stays generic (fork C of
   `.claude/docs/moveby-lang-redesign-20261129.md`): it knows no kind name. moveby checks the names.
@@ -200,7 +200,21 @@ form. Rewrite each bare kind: 25 in `test/compile.test.ts`, 2 in `test/wasm.test
 `$kind` assertion: 24 in `test/compile.test.ts`, 3 in `test/wasm.test.ts`, 29 in `e2e/features/`.
 Counts are from 2026-12-01. The test names below follow the recommended options of OQ3–OQ8.
 
-Test gate: `npx vitest run test/compile.test.ts -t "kinds: calls"`, then `npm run check`.
+Behaviour rows in `e2e/CASES.md`, scenarios in `e2e/features/outputs.feature` and
+`diagnostics.feature`:
+
+- Change OBJ-01 (`$kind` is the number; `$args` as today) and OBJ-08 (a call named like an object
+  built-in).
+- Replace OBJ-04, OBJ-05, OBJ-06, OBJ-11 and OBJ-12 (the name kind and its value) with rows for a
+  `using` argument: its value in `$args`, at the extremes of `f32`.
+- Replace OBJ-09 and DIAG-04 (fork J's check, "is not a declared using input") with "a bare kind is a
+  diagnostic" and "an argument that names no `using` leaf is a diagnostic". Rewrite the two
+  `diagnostics.feature` table rows that use `object o = k { … }`.
+- Change WHEN-10 to an object with a `using` argument.
+- New rows `KIND-01`…: the manifest's kind list, a kind with no argument, a `dynamic` argument.
+
+Test gate: `npx vitest run test/compile.test.ts -t "kinds: calls"`, then `npm run check` (it runs
+`cases:check` and the expected failures).
 
 - `a bare kind is a diagnostic that shows the call form`.
 - `the manifest lists the kind names in name order, and the index is the number`.
@@ -290,7 +304,8 @@ The six questions below are open. Each one is a decision the owner owes.
 **OQ4 — what does `$kind` hold in a frame?**
 
 - (a) **The number.** Every value of a frame is a number, except the string literals in `$args`.
-  Cost: a host that reads a frame without the manifest cannot read the kind. Agent's
+  Cost: a host that reads a frame without the manifest cannot read the kind. This reverses fork
+  O′ (2026-11-29), which made a call kind's `$kind` the call name as a string. Agent's
   recommendation.
 - (b) **The call name, `"image"`.** The number is in the manifest only. Cost: `$kind` stays a
   string, and the enum gives the frame nothing.
@@ -339,6 +354,8 @@ The six questions below are open. Each one is a decision the owner owes.
   (`.claude/docs/moveby-lang-redesign-20261129.md` §7).
 - `modules` (`proposed`) shows a bare kind at `modules.md:95` and `$kind: 8` at `modules.md:160`.
   Rewrite both after OQ3–OQ8 are folded in.
+- This plan replaces fork J, and with OQ4 (a) it reverses part of fork O′. Amend both rows of
+  `.claude/docs/moveby-lang-redesign-20261129.md` §7 after OQ3–OQ8 are folded in.
 
 ## References
 
