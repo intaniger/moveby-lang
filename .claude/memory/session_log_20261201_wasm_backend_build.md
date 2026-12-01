@@ -105,10 +105,8 @@ recorded as fact in a code header, and a phase gated on tests that could not see
 
 ## 7. Next Steps
 
-1. Read `test/proofs/math-exhaustive.result.txt` (copied there when the run exits; the live
-   log is `/private/tmp/claude-501/-Users-intaniger-works-ride/be07eae3-4cca-45fb-b065-91145831bbcc/scratchpad/exhaustive.log`, pid 78523). It is done when each function reports 4,294,967,296 inputs, 0 differences, and the log has no `ERROR` line (a worker that fails to load drops its slice from the totals). Record it in the status section of
-   `.claude/tasks/wasm-backend.md` and tick its Requirement — or file the differences. Do not
-   edit `src/math.ts` or `src/wasm.ts` before the run ends: its workers load them per slice.
+1. Commit `test/proofs/math-exhaustive.result.txt` and the notes that record it, when the owner
+   asks. The run finished at 12:55: 2^32 inputs per function, 0 differences, 8.54 h.
 2. Owner: answer the nine questions in `D` on `.claude/tasks/_index.md`, then T8/T9.
 3. Owner: the un-folded source-of-truth discussion (`evaluate`'s fate, one gate or two,
    `runtime/` retirement).

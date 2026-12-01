@@ -18,6 +18,9 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [vscode-extension](vscode-extension.md) | `implemented` | 8 | 1 of 1 | — | `S` `T` (`test/editor.test.ts` only); ph1 also `CLAUDE.md` §10 + `.gitignore` | ph1: in `moveby.tmLanguage.json`, the `builtins` rule sits before `function-call` — what color does `sin(30)` get, and which rule would win if the two swapped? |
 | [vscode-lsp](vscode-lsp.md) | `implemented` | 7 | 3 of 3 | all deps met | `S` `T` (`test/editor.test.ts`); ph2 `C` `F` `T` (`test/compile.test.ts`); ph3 also `package.json`+`package-lock.json` | ph1: the outline and completion both read `scanDeclarations` — clicking the outline entry for `bird` selects which characters, and which provider consumes `objects[].properties`? · ph2: `out field y = wave(1)` links the `wave` call before `wave`'s own body links its parameter. Which unit order puts the call's link first, and which branch of the bare-name walk gives a state field kind `input`? · ph3: find-references on the property `y` of `object bird = …` returns only itself, although `WHEN … { bird.y = … }` names it. Which entries of the links carry that WHEN write, and why? |
 | [instance-memory](instance-memory.md) | `proposed` | 9 | 0 of 3 | — | `F` (`src/evaluate.ts`) `T`; ph2 `E` (`runtime/src/eval.rs`) + `D` (regen, no diff); ph3 `docs/06-runtime.md` + the instance lines of `leaf-memo.md` and `delta.md` | — |
+| [inputs-rename](inputs-rename.md) | `implemented` | 10 | 2 of 2 | — | ph1 `G` `g` `C` `X` `A` `T` `S` + docs + `CLAUDE.md` §10; ph2 `C` `F` `W` `R` `V` `E` `D` (regen) `A` `T` `S` + docs + `CLAUDE.md` §10 | ph1: you compile `dynamic { a, b }`, `using { c, d }`, and one `WHEN` block whose value names `delta a` — in `LoadInput(i)`, which `i` reads `d`, and which `i` holds the snapshot of `a`? · ph2: a host calls `init` with no value on a program `using { k }`, and then calls `draw([])` on a program `dynamic { s }` — which stable code and which message does each call give? |
+| [nested-inputs](nested-inputs.md) | `proposed` | 11 | 0 of 3 | inputs-rename | ph1 `G` `g` `C` `T` `A` `S` (outline); ph2 `G` `g` `C` `F` `W` `T` `A` + `docs/02-language.md` + `README.md` + `CLAUDE.md` §10 (kinds as calls); ph3 `F` `W` `T` `A` (support + steps) + docs + `README.md` + `CLAUDE.md` §10 | — |
+| [modules](modules.md) | `proposed` | 12 | 0 of 5 | inputs-rename, nested-inputs | `G` `g` `C` `F` `W` `A` `T` `S` (cross-file links) + `src/parse-worker.mjs` + `D` (regen) + docs + `CLAUDE.md` §10 | — |
 
 `instance-memory`: written 2026-11-30 from the owner's request ("the outcome looks worth it"),
 design page https://claude.ai/artifact/YUynYkmHe86hWM8vaNVBCC. One kept record `rec` = state
@@ -505,6 +508,7 @@ waits on the owner.** Still un-folded: the source-of-truth discussion.
 **Ph9 built 2026-12-01:** `$fresh` (mut i32 global, set by `$init`, cleared at the end of `$fill`), per-slot change bits (state: bits vs `last[i]`; static: `$fresh`; snapshot: `$fresh`, or bits vs the old slot on the rising-edge write), the OR chain per leaf, skipped leaves seeded into the memo from `out[k]`, changed leaves run on their own turn (no memo store). Debug build `toWasm(bc, { stats: true })`: `counts[0..3L)` last, increments on run / skip / a `Call` miss into a leaf, `stats()` in `loadWasm`. **Diverged:** the host table carries `countsOffset:u` after `flags` in a debug build — the RFC's table spec named no way for the loader to find `counts[]`, and it cannot be derived (memo and tables before it are sized by the code). Gate `wasm: skip unchanged leaves` 9/9; negative control (`i32.ne` → `i32.eq` in the state compare: 6 of 9 red, reverted). `npm run check` green (357 TS + 1503 scenarios + 394 rows + 33 expected failures + cargo), differential green → `verified:9`. Verification stage next; T7 after it.
 **Verification stage 2026-12-01 (METHODOLOGY §1→§7), then T7 → `implemented`:** new area "The language's math and the WebAssembly module" in `e2e/CASES.md`: MATH-01..09, WASM-01..11, NA-18 (21 rows: 3 covered by 14 scenarios in `e2e/features/math.feature`, 16 n/a naming their vitest tests, 2 gaps: WASM-10 P3 host writes into read-only regions, WASM-11 P2 engines with a smaller stack — accepted cost). No defect found; no `@bug`. Negative controls: 3 wrong values in math.feature (3 of 14 red), the opcode walker (red), reverted. Test-design finding: two non-functional Requirements had no test → new walker test (no `loop`/`memory.grow`, constant addresses). Final gate: 358 TS + 1517 scenarios + 415 rows + 33 expected failures + cargo + differential, all green. Requirements all ticked but the 2³² one: at close 60 of 768 slices, 0 differences, no error. The run (pid 78523, started 04:23) logs to `/private/tmp/claude-501/-Users-intaniger-works-ride/be07eae3-4cca-45fb-b065-91145831bbcc/scratchpad/exhaustive.log`; a detached waiter copies the log to `test/proofs/math-exhaustive.result.txt` when it exits. It is done when each function reports 4,294,967,296 inputs, 0 differences, and the log has no `ERROR` line (a worker that fails to load drops its slice from the totals). Its workers load `src/math.ts` and `src/wasm.ts` per slice: do not edit those two files until it ends. **T8, then T9, wait on the owner: nine questions in `D`.** **Committed on the owner's order 2026-12-01 and pushed to `origin/main`** (departs from R6 on that order, as before): `feat(delta)!` snapshot index + `Manifest.blocks` · `feat(math)` · `feat(wasm)` · this docs commit. Each code commit gated in a clean worktree (`tsc`, `npm run check`, build, differential, runtime, codegen unchanged). Not one commit per phase. Status stays `implemented`; the 2³² run was still going at commit time, so its result file is not in the tree.
 **Owner order 2026-12-01, after `implemented`: the `e2e/` suite runs on the compiled module.** New `wasm` profile in `e2e/cucumber.mjs` (world parameter `backend: "wasm"`) + `npm run test:e2e:wasm`, in `npm run check` after `test:e2e`. `e2e/support/backend.ts`: `init` → `toWasm` → `loadWasm` → `init`, a release build (frames, `snapshots()`) and a debug build (`stats()`) drawn in lockstep, frames must be `isSame`; a `toWasm` refusal fails the step, no fallback to `evaluate`. No sentence, expected value or row id changed; the two `initialised` doc comments name the backend (vocabulary regen). 1517/1517 on wasm = 1517/1517 on `evaluate`; no scenario hit the depth refusal. Negative controls: release frame +1 → 623 red on wasm, 0 on `evaluate`; `backend: "wsam"` → loud error; skips +1 → 24 red (memo/harness totals). Gate 23.9 s, the wasm run ~3.3 s of it. Docs: `CASES.md` (header paragraph, WASM-01/03/08 reasons, a note under the module derivation), METHODOLOGY §3.11 (two backends, no cross-backend compare), `CLAUDE.md` §10 test block + six gate checks, `README.md` command table. **This answers one fork of the source-of-truth discussion by the owner's order: the gate runs both backends** (undo: drop `npm run test:e2e:wasm` from `check`). Still open: `evaluate`'s fate, `runtime/` retirement.
+**Exhaustive run finished 2026-12-01 12:55:** `sin`/`cos`/`exp`, 2^32 inputs each, interpreter vs module: 0 differences, 768/768 slices, no error, 8.54 h on 6 workers. Requirement ticked in the RFC. Log: `test/proofs/math-exhaustive.result.txt` (joined the tree on the owner's later commit order).
 
 `cucumber-e2e`: written 2026-11-29. OQ1–5 answered (T1), folded (T2): TS steps on `src/` via
 `tsx` · joins `npm run check` · after `state-to-outputs` · `features/`. OQ6–7 answered (T1),
@@ -685,3 +689,65 @@ happens after it.
   test gate is never deferrable).
 - A change to the instruction set, the proofs or the evaluator also owes a regenerated
   differential test — see §10 **Review procedure**.
+
+`inputs-rename`: written 2026-12-01 from the owner's decisions in the module design thread
+(`state` → `dynamic`, `static input` → `using`, API renamed too). Behaviour-neutral; gate: same
+`toWasm` bytes for every example. OQ1 (a) table spellings · OQ2 (a) old spellings removed —
+answered + folded 2026-12-01 (T1, T2). Decision page:
+https://claude.ai/artifact/RzNkFnKyZ2Ej6VWmMCZN1a. Priority 10 is the agent's proposal. Collides
+with `instance-memory` (`proposed`) on `F` `E` `T` — not live. **Executive order 2026-12-01
+(R8):** T3+T4 compressed, standing deferral over every phase, then the verification stage.
+Pre-flight: OQ = ∅; nobody mid-phase (every other plan at a boundary); baseline `npm run check`
+green (358 TS + 1517 scenarios ×2 backends + 415 rows + 33 expected failures + 12 differential +
+55 runtime + 1 doctest); example `toWasm` digests recorded before any edit
+(`test/fixtures/example-module-digests.json`, new). Phases built 2026-12-01 in one run; each
+`npm run check` green at its boundary; each comprehension question booked into `D` above.
+Phase 1 (`410cfa3` with ph2): the keywords in the grammar (+ `langium:generate`), every program
+(examples, features, test strings, docs, README, CLAUDE.md §10), the editor (TextMate keywords,
+`core.cjs` scanner/hover/completions, `core.d.cts`, `extension.js`), the diagnostics that quote
+the old spellings, vitest `rename: keywords` (5 tests incl. the byte-identity check), CASES rows
+IN-16..19 (IN-16's reserved-slot outline was folded into DIAG-08 per §6 — the outline gained
+`dynamic`/`using` blocks and lost the three stale ones). Five T5' self-loops, all test-side
+pins: two vitest message pins, four link-span shifts (`dynamic` is 2 chars longer), the editor
+word-literal bound 16→15, one name collision in a new test, one fixture URL. Phase 2: the API
+table — Bytecode/Manifest/HostTable fields, `Op::LoadInput`, `EvalError::InputTooShort`
+(`input_too_short`), `using_missing`, `UsingValues`, `record_width`; the two step sentences
+(+ vocabulary regen, and the `featureCases` harvester that matches the sentence text); the
+short-record message; differential regenerated (12 green); CLAUDE.md §10 commitment 8; vitest
+`rename: api` (4 tests). Committed `410cfa3` on the RFC's order ("commit with `!`"), one commit
+for the whole rename, 65 files. The old-name search over `src`, `runtime/src`, `e2e`, `docs`,
+`README.md`, `CLAUDE.md` §10 and the editor sources finds nothing (kept on purpose: `bad_state_index`,
+`stateWidth`, `spans.state`/`.static`, `toStateRecord`, the Rust `state` parameter, and IN-16's
+rows quoting the old spellings — none is a renamed name). **Verification stage 2026-12-01
+(§1→§7):** rows IN-20/21 (`n/a`, naming the vitest owners) + the area close-out: coverage per
+§3 row, traceability, five negative controls (NC1 the EOF message, NC2 a wrong value, NC3 the
+sibling refusal, NC4 the absence, NC5 a perturbed digest — each red, then restored), no defect,
+one stale docs/03 `main` row recorded (disagreement, code wins), one test-design finding (the
+`featureCases` harvester matches the step sentence; its `>8` floor caught the silent zero).
+Final gate: 366 TS + 1508 scenarios ×2 backends + 421 rows (336 covered, 85 n/a or gap) + 33
+expected failures + 12 differential + 55 runtime + 1 doctest, all green. **`implemented` (T7).
+T8, then T9, wait on the owner: two questions in `D`.** The rename commit `410cfa3` went up with
+the phase-2 gate; this bookkeeping (board, RFC status, the verification rows in `e2e/CASES.md`,
+memory) and the push to `origin/main` were done on the owner's explicit order 2026-12-01
+(departs from R6 on that order, as before).
+
+`nested-inputs`: written 2026-12-01 from the owner's picks N1–N6: groups (`camera { x, y }`) for
+`dynamic` and `using`, `init`/`draw` take nested objects, the loader maps paths to slots once.
+OQ1 (a) `dynamic_missing` · OQ2 (b) a non-number leaf is missing — answered + folded 2026-12-01.
+2026-12-01, later: owner chose every object kind is a call (`image(moveby.asset.tree)`), call
+names form an enum numbered in the manifest. New ph2 (kinds as calls); old ph2 is ph3. **OQ3–OQ8
+open** (numbering · `$kind` type · argument forms · path · zero args · `$kind` per frame). T3
+blocked. Breaking: `draw` takes an object (135 call sites in `test/`); every bare kind and `$kind`
+assertion is rewritten (~52 + ~56 sites). `modules.md:95`, `:160` cite bare kinds: rewrite after fold.
+Priority 11 is the agent's proposal. Depends on `inputs-rename`. Collides with `instance-memory`
+on `F` `T`. Not committed.
+
+`modules`: written 2026-12-01, same thread. OQ1–12 answered + folded 2026-12-01: imports read no
+input · `import as` · no parent override of a child output · outputs in place of the `move` line ·
+one program per file · one `delta` ordinal · resolver callback · `with` may call a `let` with no
+`dynamic` read · `move`/`with`/`as` reserved · editor crosses files · the root declares only what
+reads or passes · a middle file declares what it passes · OQ13 (a) every `move` names every
+`using` input (set, or a bare name to pass; a left-out name is an error). OQ14 (a) a file may declare
+part of a group · OQ15 (a) no `$` in an input name. **OQ = ∅; T3 waits on the owner.** 5 phases. Priority 12 is the agent's
+proposal. Depends on `inputs-rename` and `nested-inputs`. Collides with `instance-memory` on `F`
+`T`. Not committed.

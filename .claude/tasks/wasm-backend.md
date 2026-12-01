@@ -27,7 +27,7 @@ proofs are in `test/proofs/`.
 | the list against a port of musl, every large-path input | 0 differences |
 | the largest error against `Math.*` in f64, 100,000 seeded samples | sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps |
 | module size, release build | delta 551 B · interpolate 29,083 · oscillate 13,211 · projectile 5,354 · ramp 12,449 · scene 12,520 |
-| every `f32` input of `sin`, `cos`, `exp` through the interpreter and the module | running at close: 60 of 768 slices, 0 differences, no error (`test/proofs/math-exhaustive.mts`). The log lands in `test/proofs/math-exhaustive.result.txt` when the run exits; it is done when each function reports 4,294,967,296 inputs, 0 differences, and the log has no `ERROR` line (a worker that fails to load drops its slice from the totals) |
+| every `f32` input of `sin`, `cos`, `exp` through the interpreter and the module (`test/proofs/math-exhaustive.mts`, log in `test/proofs/math-exhaustive.result.txt`) | 4,294,967,296 inputs per function, **0 differences**, no error, all 768 slices (2026-12-01). `src/math.ts` did not change during the run. `src/wasm.ts` did, for phase 9: a copy from before the run and the final file build byte-identical math modules for all three |
 
 **Where the build diverged from the plan.**
 
@@ -42,8 +42,8 @@ proofs are in `test/proofs/`.
 - **`$mod` is a list too (`MODF` in `src/wasm.ts`).** It goes through the same encoder as the
   math functions. Ten steps of 28 bits remove the quotient with no loop. `evaluate` keeps
   JavaScript `%`, which gives the same bits.
-- **The 2^32 run took about 30 core-hours on the interpreter**, so it runs on six worker
-  threads, outside the session's gate.
+- **The 2^32 run took about 50 core-hours, not the 30 estimated.** It ran for 8.54 h on six
+  worker threads, outside the session's gate. The machine slept for part of that time.
 
 **Settled by the owner:**
 
@@ -924,7 +924,7 @@ Functional:
 - [x] `pow` of ±1 to a NaN or infinite power gives `1` in `evaluate` and in wasm.
 - [x] `%` gives the bits of `evaluate` in wasm.
 - [x] No module has an import section. Each instantiates with an empty import object.
-- [ ] `sin`, `cos`, `exp` and `pow` give the same bits in `evaluate` and in wasm, for every input
+- [x] `sin`, `cos`, `exp` and `pow` give the same bits in `evaluate` and in wasm, for every input
       the tests try, and for every `f32` input of `sin`, `cos` and `exp` in the one run outside
       the gate.
 - [x] `src/math.ts` calls no `Math` function but `fround`, `floor`, `trunc` and `sqrt`.

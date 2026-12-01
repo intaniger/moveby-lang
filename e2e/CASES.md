@@ -580,6 +580,45 @@ compared equal to its saved copy afterwards):
 | IN-17 | the old words are ordinary names: `state`, `static` and `input` name inputs, outputs, objects and functions and read like any name | the declared value | inputs.feature |
 | IN-18 | a second `dynamic` declaration, or a second `using` declaration | `more than one \`dynamic\` declaration`, or the `using` message — the collect stage, not the parse | inputs.feature |
 | IN-19 | an input's name is not a key of the frame | absent, beside a present output | inputs.feature |
+| IN-20 | the editor highlights, completes and hovers the new keywords | the sync test: every word literal of the Langium grammar is highlighted, hovered and completed | n/a: no sentence reads a TextMate rule or a hover table. `test/editor.test.ts`, `editor extension` |
+| IN-21 | every example gives the same `toWasm` bytes before and after the rename | the SHA-256 digest of each example's module bytes, recorded before the first edit at `6fc695d` (`test/fixtures/example-module-digests.json`) | n/a: no sentence reads a module. `test/compile.test.ts`, `rename: keywords` and `rename: api` |
+
+### The rename of 2026-12-01 (`inputs-rename.md`)
+
+**Coverage.** The §3 matrix for the two declaration forms: numbers (3.1) — no numeric edge
+added or changed; IN-04 and IN-14 re-pin the `f32` edge tables through the new spellings.
+Names (3.2) — reserved words are DIAG-08, which gained `dynamic` and `using` blocks (13 words
+× 14 slots = 182 rows) and lost the `state`/`static`/`input` blocks, whose words are ordinary
+names now (IN-17). Syntax shape (3.3) — IN-13's malformed rows and IN-16. Stage order (3.8) —
+IN-18 shows the collect refusal beside the parse refusal; DIAG-22/23 hold the general order.
+Result contract (3.9) — IN-19. Host input (3.6), lifecycle (3.7), values from values (3.10),
+two backends (3.11) — untouched; the whole suite passes on `evaluate` and on the module.
+3.12 — rows first, whole suite green, each reserved word breaking the programs that used it
+as a name, examples re-pinned by the byte digests (IN-21). Size (3.5) and choice edges (3.4)
+have no row: the rename adds no threshold and no comparison.
+
+**Traceability.** `dynamic { … }` / `using { … }` declare what the old spellings declared:
+IN-01..04, IN-08..18, IN-13, DIAG-08, vitest `rename: keywords`. The API spellings:
+vitest `rename: api` (manifest, bytecode, both stable codes, the short-record message),
+WASM-03, NA-02..04. The editor: IN-20. Byte identity: IN-21. No expected **value** in any
+existing row changed — every number in the suite's edge tables held.
+
+**Negative controls**, each red where it had to be, then restored: NC1 — IN-16's `state { a }`
+demanding the ID message instead of the EOF one; NC2 — IN-17's `y is 3` flipped to `4`
+("y is 3, expected 4"); NC3 — IN-18's `using` case demanding the `dynamic` message (the two
+collect refusals are told apart); NC4 — IN-19's absence flipped to `k is 4` ("frame "f" has
+no k"); NC5 — one fixture digest perturbed ("delta.moveby: the module bytes changed").
+
+**Defects:** none found. **Disagreements:** `docs/03-compiler.md` §Stage-rules still carries a
+"`main` has no parameters" row whose quoted message no rule emits — a stale line from an older
+grammar, left as written (the code wins; the row names no live behaviour). **Test-design
+finding:** `test/wasm.test.ts`'s `featureCases` harvests scenario programs by matching the
+step sentence text, so a sentence rename must update the harvester in the same change — its
+`replayed > 8` floor is what caught the silent zero, not a value mismatch. **Overlap (§6):**
+IN-16 and vitest `rename: keywords` test the same rule through the same entry; both stay —
+vitest holds the exact Langium wording, the suite holds the refusal beside its good twin.
+`static_input_missing` → `using_missing` moved IN-05, IN-06, IN-12, the HARN traps' symptoms
+and the WASM-03/NA citations; no row id moved.
 
 ## Numbers
 
