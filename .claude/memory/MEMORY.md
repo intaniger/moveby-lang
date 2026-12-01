@@ -41,10 +41,12 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-11-30 beats corpus review](session_log_20261130_beats_corpus_review.md) — gap document re-checked after the redesign (`.claude/docs/animation-language-gap-20261129-review.md`); the whole beat corpus ported at `1e4d698` (`experiments/beats-corpus/`, local): 27 programs, oracle 98,845 frames green; G1/G3/G4/G5 closed, decision 52 vs `delta` is decided twice, `MAX_FUNCS 256` rejects 3 ride beats and the ride; `scene-grammar` needs T10
 - [2026-12-01 wasm-backend build](session_log_20261201_wasm_backend_build.md) — R8 order over three runs: 9 phases + METHODOLOGY walk, `implemented`, committed + pushed on the owner's order; phase 7's recompute proof was wrong (driver read bits as an integer), repaired in ph8 with one second pass per k and an exhaustive 834M-input proof; MATH-01..09, WASM-01..11; 9 questions in `D`; the 2³² run finished later that day with 0 differences
 - [2026-12-01 modules plans](session_log_20261201_modules_plan.md) — design thread to three RFCs: `inputs-rename`, `nested-inputs`, `modules` (`using`, `import`, `move`); a zero-parameter `let` already reads as a value (an old probe is stale)
-- [2026-12-01 modules built](session_log_20261201_modules_build.md) — R8; `import`/`move`/`as`/`with`, new `src/modules.ts`; took over a failed run mid-phase-1; `implemented`, committed on branch `modules`; 5 questions in `D`; CASES 10–19; D20
 - [2026-12-01 inputs-rename build](session_log_20261201_inputs_rename_build.md) — R8 order, one run: 2 phases + METHODOLOGY walk, `implemented`, committed `410cfa3` (`feat(lang)!`, not pushed); `dynamic`/`using` everywhere, API table whole, byte digests recorded pre-edit; IN-16..21; five negative controls; two questions in `D`; reserved-slot coverage folded into DIAG-08 (§6)
 - [2026-12-01 nested-inputs build](session_log_20261201_nested_inputs.md) — R8 order, one run: 3 phases + METHODOLOGY walk, `implemented`, uncommitted; groups with dotted leaf paths (flat slots), kinds as calls with a sorted enum (`$kind` = the number), `init`/`draw` take nested objects (`dynamic_missing`); NEST-01..16, KIND-01..03, OBJ/DIAG/WHEN rewrites; digests re-recorded at the v2 boundary; no defect; three questions in `D`
-- [2026-12-01 retire-runtime plan](session_log_20261201_retire_runtime_plan.md) — delete `runtime/` after a TS port of the verifier; OQ1–5 folded, OQ6–8 open; the engine validator does not replace `verify.rs`
+- [2026-12-01 retire-runtime plan](session_log_20261201_retire_runtime_plan.md) — delete `runtime/` after a TS verifier port; OQ1–8 folded, `proposed`, T3 owed; found D19 (module param/local limits)
+- [2026-12-01 modules built](session_log_20261201_modules_build.md) — R8; `import`/`move`/`as`/`with`, new `src/modules.ts`; took over a failed run mid-phase-1; `implemented`, uncommitted; 5 questions in `D`; CASES 10–19; D20
+- [2026-12-01 user guide](session_log_20261201_user_guide.md) — `guide/` + `test/guide.test.ts` + TypeDoc, merged and pushed to `main` (`6de2f74`); D1–D5 answered, D6 open; D21–D23 on the board
+- [2026-12-01 retire-runtime built](session_log_20261201_retire_runtime_build.md) — R8, one run: `src/verify.ts` guards toWasm/init/evaluate, module limits (D19), `input_too_short`, crate deleted, docs; `implemented` (T7), 10 questions in `D`, uncommitted
 
 ## Feedback
 
@@ -56,6 +58,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [The old entry form is gone](feedback_old_entry_form_is_gone.md) — removed for good; never offer it as an option again
 - [e2e tag filter](feedback_e2e_tag_filter.md) — `not @must-fail` only, the owner's call; never restore `not @bug`
 - [Open questions on a decision page](feedback_open_questions_on_a_decision_page.md) — one page, lettered options, a copyable answer block; the owner answers in one pasted list of picks
+- [Keep the guard when deleting](feedback_keep_the_guard_when_deleting.md) — keep safety checks and cross-checks even with no caller; drop limits that refuse working programs
 - [Artifact tracks the plan](feedback_artifact_tracks_plan.md) — after any plan edit, republish its artifact in the same turn; never ask
 - [Absolute indices for hosts](feedback_absolute_indices_for_hosts.md) — a host-facing index is a compile-time position, unchanged during a frame run; never a step order or a rank among what is on
 

@@ -7,29 +7,111 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 
 | plan | status | priority | phase | deps | writes | debt `D` |
 |------|--------|----------|-------|------|--------|----------|
-| [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1 (VOID, owner 2026-12-01, `retire-runtime` OQ5; closes at its ph6): which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7 (VOID, same ruling): where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
+| [state-to-outputs](state-to-outputs.md) | `implemented` | 1 | 8 of 8 | — | `G` `g` `C` `F` `R` `V` `E` `T` `D` `X`; ph8 also `CLAUDE.md` §10 + `docs/02-language.md` + `README.md` | ph1 (VOID, owner 2026-12-01, `retire-runtime` OQ5; closed at its ph8, 2026-12-01): which `Program` field names the function a run starts from, and why Proof B needs no change · ph2: which `LoadState` index a static input gets, and what the host passes on each call · ph3: why the leaf name `tree_1.z` cannot collide with a user name · ph4: the call graph of one cross-object read, and where the cycle check sees it · ph5: the shape of a leaf with two `WHEN` blocks, for one given input · ph6: where an entry's `at` comes from, and what moveby does with it · ph7 (VOID, same ruling; closed at `retire-runtime` ph8): where `$kind` and `$args` come from, and why Rust gives neither · ph8: the §10 sentence that changed, and the commitment it amends |
 | [wasm-backend](wasm-backend.md) | `implemented` | 2 | 9 of 9 | state-to-outputs; ph9 on `leaf-memo` ph1 (met: `implemented`) | `W` `F` (`src/index.ts` + the record helper and the `snapshots` report helper in `src/evaluate.ts`) `T`; ph5 also `C` (`src/compile.ts`, `Manifest.blocks` only) + `A` (`DELTA-21`/`DELTA-24`) + `docs/02-language.md` + `delta.md` (its `snapshots()` lines); ph7 also `F` (new `src/math.ts`, the `Sin` `Cos` `Exp` `Pow` arms) + `A` (moved pins) + `D` (regen) + `CLAUDE.md` §10 + `docs/04`, `docs/06` + `README.md`; ph8 also `CLAUDE.md` §10 + `README.md` | ph1: `out field y = 14` holds its value in `out[]` — which four bytes does `f32.const 14` write, at which address, and how does the host find that address from the host table? · ph2: at a `JumpIfFalse`, before emitting anything `toWasm` reads two jump targets — which instruction must sit at `JumpIfFalse.target − 1`, and which range of instructions becomes the `else` arm of the emitted `if`? · ph3: a static input sits in one region of `$memory` and a snapshot slot in another — which byte does `$init` write, and why does `$fill` never write that byte? · ph4: `tree_1.z` reads `tree_1.y` — which function does `$fill` call first, which instruction inside it enters `tree_1.y`, and how many times does `tree_1.y`'s code run in one frame where both leaves' reads changed? · ph5: `WHEN time > 1 { y = delta time }` rises at `time = 5` — which memory cell does the step write, which instruction in `y`'s leaf reads it, and what value is still in that cell after `$reset`? · ph6: `clamp(sqrt(-1), 0, 1)` lowers to `f32.max`, a `local.set`/`local.get` of `hi`, then `f32.min` — which instruction first holds the NaN, why is the result not `0`, and which `f32.max` rule would have to change for it to be? · ph7: `sin(2^30)` — which path of `__rem_pio2f` runs, why does the list hold no `loop` for `goto recompute`, and which bits would a fused multiply-add in the reduction step change? · ph8: `$sin` in the module and `sinf` in `evaluate` run one list — which rounding rule makes `f32.demote_f64` and `Math.fround` agree, and name one operation that, added to the list, could make two engines differ in the last bit? · ph9: static input `k` sits in `in[n]` with no `last[]` word — which instruction makes a leaf that reads `k` run in the first `$fill` after `$init`, and if a host writes 0 into `out[]` of a leaf whose reads did not change, what does the next `draw` give for that leaf? |
 | [cucumber-e2e](cucumber-e2e.md) | `implemented` | 3 | 4 of 4 | dep waived by owner 2026-11-29 | `A` (`e2e/**`) · `package.json` · `package-lock.json` · `tsconfig.json` · `CLAUDE.md` §10 · `README.md` | ph1 (`bdff09b`): a scenario compiles, then states a new `Given the program:`, then draws a frame — which slot is empty at the draw, and which message do you read? · ph2 (`a7f5a23`): `ramp` at s=400 says `is about 404.175` — which values pass, and what would `is 404.175` demand? · ph3 (`87125b5`): you add a registration with a full doc comment and run only `npm run test:e2e` — what passes, and which command goes red? · ph4 (`0b9829f`): you repair D3 in `compile.ts` and change no test — which `npm run check` step goes red, and why? |
 | [interpolate](interpolate.md) | `implemented` | 4 | 3 of 3 | dep waived by owner 2026-11-30 | `G` `g` `C` `T` `X` `D` (regen) `A`; ph3 also `docs/02-language.md` + `README.md` | ph1: for `interpolate position: 20..20 -> 100..200` at position 20, what is `u`, which of the three arms runs, and why? · ph2: set `wobbly`'s `stretch` to 1: what does `0..1 -> 0..100 [wobbly]` give just before 1 and at 1, and which emitted test decides the second? · ph3: port `AT sign - 40m` … `SPRING(to 5) OVER 10m PRESET stiff` with `sign.s = 100`: which two input bounds do you write, and what moves differently if you leave the factor out? |
-| [leaf-memo](leaf-memo.md) | `implemented` | 5 | 3 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md` + `CLAUDE.md` §10; ph3 `E` `D` + `runtime/src/lib.rs` | ph1: for `MEMO-24`'s `y = if a > 0 then 0 else b`, which slots are in `y`'s read-set, and which frame would show a stale `y` if `readSets` stopped at the first `JumpIfFalse`? · ph2: if the seed put every leaf's stored value into the memo, changed leaves too, what would `o.v` be in `PURE-01`'s frame "c", and which of its checks goes red? · ph3 (VOID, owner 2026-12-01, `retire-runtime` OQ5; closes at its ph6): `Verified::reads` walks the code and reads no set from `Program`. If its walk skipped `Call`, what would `reads(walk)` give for `examples/delta.moveby`, and what would a host that trusts it keep stale? |
+| [leaf-memo](leaf-memo.md) | `implemented` | 5 | 3 of 3 | — | `C` `F` `T` `A`; ph2 also `docs/06-runtime.md` + `docs/04-bytecode.md` + `CLAUDE.md` §10; ph3 `E` `D` + `runtime/src/lib.rs` | ph1: for `MEMO-24`'s `y = if a > 0 then 0 else b`, which slots are in `y`'s read-set, and which frame would show a stale `y` if `readSets` stopped at the first `JumpIfFalse`? · ph2: if the seed put every leaf's stored value into the memo, changed leaves too, what would `o.v` be in `PURE-01`'s frame "c", and which of its checks goes red? · ph3 (VOID, owner 2026-12-01, `retire-runtime` OQ5; closed at its ph8, 2026-12-01): `Verified::reads` walks the code and reads no set from `Program`. If its walk skipped `Call`, what would `reads(walk)` give for `examples/delta.moveby`, and what would a host that trusts it keep stale? |
 | [mod-pi-tau](mod-pi-tau.md) | `implemented` | 6 | 3 of 3 | — | `G` `g` `C` `R` `V` `E` `F` `T` `A` `X` `D` (regen); ph3 also `docs/02-language.md` + `docs/04-bytecode.md` + `docs/08-recipes.md` + `README.md` | ph1: for `(time + phase) % period` below zero, which branch of the TS arm runs — and what does the triangle give if the arm returned `r` instead of fixing it? · ph2: what does a parameter named `tau` give, and why is its check not the builtin rule at `src/compile.ts:444`? · ph3: why is `-1 % 3` equal to 2, and which oscillator breaks if it were −1? |
 | [delta](delta.md) | `implemented` | 7 | 6 of 6 | — | `G` `g` `C` `F` `T` `A` `R` `V` `E` `D` `X`; ph6 also `CLAUDE.md` §10 + `docs/02`, `04`, `05`, `06` + `README.md` | ph1: what `delta time` gives on the second frame after a falling edge · ph2: which block runs first when the second block in the file feeds the first · ph3: which slots `step` writes for a block that is off · ph4: why `position - 50` and `delta position` differ under `position > 50` · ph5: what `snapshots()` gives after a falling edge · ph6: which two frames of one program can differ for the same `state` |
 | [fold](fold.md) | `implemented` | 6 | 5 of 5 | — | `C` (`src/compile.ts` + the new `src/fold.ts`) `T` `A` `D` (regen every phase); ph1 also `CLAUDE.md` §10 (commitment 7 + surface `C`); ph5 also `docs/03-compiler.md` + `docs/04-bytecode.md` + `docs/09-roadmap.md` + `README.md` + the `src/index.ts` header comment + the commitment-7 lines of `leaf-memo.md` and `wasm-backend.md` | ph1: for `(2 + 3) + position`, is `Push 5` emitted before or after `LoadState 0`, and which rule of `fold.md` forces the order? · ph2: in `let k = 4 + 3 in k * 2`, the `StoreLocal` leaves the code. What makes that safe, and what breaks when one binding can store twice? · ph3: `let f x = x * 2`, then `f(position)`. Why does the call stay? · ph4: `x + 0` stays. Name one value of `x` for which `x + 0` is not `x`. · ph5: a program has one `let`, called once with a constant argument, and nothing else calls it. Which function leaves `funcs`, and why does no index in `outputs` move? |
 | [vscode-extension](vscode-extension.md) | `implemented` | 8 | 1 of 1 | — | `S` `T` (`test/editor.test.ts` only); ph1 also `CLAUDE.md` §10 + `.gitignore` | ph1: in `moveby.tmLanguage.json`, the `builtins` rule sits before `function-call` — what color does `sin(30)` get, and which rule would win if the two swapped? |
 | [vscode-lsp](vscode-lsp.md) | `implemented` | 7 | 3 of 3 | all deps met | `S` `T` (`test/editor.test.ts`); ph2 `C` `F` `T` (`test/compile.test.ts`); ph3 also `package.json`+`package-lock.json` | ph1: the outline and completion both read `scanDeclarations` — clicking the outline entry for `bird` selects which characters, and which provider consumes `objects[].properties`? · ph2: `out field y = wave(1)` links the `wave` call before `wave`'s own body links its parameter. Which unit order puts the call's link first, and which branch of the bare-name walk gives a state field kind `input`? · ph3: find-references on the property `y` of `object bird = …` returns only itself, although `WHEN … { bird.y = … }` names it. Which entries of the links carry that WHEN write, and why? |
-| [instance-memory](instance-memory.md) | `proposed` | 9 | 0 of 3 | — | `F` (`src/evaluate.ts`) `T`; ph2 `E` (`runtime/src/eval.rs`) + `D` (regen, no diff); ph3 `docs/06-runtime.md` + the instance lines of `leaf-memo.md` and `delta.md` | — |
+| [instance-memory](instance-memory.md) | `proposed` | 9 | 0 of 2 | — | `F` (`src/evaluate.ts`) `T`; ph2 `docs/06-runtime.md` + the instance lines of `leaf-memo.md` and `delta.md` (the Rust phase and `E` `D` removed by `retire-runtime` ph9) | — |
 | [inputs-rename](inputs-rename.md) | `implemented` | 10 | 2 of 2 | — | ph1 `G` `g` `C` `X` `A` `T` `S` + docs + `CLAUDE.md` §10; ph2 `C` `F` `W` `R` `V` `E` `D` (regen) `A` `T` `S` + docs + `CLAUDE.md` §10 | ph1: you compile `dynamic { a, b }`, `using { c, d }`, and one `WHEN` block whose value names `delta a` — in `LoadInput(i)`, which `i` reads `d`, and which `i` holds the snapshot of `a`? · ph2: a host calls `init` with no value on a program `using { k }`, and then calls `draw([])` on a program `dynamic { s }` — which stable code and which message does each call give? |
 | [nested-inputs](nested-inputs.md) | `implemented` | 11 | 3 of 3 | inputs-rename (met) | ph1 `G` `g` `C` `T` `A` `S` (outline); ph2 `G` `g` `C` `F` `W` `T` `A` + `docs/02-language.md` + `README.md` + `CLAUDE.md` §10 (kinds as calls); ph3 `F` `W` `T` `A` (support + steps) + docs + `README.md` + `CLAUDE.md` §10 | ph1: `dynamic { time, camera { x, y } }` — which slot does `camera.y` get, and what is its name in the bytecode? · ph2: a program has `object s = text("T")`, and the owner adds `object a = image(p)` above it — which number does each `$kind` hold now, and what does the host read to find out? · ph3: the host calls `draw({ camera: { x: 5 } })` on `dynamic { camera { x, y } }` — what does the call give, and what names the fault? |
-| [modules](modules.md) | `implemented` | 12 | 5 of 5 | inputs-rename, nested-inputs (both met) | `G` `g` `C` (+ new `src/modules.ts`) `F` `W` `A` `T` `S` (cross-file links) + `src/parse-worker.mjs` + `D` (regen) + docs + `CLAUDE.md` §10 | ph1: `lib.moveby` has `let helper x = x+1` and `let f x = helper(x)`; the root imports `f` and declares `let helper x = x+100`. What is `f(1) + helper(1)`, and which map gives each call its target? · ph2: the root holds `object a`, `move "./p.moveby"`, `object z`; `p` holds `move "./q.moveby"` then `object p`; `q` holds `object q`. What is the key order of a frame, and which function decides it? · ph3: the root has `move "./a.moveby" as x`; `a` has `move "./b.moveby"`; `b` has `move "./c.moveby" as y`; `c` has `out field v = 1`. What is the key, and why does `b` add nothing to it? · ph4: the root has `move "./act.moveby" with { k = s + 1, s = 10 }`, and `act` has `move "./part.moveby" with { k = s }`. Which value does `part`'s `k` hold, and which line gives it? · ph5: `scene.moveby` has `import { ramp as lane } from "./lib.moveby"` and calls `lane(1)`. Go-to-definition on `lane` opens which file and position, and which field of the link says so? |
-| [retire-runtime](retire-runtime.md) | `proposed` | 13 | 0 of 8 | nested-inputs (`implemented` first); wasm-backend (rewrites its §10 text) | ph1–2 `P` (new `src/verify.ts`; id added to §10 at ph7) `T` + `package.json`; ph3 `P` `W` `T` (`F` per OQ8); ph4 `F` `A` `T`; ph5 `A` `T`; ph6 deletes `R` `V` (Rust) `E` `D` + `package.json` `.gitignore` + comments in `F` `C` `W` `T` `A`; ph7 `CLAUDE.md` §10 + `wasm-backend.md` `fold.md` `modules.md` `nested-inputs.md` `instance-memory.md` + their board write-sets + memory; ph8 `docs/**` + `README.md` | — |
+| [modules](modules.md) | `implemented` | 12 | 5 of 5 | inputs-rename, nested-inputs (both met) | `G` `g` `C` (+ new `src/modules.ts`) `F` `W` `A` `T` `S` (cross-file links) + `src/parse-worker.mjs` + docs + `CLAUDE.md` §10 (`D` removed: retired by `retire-runtime`) | ph1: `lib.moveby` has `let helper x = x+1` and `let f x = helper(x)`; the root imports `f` and declares `let helper x = x+100`. What is `f(1) + helper(1)`, and which map gives each call its target? · ph2: the root holds `object a`, `move "./p.moveby"`, `object z`; `p` holds `move "./q.moveby"` then `object p`; `q` holds `object q`. What is the key order of a frame, and which function decides it? · ph3: the root has `move "./a.moveby" as x`; `a` has `move "./b.moveby"`; `b` has `move "./c.moveby" as y`; `c` has `out field v = 1`. What is the key, and why does `b` add nothing to it? · ph4: the root has `move "./act.moveby" with { k = s + 1, s = 10 }`, and `act` has `move "./part.moveby" with { k = s }`. Which value does `part`'s `k` hold, and which line gives it? · ph5: `scene.moveby` has `import { ramp as lane } from "./lib.moveby"` and calls `lane(1)`. Go-to-definition on `lane` opens which file and position, and which field of the link says so? |
+
+`modules`: written 2026-12-01 from the owner's decisions on the decision page
+(RzNkFnKyZ2Ej6VWmMCZN1a, mirrored in memory leaf `project_modules_import_move.md`). OQ1–15
+answered and folded; OQ = ∅. **Executive order 2026-12-01 (R8):** T3+T4 compressed, standing
+deferral over every phase, then the verification stage. Pre-flight at 16:40: OQ = ∅ passes;
+no live collision (no other plan is mid-phase; the only dirty files are `retire-runtime`'s
+planning documents, outside this write-set); baseline `npm run check` green on Node 24.11.1
+before any edit. `proposed → in-progress:1`. Standing deferral holds; `npm run check` at every
+boundary; each comprehension question is booked into `D`. No commit ordered.
+**Taken over 2026-12-01 17:00.** The first build run (thread "Modules Build With E2E Verification")
+failed at 16:57 with phase 1 half written. The owner sent the same order again in a new thread. A
+"Background task completed" run was still queued on the failed thread; it was cancelled, so one
+writer holds this tree. Pre-flight again: OQ = ∅; no other plan mid-phase. The inherited tree was
+red (3 vitest, 26 scenarios on each backend). Its `compile.ts` was rebuilt from `HEAD`; its
+grammar, editor words and doc lines were kept.
+Phase 1 built: `resolve` on `compileSource`, a loader that finds paths by lexing (so the deep-stack
+thread has every text), `src/modules.ts` (the file graph), one view per file, `import` with `as`,
+the read rule taken from the resolve results, e2e compile step with a disk resolver over
+`e2e/files/`, DIAG-16 changed, NA-09 rewritten. Gate: vitest `modules: import` green, then
+`npm run check` green. `verified:1` on the test gate alone (deferral), then `in-progress:2`.
+Phase 2 built: `move` in the grammar; instances in `src/modules.ts`, outputs and `WHEN`s in
+place of the `move` line; a view per instance; dynamic by name from the root; the namespace
+check over what moves bring up; `delta` ordinals over the expanded program; manifest `at` per
+file and `instance` on a named block. INT-31's function renamed; DIAG-08 gains 14 `move` rows.
+Gate: vitest `modules: move` 11/11, then `npm run check` green (413 TS + 1532 scenarios ×2).
+`verified:2` on the test gate alone, then `in-progress:3`.
+Phase 3 built: `move … as`, flat keys, reads by path (the `instance` link kind), the `WHEN`
+diagnostic for a child output, one namespace for move names and outputs. `e2e/`: both first-dot
+splits take the whole key first, and the `{path}` parameter type takes any depth (the RFC names
+only the two splits). DIAG-08 gains 14 `as` rows. Gate: vitest `modules: as` 11/11, then
+`npm run check` green (424 TS + 1546 scenarios ×2). `verified:3` on the test gate alone, then
+`in-progress:4`.
+Phase 4 built: `with` in the grammar; set and pass for a leaf and a group; a literal is a
+constant, any other value a `$with…` function; the read rule over resolve results; kind
+arguments (`using` slot, literal, or the new `computed` entry, which `$init` writes into a
+`given[]` word, so the host table's encoding does not change). INT-15's `with` renamed; DIAG-08
+gains 14 `with` rows. Gate: vitest `modules: with` 21/21, then `npm run check` green (445 TS +
+1560 scenarios ×2), then the differential regenerated and green (12 + 55 + 1). `verified:4` on
+the test gate alone, then `in-progress:5`.
+Phase 5 built: cross-file definition and references (`core.cjs` `resolverOver`,
+`definitionTarget`, `namedAt`, `referencesAcross`; the two providers in `extension.js`); one
+spelling for a file's uri; links for a file of functions; highlight, hover and completion for
+the new words; handbook §02/§03/§09/§10, README, `CLAUDE.md` §10. Gate: `test/editor.test.ts`
+25/25, then `npm run check` green (451 TS + 1560 scenarios ×2). The bundle was driven once
+against a `vscode` stub: both providers cross files; a deep file gives nothing, as `HEAD`'s
+bundle does (D20). `verified:5` on the test gate alone. The verification stage follows.
+**Verification stage, 2026-12-01 (T7):** the §1→§7 walk, rows first. `modules.feature` MOD-01..56
+(56 scenarios, 112 fixture files under `e2e/files/mod/`), MOD-60..72 `n/a` naming vitest,
+EDT-18..23, HARN-21 (four `@must-fail` for the whole-key-first rule), GAP-07..09, owner questions
+10..19, defect D20. No new sentence. Negative controls: 172 one-line mutants (358 scenarios),
+every one red on an assertion; the 8 equality checks controlled by a changed input. The matrix
+walk added MOD-54, MOD-55 and rows in MOD-17, 30, 47; reading the catalogue back added MOD-56.
+Final gate on the final tree: 455 TS + 1726 scenarios ×2 backends + 519 rows (405 covered) + 37
+expected failures + 55 runtime + 12 differential + 1 doctest; differential regenerated; no
+`runtime/src` change. **`implemented` (T7). T8, then T9, wait on the owner: five questions in
+`D`.** No commit ordered.
+**One call to overrule at review:** a kind argument bound to a computed `with` value. The agent's
+reviewer first read it as an open fork (T10). `$args`'s value is settled by the handbook ("the
+value bound at init") and `nested-inputs`, so the build went on; the manifest shape and the host
+table's `0x02` reach are CASES owner questions 14 and 15, reported to the owner in the thread.
+| [retire-runtime](retire-runtime.md) | `implemented` | 13 | 10 of 10 | nested-inputs (met: `7ae59ae`); wasm-backend (rewrites its §10 text) | ph1–3 `P` (new `src/verify.ts`; id added to §10 at ph9) `T`, ph1 also `package.json`; ph4 `W` `T` `A` (new step + scenarios); ph5 `P` `W` `F` (`src/evaluate.ts`, `src/index.ts`) `T`; ph6 `F` `A` `T`; ph7 `A` `T`; ph8 deletes `R` `V` `E` `D` + `package.json` `.gitignore` + comments in `F` `C` `W` `T` `A`; ph9 `CLAUDE.md` §10 + `wasm-backend.md` `fold.md` `modules.md` `nested-inputs.md` `instance-memory.md` + their board write-sets + memory; ph10 `docs/**` + `README.md` | ph1: in `branch()` of `test/verify.test.ts`, the scan meets `Push 2` at index 4 right after `Jump 5` — where does the height it continues with come from, and what would one running total carry into index 5? · ph2: block 0's condition calls a helper that reads the snapshot slot of block 1 — which functions does the order check read for block 0, and which line of `checkBlocks` refuses? · ph3: in `dynamic { a, b }`, `y = a + b` states `reads: [1]` and leaves out slot 0 (`a`) — in a run of `draw` where only `a` changes, which frame shows the stale `y`, and which rule of the verifier now refuses it? · ph4: a program has `dynamic { a0 … a1000 }` — which function of the module takes those 1,001 values as parameters, which diagnostic does `toWasm` give, and what does `init` of `src/evaluate.ts` give for the same bytecode? · ph5: a host calls `init` on a program whose function 0 ends `Push 1; Jump 0; Ret` — what did the call give before this phase, what does it give now, and which line of `src/evaluate.ts` decides? · ph6: after this phase, which public call can still meet a flat record that is too short, and what does `draw` give when the host leaves one dynamic value out? · ph7: the map drops `rejects_a_stack_overflow` — which error did Rust give for 33 live values, and which scenario of the suite would the same limit refuse today? · ph8: after this phase, a new instruction is added to `Op` in `src/compile.ts` and to no other file — which command of `npm run check` fails first, and on which line? · ph9: a new instruction `Floor` arrives — name the four surfaces it touches, and the check of `npm run check` that tells you first when `src/verify.ts` misses it. · ph10: a reader asks why a `.wasm` file from an unknown source is not safe to run, although the repository has a verifier — name the section of the handbook that answers, and the one sentence of it that does. |
+
+`retire-runtime`: **Executive order 2026-12-01 (R8):** T3+T4 compressed, standing deferral over
+every phase, then the verification stage. Pre-flight: OQ = ∅ passes; no live collision (no other
+plan is mid-phase; `instance-memory` is `proposed`). Baseline `npm run check` green on Node 22.23
+before any edit, 21.6 s wall: 460 TS + 1726 scenarios ×2 + 519 rows (405 covered) + 37 expected
+failures + 55 runtime + 12 differential + 1 doctest; `npx tsc --noEmit` clean. Citations
+re-checked at `0e08146` (the RFC was written at `7ae59ae`; `modules` landed between): two moved
+lines fixed; the `computed` kind argument (new in `0834744`) gets three rules under OQ7 (a) with
+existing codes (`output_out_of_range`, `output_arity`, `bad_slot`), written into the RFC before
+the build. `proposed → in-progress:1`. No commit ordered.
+Phase 1 built: `src/verify.ts` (`unknown_op`, `bad_operand`, Proof A; a `Record` over `Op` names and a `never` arm in each `switch`), `test/corpus.ts` (each example and each `Given the program:` text from a Cucumber dry run, with the `e2e/files/` resolver: 1,600 texts, 710 compile, 77 many-file), `test/verify.test.ts`; `tsc --noEmit` joins `check`. Negative control: `target < pc` → the backward-jump test alone red → reverted. Gate: vitest `verify: proof A` 16/16, then `npm run check` green (476 TS + 1726 ×2 + 519 rows + 37 + cargo). `verified:1` on the test gate alone (deferral), then `in-progress:2`.
+Phase 2 built: `no_functions`, Proof B (call graph, cycle by an explicit-stack walk), the output table and the block table (bounds, slots, order through the call edges), `VERIFY_CODES` as the one list of codes. Negative control: `bj > bi` → the block-order test alone red → reverted. Gate: vitest `verify: tables` 8/8 (a 100,000-function chain included), then `npm run check` green (484 TS + 1726 ×2 + 519 rows + 37 + cargo). `verified:2` on the test gate alone, then `in-progress:3`.
+Phase 3 built: the field rules (`read_set_mismatch` by the verifier's own read-set walk, `bad_slot` for block slots, the record width, `using` and `computed` arguments, `bad_kind_id` on the default sort, `bad_input_path` over both input lists as one namespace) and the `computed` rules of the RFC (`output_out_of_range`, `output_arity`, `bad_slot`). Negative control: the computed check made blind to dynamic slots → its test alone red → reverted. Gate: vitest `verify: fields` 9/9, then `npm run check` green (493 TS + 1726 ×2 + 519 rows + 37 + cargo). `verified:3` on the test gate alone, then `in-progress:4`.
+Phase 4 built: `moduleLimits` in `toWasm` (`too_many_params`, `too_many_locals` before any encoding; `body_too_long` per body before the sections), `MAX_PARAMS`/`MAX_LOCALS`/`MAX_BODY_BYTES`; one new sentence `Then the module is refused with code {string}` (vocabulary 15); `wasm-limits.feature` WASM-12..14 with a drawing twin at 1,000 each; WASM-15/16 `n/a` naming vitest. Findings: the fold inlines a `let` called with constants only, so WASM-14 passes a dynamic argument; a frame of 49,996 (50,000 locals) builds and loads, 50,001 gives the engine's `local count too large` (probed with the limit raised); `toWasm` takes ~3 min on 49,999 leaves, so that twin is the frame boundary. Negative controls: `MAX_LOCALS` + 1 → two tests red; a wrong code and a wrong value in the feature → both red; the refusal step on a buildable program → red. Gate: vitest `toWasm limits` 8/8, then `npm run check` green (501 TS + 1732 ×2 + 524 rows + 37 + cargo). D19 repaired. `verified:4` on the test gate alone, then `in-progress:5`.
+Phase 5 built: `verify` first in `toWasm` (diagnostic `{ kind: 'verify', code }`), `init` and `evaluate` (`VerifyError` with `code`, no `name` field; `requireVerified`); the branch-shape throws of `translateFunc` become `bad_branch_shape` (internal `BranchShape`, caught in `toWasm`); `WasmDiagnostic` a union; `verify`, `VerifyError`, `VERIFY_CODES` exported. Tests changed as the RFC said: `test/wasm.test.ts` backward → `backward_jump`, bare → `unreachable`, cycle → `call_graph_cycle`, `chain` with an arity-0 root that reads its input; the `step` helper states its true reads. Mutation sweep: 150 per example in the gate; 18,000 offline (12,936 refused, 5,064 ran, 0 faults). Negative controls: `bad_state_index` blinded → 3 guard tests red; `toWasm` without `verify` → the sweep red with untyped throws; both reverted. CASES WASM-04 updated. `npm test` 5.96 s → 6.05 s. Gate: vitest `verify: guards` 6/6, then `npm run check` green (507 TS + 1732 ×2 + 524 rows + 37 + cargo). `verified:5` on the test gate alone, then `in-progress:6`.
+Phase 6 built: `EvaluateError` carries `code = 'input_too_short'` with `length` and `width` (the message unchanged), exported from `src/index.ts`; the `never` arm of `runLeaf` throws a plain `Error` (unreachable after the verifier). One new sentence, `Then evaluate on a record of {int} number(s) fails with code {string}`, which evaluates the full width first as its own control (vocabulary 16). IN-22 (`inputs.feature`), NA-04 reworded. Negative controls: a wrong code, and a length that is the full width → both red, reverted. Gate: vitest `input_too_short` 2/2, then `npm run check` green (509 TS + 1733 ×2 + 525 rows + 37 + cargo). `verified:6` on the test gate alone, then `in-progress:7`.
+Phase 7 built: `## Test map` in the RFC, 55 rows (gate command gives 55). Facts with no home got one: BR-06 (blend and branch, `branches.feature`, negative control red then reverted); vitest: each operation's operand count (Mod among them), the verifier's read-set through calls and both arms and a constant leaf, a field slot out of range, two jumps that disagree at the second write, the call errors' codes apart from the verifier's. Dropped with reasons: bounds (3 tests), `stack_overflow`, the six size codes, `too_many_blocks`, the bit-set word. Gate: `npm run check` green (511 TS + 1734 ×2 + 526 rows + 37 + cargo). `verified:7` on the test gate alone, then `in-progress:8`.
+Phase 8 built: `runtime/` and `scripts/differential.mjs` deleted (`git rm`); `test:runtime` and `build:wasm` gone, `check` ends at `test:expected-failures`; `.gitignore` loses the crate, differential and `wasm-pack` lines. Comments rewritten in `src/` (evaluate, compile, fold, verify, the grammar header; `langium:generate` gives no change), `test/`, `e2e/` (three feature comments, METHODOLOGY, CASES.md: live rows DELTA-29, OP-09, INT-26, INT-45, NA-06..08 say retired or closed, history notes name "the retired crate"). Board: the three OQ5 questions closed, D1 closed. Both gate greps empty but `test/compile.test.ts:1361` (Rust as the source of pinned bits, allowed). Gate: `npm run check` green, no cargo (511 TS + 1734 ×2 + 526 rows + 37), 20.8 s wall against 21.6 s before phase 1 (the gate gained `tsc` and the verifier tests, and lost cargo). `verified:8` on the test gate alone, then `in-progress:9`.
+Phase 9 built: `CLAUDE.md` §10 (commitments 1, 2, 3, 5, 6, 7, 8; surfaces `R` `V` `E` `D` out, `P` in, a new instruction touches `C` `P` `F` `W`; test commands; review procedure; craft rules for the verifier; the two Rust Numbers lines out); `fold.md` ("What the verifier demands", re-cited at `src/verify.ts`, the per-phase differential step gone); `modules.md`, `nested-inputs.md`, `instance-memory.md` (status section added; the Rust phase and OQ3 out, phases 0 of 2); `wasm-backend.md` non-goals; board write-sets of `modules` and `instance-memory`; memory leaves `project_standalone_wasm_math`, `feedback_commit_by_feature`. The phase-9 grep gives no line. Gate: `npm run check` green (511 TS + 1734 ×2 + 526 rows + 37). `verified:9` on the test gate alone, then `in-progress:10`.
+Phase 10 built: handbook Part 5 rewritten for `src/verify.ts` (the 27 codes, the tables and fields, §07 what it does not check); Part 6 §01–07 replaced (one module, the memory, `$init`, `$fill`, the module rules, the host table, the errors of a frame), §08–10 kept and corrected; Parts 1, 2, 3, 4 (whole: `Op` in TS, the `never` obligations, §09 no verifier limits), 7 (rewritten), 8 (the `Floor` recipe through `tsc`; its step 2 transcript is real, 2026-12-01), 9, `docs/README.md`, `README.md`. Also `guide/troubleshooting.md` and `guide/running.md` (the new codes; not in the RFC list). Two side findings fixed: removing `.gitignore`'s `dist/` un-ignored `editors/vscode/dist/` — re-ignored by path; a `git stash` used to time a test let editor tooling build a `runtime/target/` — deleted. The math ULP test (4.2 s alone at HEAD and now, 5 s default) timed out once under the heavier gate — given `30_000` with the measured reason. Gate: `npm run check` green twice (511 TS + 1734 ×2 + 526 rows + 37, 22.7 s); the phase-10 grep gives no line. `verified:10` on the test gate alone; the verification stage follows.
+**Verification stage, 2026-12-01 (T7):** the METHODOLOGY §1→§7 walk, rows first. New rows: VER-01..11 (a section "The verifier and the retired crate": the verifier is reached by hand-built bytecode only, so VER-01..08 and VER-10 are `n/a` naming `test/verify.test.ts` or the test map; VER-09 and VER-11 are gaps P3), WASM-12..16 (ph4), IN-22 (ph6), BR-06 (ph7), HARN-22/23 (six `@must-fail` for the two new sentences, with the fixture `e2e/files/harn/wide.moveby`); WASM-04, NA-04, NA-06..08, DELTA-29, OP-09, INT-26, INT-45 reworded; owner question 20 (the `computed` rules and `bad_input_path`). One vitest test added by the walk: the order of the refusals (verifier, then limits, then branch shape). VER-11 found by measurement: the first `draw` of a module of 30,000 leaves takes 33.5 s (engine compile of `$fill`); not caused by this plan, no source states a time. No defect filed. Final gate on the final tree: `npm run check` green, 21.5 s (512 TS + 1734 scenarios ×2 + 539 rows (412 covered) + 43 expected failures); `cases:check` and `test:expected-failures` green; every phase grep empty but the one allowed hit. `verify`: 1.45 ms on the largest program, 1.1 µs on `Push 1; Ret`. **`implemented` (T7). T8, then T9, wait on the owner: ten questions in `D`.** No commit ordered.
 
 `instance-memory`: written 2026-11-30 from the owner's request ("the outcome looks worth it"),
 design page https://claude.ai/artifact/YUynYkmHe86hWM8vaNVBCC. One kept record `rec` = state
 (also last frame's) ++ statics ++ snapshots (also `S`); no `last`, no statics compare, f32
-`stored`, scratch made once; Rust `Snapshots.on` as `[u64; 4]`. No observable change: records
-and `stats()` bit for bit against a reference copy of today's `draw`. OQ1–3 open: skip an
-unchanged condition (changes `calls`) · f32 state compare (changes `skips`) · 256-slot gap here
-or as a defect. Priority 9 is the agent's proposal. Collides with: `fold` on `T` (in progress,
+`stored`, scratch made once (the crate phase, `Snapshots.on` as a bit set, removed by
+`retire-runtime` ph9). No observable change: records
+and `stats()` bit for bit against a reference copy of today's `draw`. OQ1–2 open: skip an
+unchanged condition (changes `calls`) · f32 state compare (changes `skips`). OQ3 (the 256-slot
+gap of the crate) removed by `retire-runtime` ph9. Priority 9 is the agent's proposal. Collides with: `fold` on `T` (in progress,
 start after its boundary, R7) · `wasm-backend` on `F` `T` (its ph9 follows this layout; OQ8 answered 2026-12-01: private `last[0…n)`) ·
 `vscode-lsp` ph2 on `F` `T`.
 
@@ -595,6 +677,18 @@ after registering `tsx`): neither file is there. Repro: ask for a definition in
 too, and a shallow file gives its target. Stage: parse retry. **No `@bug` scenario:** no
 sentence drives the editor (`GAP-08`), and no vitest test either.
 
+**D19 repaired 2026-12-01 in `retire-runtime` ph4** — `toWasm` now refuses with
+`too_many_params`, `too_many_locals` or `body_too_long` before it encodes anything
+(`moduleLimits`, `src/wasm.ts`); WASM-12..14 (`wasm-limits.feature`) and `toWasm limits` (vitest)
+hold it, with a loading twin at each boundary. The report as filed:
+**D19, found 2026-12-01 by a `retire-runtime` probe; a fault of `wasm-backend`.** A program
+with more than 1,000 dynamic inputs, `using` inputs or parameters of one `let` compiles,
+`toWasm` returns a module, and `loadWasm` throws `CompileError` (`param count of 1001 exceeds
+internal limit of 1000`), with no stable code. 50,000 `out field` leaves fail the same way
+(`local count too large`); 1,000 params and 49,000 leaves load. The 1,001-parameter `let` runs
+on `init`. Measured on Node 22.23. Fix planned: `retire-runtime` ph4. **No `@bug` scenario
+yet:** the behaviour suite has no step that states a `toWasm` refusal; ph4 adds one.
+
 **D18, found and closed 2026-11-30 by `leaf-memo` ph1** — a short state in a `delta` program
 was not refused when a block was on. The step's write `record[f.snap] = …` grew the record to
 full width before `evaluate` checked its length, so `draw` returned a frame on a misaligned
@@ -607,9 +701,9 @@ state (NA-04), so the pin is vitest, `draw skips unchanged leaves`.
 
 Measured 2026-10-25, Node 22.18. Details + repro: `wasm-backend.md` §Context.
 
-- **D1** `max`/`min`/`clamp` on NaN: `evaluate` → NaN, `runtime/` → other operand.
-  `F` vs `E`. Rule = NaN propagates (owner, 2026-10-25); `F` already conforms. `E` keeps D1
-  until the `runtime/` retirement plan.
+- **D1 closed 2026-12-01 by `retire-runtime` ph8** — `max`/`min`/`clamp` on NaN gave the
+  other operand in the Rust crate only. The crate is deleted; `evaluate` and the module follow
+  the rule (NaN propagates, owner 2026-10-25; BIF-04 on both backends).
 
 **Repaired 2026-11-30 in `delta` ph1** — D17/D8, the same fault: `draw` now takes exactly
 the declared state fields before it appends the static values (`src/evaluate.ts`), so an
@@ -692,20 +786,18 @@ Committed `c27a279` on `e2e-methodology-walk`.
 
 ### Known gap, no plan written yet
 
-> If `wasm-backend` reaches `accepted`, this gap stays open only for the Rust runtime. The wasm
-> path ships a `.wasm` file and needs no bytecode wire format.
+**Rewritten 2026-12-01 by `retire-runtime`.** The seam this section described — a TypeScript
+object on one side, a Rust struct on the other, bridged only by the differential test — is gone:
+`wasm-backend` ships a `.wasm` module with its host table, and `retire-runtime` deleted the crate
+and moved its verifier to `src/verify.ts`. Multi-file `import` and `move` are built (`modules`).
 
-The compiler emits a TypeScript object and the runtime consumes a Rust struct. **Nothing
-serialises between them.** `scripts/differential.mjs` bridges the two by writing Rust source
-literals, which works as a test and not as a delivery path. So `npm run build:wasm` produces a
-module with no exports.
+What stays open, with no plan:
 
-The next plan should cover, in this order: a bytecode wire format (writer in `C`, reader in a
-new runtime surface); the `#[wasm_bindgen]` entry points; then a CLI. The reader takes untrusted
-input, so it must run both proofs before evaluating — which `Verified::new` already enforces.
-
-Also unimplemented: `import` parses in the grammar (`G`) but the compiler (`C`) does not follow
-it across files.
+- **A check of a `.wasm` file from another source.** The verifier reads bytecode; `loadWasm` reads
+  a module, and only the engine's validator checks it (`docs/05-verification.md` §07, VER-09).
+- **A bytecode wire format**, only for a host that wants bytecode rather than a module. Its reader
+  takes untrusted input, so it hands the result to `toWasm`, `init` or `evaluate`, which verify.
+- **A CLI** that compiles a `.moveby` file to a module.
 
 ## Status values
 
@@ -719,8 +811,10 @@ happens after it.
 
 - The gate is `npm run check`. It must be green at every phase boundary (`CLAUDE.md` §9: the
   test gate is never deferrable).
-- A change to the instruction set, the proofs or the evaluator also owes a regenerated
-  differential test — see §10 **Review procedure**.
+- A change to the instruction set owes its stack effect in `src/verify.ts`, an arm in
+  `src/evaluate.ts` and a lowering in `src/wasm.ts`; `tsc --noEmit`, the first step of the gate,
+  names each one that is missing (`CLAUDE.md` §10). The differential test was retired with the
+  crate on 2026-12-01 (`retire-runtime`).
 
 `inputs-rename`: written 2026-12-01 from the owner's decisions in the module design thread
 (`state` → `dynamic`, `static input` → `using`, API renamed too). Behaviour-neutral; gate: same
@@ -793,7 +887,7 @@ merged to local `main` and pushed to `origin/main` (departs from R6 on that orde
 before).** The example digests are the kinds-as-calls baseline now; a future format change
 re-records them with the same note.
 
-`modules` (planning note; the build record follows): written 2026-12-01. OQ1–12 answered + folded 2026-12-01: imports read no
+`modules` (planning note; the build record is under the table above): written 2026-12-01. OQ1–12 answered + folded 2026-12-01: imports read no
 input · `import as` · no parent override of a child output · outputs in place of the `move` line ·
 one program per file · one `delta` ordinal · resolver callback · `with` may call a `let` with no
 `dynamic` read · `move`/`with`/`as` reserved · editor crosses files · the root declares only what
@@ -803,74 +897,16 @@ part of a group · OQ15 (a) no `$` in an input name. OQ = ∅. 5 phases. Priorit
 proposal. Depends on `inputs-rename` and `nested-inputs`. Collides with `instance-memory` on `F`
 `T`. Not committed.
 
-`modules`: written 2026-12-01 from the owner's decisions on the decision page
-(RzNkFnKyZ2Ej6VWmMCZN1a, mirrored in memory leaf `project_modules_import_move.md`). OQ1–15
-answered and folded; OQ = ∅. **Executive order 2026-12-01 (R8):** T3+T4 compressed, standing
-deferral over every phase, then the verification stage. Pre-flight at 16:40: OQ = ∅ passes;
-no live collision (no other plan is mid-phase; the only dirty files are `retire-runtime`'s
-planning documents, outside this write-set); baseline `npm run check` green on Node 24.11.1
-before any edit. `proposed → in-progress:1`. Standing deferral holds; `npm run check` at every
-boundary; each comprehension question is booked into `D`. No commit ordered.
-**Taken over 2026-12-01 17:00.** The first build run (thread "Modules Build With E2E Verification")
-failed at 16:57 with phase 1 half written. The owner sent the same order again in a new thread. A
-"Background task completed" run was still queued on the failed thread; it was cancelled, so one
-writer holds this tree. Pre-flight again: OQ = ∅; no other plan mid-phase. The inherited tree was
-red (3 vitest, 26 scenarios on each backend). Its `compile.ts` was rebuilt from `HEAD`; its
-grammar, editor words and doc lines were kept.
-Phase 1 built: `resolve` on `compileSource`, a loader that finds paths by lexing (so the deep-stack
-thread has every text), `src/modules.ts` (the file graph), one view per file, `import` with `as`,
-the read rule taken from the resolve results, e2e compile step with a disk resolver over
-`e2e/files/`, DIAG-16 changed, NA-09 rewritten. Gate: vitest `modules: import` green, then
-`npm run check` green. `verified:1` on the test gate alone (deferral), then `in-progress:2`.
-Phase 2 built: `move` in the grammar; instances in `src/modules.ts`, outputs and `WHEN`s in
-place of the `move` line; a view per instance; dynamic by name from the root; the namespace
-check over what moves bring up; `delta` ordinals over the expanded program; manifest `at` per
-file and `instance` on a named block. INT-31's function renamed; DIAG-08 gains 14 `move` rows.
-Gate: vitest `modules: move` 11/11, then `npm run check` green (413 TS + 1532 scenarios ×2).
-`verified:2` on the test gate alone, then `in-progress:3`.
-Phase 3 built: `move … as`, flat keys, reads by path (the `instance` link kind), the `WHEN`
-diagnostic for a child output, one namespace for move names and outputs. `e2e/`: both first-dot
-splits take the whole key first, and the `{path}` parameter type takes any depth (the RFC names
-only the two splits). DIAG-08 gains 14 `as` rows. Gate: vitest `modules: as` 11/11, then
-`npm run check` green (424 TS + 1546 scenarios ×2). `verified:3` on the test gate alone, then
-`in-progress:4`.
-Phase 4 built: `with` in the grammar; set and pass for a leaf and a group; a literal is a
-constant, any other value a `$with…` function; the read rule over resolve results; kind
-arguments (`using` slot, literal, or the new `computed` entry, which `$init` writes into a
-`given[]` word, so the host table's encoding does not change). INT-15's `with` renamed; DIAG-08
-gains 14 `with` rows. Gate: vitest `modules: with` 21/21, then `npm run check` green (445 TS +
-1560 scenarios ×2), then the differential regenerated and green (12 + 55 + 1). `verified:4` on
-the test gate alone, then `in-progress:5`.
-Phase 5 built: cross-file definition and references (`core.cjs` `resolverOver`,
-`definitionTarget`, `namedAt`, `referencesAcross`; the two providers in `extension.js`); one
-spelling for a file's uri; links for a file of functions; highlight, hover and completion for
-the new words; handbook §02/§03/§09/§10, README, `CLAUDE.md` §10. Gate: `test/editor.test.ts`
-25/25, then `npm run check` green (451 TS + 1560 scenarios ×2). The bundle was driven once
-against a `vscode` stub: both providers cross files; a deep file gives nothing, as `HEAD`'s
-bundle does (D20). `verified:5` on the test gate alone. The verification stage follows.
-**Verification stage, 2026-12-01 (T7):** the §1→§7 walk, rows first. `modules.feature` MOD-01..56
-(56 scenarios, 112 fixture files under `e2e/files/mod/`), MOD-60..72 `n/a` naming vitest,
-EDT-18..23, HARN-21 (four `@must-fail` for the whole-key-first rule), GAP-07..09, owner questions
-10..19, defect D20. No new sentence. Negative controls: 172 one-line mutants (358 scenarios),
-every one red on an assertion; the 8 equality checks controlled by a changed input. The matrix
-walk added MOD-54, MOD-55 and rows in MOD-17, 30, 47; reading the catalogue back added MOD-56.
-Final gate on the final tree: 455 TS + 1726 scenarios ×2 backends + 519 rows (405 covered) + 37
-expected failures + 55 runtime + 12 differential + 1 doctest; differential regenerated; no
-`runtime/src` change. **`implemented` (T7). T8, then T9, wait on the owner: five questions in
-`D`.** Committed on branch `modules`, not merged to `main`.
-**One call to overrule at review:** a kind argument bound to a computed `with` value. The agent's
-reviewer first read it as an open fork (T10). `$args`'s value is settled by the handbook ("the
-value bound at init") and `nested-inputs`, so the build went on; the manifest shape and the host
-table's `0x02` reach are CASES owner questions 14 and 15, reported to the owner in the thread.
-
 `retire-runtime`: written 2026-12-01 from the owner's request ("Since wasm-backend is
-implemented, I want rust runtime removed"). Round 1 answered + folded 2026-12-01: OQ1 (b) port
-Proof A/B to TS (`src/verify.ts`) before `toWasm` · OQ2 (a) `evaluate` stays · OQ3 (a) handbook
-parts 5–6 rewritten · OQ4 (a) `input_too_short` · OQ5 (c) the 3 Rust debt questions void (closed
-on this board at ph6). Now 8 phases: ph1–2 port, ph3 guard `toWasm`, ph4 code, ph5 test map, ph6
-delete, ph7–8 text. **OQ6–8 open** (opened by OQ1 (b)): Rust size limits (none / port / opt-in) ·
-fields Rust never had, e.g. `reads` (check / Rust's only / + JS types / derive `reads`) · `init`+`evaluate` verify
-too (both / `init` / no). Decision page https://claude.ai/artifact/VQqEjLXvrnE2vxmrGG3mSE.
-Priority 13 is the agent's proposal. Depends on `nested-inputs` (rewrites `Bytecode` + `draw`).
-Collides with: `instance-memory` (`F` `T`; ph7 removes its ph2) · `modules` (`C` `D`; ph7) ·
-`wasm-backend` (`implemented`, T8/T9 pending; ph7 rewrites §10 lines it amended). Not committed.
+implemented, I want rust runtime removed"). Answered + folded 2026-12-01 over two rounds: OQ1 (b)
+port the verifier to TS (`src/verify.ts`) · OQ2 (a) `evaluate` stays · OQ3 (a) handbook parts 5–6
+rewritten · OQ4 (a) `input_too_short` · OQ5 (c) the 3 Rust debt questions void, confirmed after
+OQ1 (closed on this board at ph8) · OQ6 (a) no Rust size limits; module limits only · OQ7 (a)
+check the fields Rust never had · OQ8 (a) `init` + `evaluate` verify too. Added under OQ7 (a) by
+the agent: input paths unique and prefix-free (`bad_input_path`). 10 phases: ph1–3 verifier, ph4
+module limits (closes D19), ph5 guard, ph6 code, ph7 test map, ph8 delete (closes D1), ph9–10
+text. **OQ = ∅; T3 waits on the owner.** Decision page
+https://claude.ai/artifact/VQqEjLXvrnE2vxmrGG3mSE. Priority 13 is the agent's proposal.
+`nested-inputs` landed (`7ae59ae`); the plan's citations are of that commit. Collides with:
+`instance-memory` (`F` `T`; ph9 removes its ph2) · `modules` (`C` `D`; ph9) · `wasm-backend`
+(`implemented`, T8/T9 pending; ph9 rewrites §10 lines it amended). Not committed.

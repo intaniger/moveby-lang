@@ -13,7 +13,10 @@ list, in the form `OQn (<short label>): (x)`. One paste is one T1.
 **Why:** the owner named the format on 2026-11-29 ("create a simple artifact, follow [Moveby
 Decision Queue (1).md] for this one please") and asked for it again on 2026-11-30 ("Follows
 precedent artifact format"). The pages for `state-to-outputs`, `interpolate`, `delta` and
-`leaf-memo` each came back as one pasted list of picks (2026-11-29 to 2026-11-30).
+`leaf-memo` each came back as one pasted list of picks (2026-11-29 to 2026-11-30). On
+2026-12-01, for `retire-runtime`, the owner asked again and added: "ASD-STE100, with enough
+context, example, illustration, to human-reading". So each card carries a code or value example
+and a diagram or table, not only the options.
 
 **How to apply:** when a plan is `proposed` with Open Questions, build the page from the plan's
 Open Questions section, in the structure of the earlier queue pages (one block per question, a

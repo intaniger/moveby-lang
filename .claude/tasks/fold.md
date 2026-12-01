@@ -10,14 +10,14 @@ tree on top of `b594a19`.
 emitted code of each function, between emit and link. It computes constants with the arithmetic
 of `src/evaluate.ts`, propagates them through `let` bindings, `interpolate` slots, calls with
 constant arguments and constant outputs, removes dead arms, dead stores and functions with no
-caller, and applies the five exact identities. No instruction changed. `runtime/src/` did not
-change. `link` did not change. Commitment 7 has its new text in `CLAUDE.md` §10.
+caller, and applies the five exact identities. No instruction changed. The sources of the
+retired crate did not change. `link` did not change. Commitment 7 has its new text in `CLAUDE.md` §10.
 
 **Measured.** The six examples: `interpolate` 205 → 131 instructions, `oscillate` 50 → 48, the
 other four unchanged. They are written with few literal constants, so the fold's effect on them
 is small. `interpolate 5: 0..10 -> 0..100` is 56 → 2 instructions. The differential's sample grid
 from both compilers: 5,213 cells, 0 mismatches, at every phase. The identities: 0 mismatches on
-1,000,020 TypeScript values and 1,000,016 Rust values. The gate at the end: 268 TS + 1503
+1,000,020 TypeScript values and 1,000,016 values of the retired crate. The gate at the end: 268 TS + 1503
 scenarios + 377 rows + 33 expected failures + 55 runtime + 12 differential + 1 doctest.
 
 **Where the build diverged from the plan below.** The phase text is as planned. These are the
@@ -98,24 +98,26 @@ instructions. 71 of the instructions are a `Push`.
   (`:262`–`282`). The fold runs that code with constants. It does not write a second copy of the
   lowering.
 
-### What the runtime demands from new code
+### What the verifier demands from new code
 
-- Proof A rejects an instruction that no path reaches (`runtime/src/verify.rs:315`–`320`, code
-  `unreachable`). A dead arm leaves the code. No rule leaves a dead arm in place.
-- Proof A compares the stack height of each path at a jump target (`runtime/src/verify.rs:253`–`277`,
-  code `height_mismatch`).
-- The last instruction of a function is `Ret`, and `Ret` finds one value
-  (`runtime/src/verify.rs:287`–`289`, `:425`–`432`).
-- A `Call` carries the frame size of its caller (`runtime/src/verify.rs:417`–`419`). The fold copies
-  it unchanged.
+`retire-runtime` moved these rules to `src/verify.ts`. `toWasm`, `init` and `evaluate` run them.
+
+- Proof A rejects an instruction that no path reaches (`src/verify.ts:312`, code `unreachable`). A
+  dead arm leaves the code. No rule leaves a dead arm in place.
+- Proof A compares the stack height of each path at a jump target (`src/verify.ts:259`–`278`,
+  `:303`–`310`, code `height_mismatch`).
+- The last instruction of a function is `Ret`, and `Ret` finds one value (`src/verify.ts:290`,
+  `:405`).
+- A `Call` carries the frame size of its caller (`src/verify.ts:393`). The fold copies it
+  unchanged.
 
 ### Values that cannot occur in bytecode today
 
 `NUMBER` is an unsigned decimal (`src/moveby-lang.langium:181`). `-0` is `Push 0, Neg` today. So a
 `Push` holds an unsigned decimal, `pi`, `tau` or a spring coefficient. After the fold, a `Push`
 can hold `-0`, `NaN`, `Infinity` or `-Infinity`: `1 / -0` is `-Infinity`. The one tool that turns a
-`Push` into another language writes it by bits (`scripts/differential.mjs:33`–`59`), so no value is
-lost. `src/wasm.ts` is not in the tree. The `wasm-backend` plan is `proposed`.
+`Push` into another language wrote it by bits (the differential harness, since retired), so no value was
+lost. That tool is retired with the crate. `src/wasm.ts` is not in the tree. The `wasm-backend` plan is `proposed`.
 
 ### What already guards the change
 
@@ -123,8 +125,9 @@ lost. `src/wasm.ts` is not in the tree. The `wasm-backend` plan is `proposed`.
   were pinned before the fold. A fold that changes one value turns a row red.
 - `NUM-03` pins a round at each step, with no reassociation (`e2e/CASES.md:255`). `NUM-09` pins
   `-0` and `NaN` through each construct (`e2e/CASES.md:261`).
-- The differential test runs the folded examples through both proofs and the Rust evaluator
-  (`scripts/differential.mjs:1`–`11`).
+- The differential test ran the folded examples through both proofs and the evaluator of the
+  retired crate. Now the verifier runs before `toWasm`, `init` and `evaluate`, and
+  `test/wasm.test.ts` compares `evaluate` with the module.
 
 ### Measured on 2026-11-30, Node 24.11.1
 
@@ -147,8 +150,8 @@ Open Questions is empty. The plan awaits T3.
   function after emit and before link. `link` does not change.
 - **The fold is exact** (OQ3 a). It computes a constant only with the arithmetic of
   `src/evaluate.ts`, in `f32`, in the order of the instructions. So the constant is the value the
-  evaluator gives for the same bits. The instruction set does not change. `runtime/src/` does not
-  change. The new text of commitment 7 is: "The compiler changes code only into code that gives
+  evaluator gives for the same bits. The instruction set does not change. The sources of the
+  retired crate do not change. The new text of commitment 7 is: "The compiler changes code only into code that gives
   the same bits for every input. Stage 5b computes in `f32`, one instruction at a time, with the
   arithmetic of `src/evaluate.ts`. It never reassociates, distributes or cancels. The gate of each
   new optimization is a bit-for-bit comparison of both paths over every example."
@@ -263,7 +266,7 @@ A leaf is a function with no parameter. When the analysis of a leaf ends in a kn
 | `(a + b) + c` | kept, in that order | `f32` addition does not associate |
 
 A folded `max`, `min` or `clamp` with a `NaN` operand gives `NaN`, the value of `evaluate`. The
-Rust runtime gives the other operand today (D1). So the fold closes D1 at a constant site.
+retired crate gave the other operand (D1, closed with the crate).
 
 ### Options considered
 
@@ -271,11 +274,11 @@ Rust runtime gives the other operand today (D1). So the fold closes D1 at a cons
 |--------|------|---------|
 | **A. One pass over the emitted code, before link** | as above | **chosen** |
 | B. A fold inside emit, over the syntax tree | `walk` returns a constant, or pushes a value | lost: it evaluates `interpolate` and the spring helper again, beside `emitInterpolate` and `springFunction`. It must also hold the code of an operand in a buffer when a constant is on the left of an unknown value. |
-| C. One module for the arithmetic of the operations | move the functions of `src/evaluate.ts` into a new `src/ops.ts`. The evaluator and the fold import it. | lost: it rewrites the dispatch loop of the evaluator, a surface that `leaf-memo` holds now. The fold keeps a table of 19 functions, and a test compares the table with the evaluator bit for bit. The Rust evaluator is checked the same way. |
+| C. One module for the arithmetic of the operations | move the functions of `src/evaluate.ts` into a new `src/ops.ts`. The evaluator and the fold import it. | lost: it rewrites the dispatch loop of the evaluator, a surface that `leaf-memo` holds now. The fold keeps a table of 19 functions, and a test compares the table with the evaluator bit for bit. |
 | D. A fold over the linked code | change the one `code` array after link | lost: each jump and each `Call` is rebased a second time. `link` already does that work. |
-| E. Identities that are not exact, and reassociation | `x * 0` is `0`. `(a + b) + c` is `a + (b + c)`. | lost (the rule of 2026-11-30): `NUM-03` and `NUM-09` go red, and the Rust runtime and `evaluate` disagree by design. |
+| E. Identities that are not exact, and reassociation | `x * 0` is `0`. `(a + b) + c` is `a + (b + c)`. | lost (the rule of 2026-11-30): `NUM-03` and `NUM-09` go red, and `evaluate` and the module disagree by design. |
 | F. A switch for the tests | `compile(ast, { fold: false })` | **chosen.** It is the instrument the roadmap names: "a bit-for-bit comparison of both paths over every example" (`docs/09-roadmap.md:311`). Cost: one optional parameter on `compile`. `compileSource` does not pass it (`src/index.ts:80`–`94`). |
-| G. Inlining a call with unknown arguments. A shared subexpression inside a leaf. | more code, fewer calls | lost (Non-goals): the code grows against `MAX_CODE` = 4096 (`runtime/src/verify.rs:29`). No benchmark shows a gain. `leaf-memo` removes the repeated work across leaves. |
+| G. Inlining a call with unknown arguments. A shared subexpression inside a leaf. | more code, fewer calls | lost (Non-goals): the code grows, and no benchmark shows a gain. `leaf-memo` removes the repeated work across leaves. |
 
 ## Implementation Plan
 
@@ -283,12 +286,11 @@ Each phase is one commit (`feedback_commit_by_feature.md`). The gate of every ph
 `npm run check` on Node 22 (`project_node_22_required.md`). Each vitest `-t` string below is a
 `describe` block name in `test/compile.test.ts`.
 
-Each phase regenerates the differential test, because the examples change:
-`npm run build && node scripts/differential.mjs && npm run test:runtime`. The generated file is not
-in version control (`.gitignore`), so git cannot show whether a value moved. The check reads the
-two compilers instead: the sample grid of the differential, computed from the folded and from the
-unfolded compiler, must agree, `Object.is` per value. A phase is not `verified` while one sample
-differs.
+Each phase compares the two compilers: the sample grid of `test/compile.test.ts` (`fold:`),
+computed from the folded and from the unfolded compiler, must agree, `Object.is` per value. A
+phase is not `verified` while one sample differs. (When this plan was built, each phase also
+regenerated the differential test of the second evaluator. `retire-runtime` retired that step with the
+crate. The verifier now checks each folded program before it runs.)
 
 ### Phase 1 — constant expressions
 
@@ -330,8 +332,7 @@ Tests, in `describe('fold: constants')`:
 | `FOLD-05` | `object box = thing(1) { x = 2 ^ 10, y = 4 + 3 }` | `x` is `1024`, `y` is `7` | arithmetic, in a property and under a call kind |
 | `FOLD-06` | `out field value = clamp(2 + 3, 0, 4)` | `4` | arithmetic, through a builtin |
 
-Test gate: `npx vitest run test/compile.test.ts -t "fold: constants"`, then `npm run build && node
-scripts/differential.mjs && npm run test:runtime`, then `npm run check`.
+Test gate: `npx vitest run test/compile.test.ts -t "fold: constants"`, then `npm run check`.
 
 Comprehension gate topic: for `(2 + 3) + position`, is `Push 5` before or after `LoadState 0`?
 Which rule forces the order?
@@ -361,7 +362,7 @@ Rows `FOLD-07`–`FOLD-10`:
 | `FOLD-09` | `out field y = interpolate 5: 0..10 -> 0..100` | `50`, the handbook rule for `interpolate` |
 | `FOLD-10` | `state { s } out field y = 0 WHEN s > 5 { y = if 0 > 1 then delta s else s }` | at `s = 10`, `y` is `10`, and `snapshots()` holds `s = 10`. A dead arm that uses `delta` changes no snapshot. |
 
-Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then the differential, then
+Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then
 `npm run check`.
 
 Comprehension gate topic: in `let k = 4 + 3 in k * 2`, the `StoreLocal` leaves the code. What makes
@@ -390,7 +391,7 @@ Tests, in `describe('fold: calls')`:
 Rows `FOLD-11`–`FOLD-13`: the constant spring, a constant output with two readers, a `let` with
 constant arguments that reads another output.
 
-Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then the differential, then
+Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then
 `npm run check`.
 
 Comprehension gate topic: `let f x = x * 2`, then `f(position)`. Why does the call stay?
@@ -406,13 +407,13 @@ Tests, in `describe('fold: identities')`:
   `-0 + 0` is `+0`. `0 - 0` is `+0`. `Infinity * 0` is `NaN`.
 
 One measurement, recorded on the board and not kept as a test: the same five identities over the
-same grid, in `f32`, on the Rust side. IEEE 754 fixes the result of `*`, `/`, `-` and negation, so
+same grid, in `f32`, in the retired crate. IEEE 754 fixes the result of `*`, `/`, `-` and negation, so
 the measurement confirms the toolchain and guards nothing after it.
 
 Rows `FOLD-14`–`FOLD-16`: `x * 1` at `x = -0` is `-0`. `x - 0` at `x = -0` is `-0`. `x + 0` at
 `x = -0` is `+0`.
 
-Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then the differential, then
+Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then
 `npm run check`.
 
 Comprehension gate topic: `x + 0` stays. Name one value of `x` for which `x + 0` is not `x`.
@@ -437,7 +438,7 @@ Tests, in `describe('fold: dead functions')`:
 - `a let with no caller left leaves the program: let f x = x * 2, then f(3)`.
 - `the spring helper of a constant spring interpolate stays: its call survives (Decision)`.
 
-Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then the differential, then
+Test gate: `npx vitest run test/compile.test.ts -t "fold:"`, then
 `npm run check`.
 
 Comprehension gate topic: a program has one `let`, called once with a constant argument, and
@@ -464,14 +465,14 @@ Functional:
       `interpolate` keeps its `Call`.
 - [ ] Each value the behaviour suite pinned before the fold is the same. `NUM-03` and `NUM-09`
       pass with no edit.
-- [ ] The Rust runtime verifies and runs the folded examples. The regenerated differential passes,
-      and its sample grid gives the same values from the folded and the unfolded compiler.
+- [ ] The verifier accepts the folded examples, and `evaluate` and the module run them. The
+      sample grid gives the same values from the folded and the unfolded compiler.
 - [ ] Rows `FOLD-01`–`NN` are in `e2e/CASES.md`, with one scenario per row. `e2e/VOCABULARY.md`
       gains no sentence.
 
 Non-functional:
 
-- [ ] No instruction changes. `runtime/src/` does not change.
+- [ ] No instruction changes.
 - [ ] `link` does not change.
 - [ ] The fold adds no diagnostic and no throw. A value is known or unknown.
 - [ ] No example is longer with the fold than without it. `examples/delta.moveby` holds no
@@ -499,10 +500,9 @@ None. OQ1–3 were answered on 2026-11-30 and folded into Decision.
 
 ## Constraints
 
-- **Commitments 1 and 2, the runtime.** `runtime/src/` does not change. Only the generated
-  `runtime/tests/differential.rs` changes.
-- **Commitment 3, both proofs.** The fold runs in the compiler. Its output is bytecode like any
-  other, and the Rust runtime proves it again before it runs. The fold computes with constants at
+- **Commitments 1 and 2, the module.** The fold adds no package and no import to a module.
+- **Commitment 3, the verifier.** The fold runs in the compiler. Its output is bytecode like any
+  other, and `src/verify.ts` checks it again before anything runs it. The fold computes with constants at
   compile time. It evaluates no program before a proof.
 - **Commitments 4 and 5, first-order and acyclic.** Each `Call` names its callee, and the run of
   the callee in rule 9 ends. The premise is the one Proof B has.
@@ -514,8 +514,7 @@ None. OQ1–3 were answered on 2026-11-30 and folded into Decision.
 - **Proof A demands no dead code.** Rule 6 removes an arm. No rule leaves one in place.
 - **§10, Numbers.** The arithmetic, comparison, branch and call operations are bit-exact between
   the two evaluators. A folded constant of one of them is exact on both hosts. The transcendentals
-  are not folded (Decision), so no transcendental constant enters the bytecode, and the tolerance
-  of the differential is unchanged.
+  are not folded (Decision), so no transcendental constant enters the bytecode.
 - **`leaf-memo`.** `readsOf` reads the linked code (`.claude/tasks/leaf-memo.md`, Phase 1). The
   fold removes `LoadState` instructions only from arms that do not run, so a read-set can only get
   smaller. `stats()` counts the entries through a `Call`. A folded `Call` is counted nowhere. Both
@@ -538,13 +537,13 @@ None. OQ1–3 were answered on 2026-11-30 and folded into Decision.
   numbers are at commit `1e4d698`. `leaf-memo` is in progress in the same files, so they move.
 - **R4 (Tier 3)** — the evaluator: `src/evaluate.ts:245` (`Push` rounds through `f32`),
   `:261`–`342` (the operations), `:391`–`404`. At `1e4d698`.
-- **R5 (Tier 3)** — the proofs: `runtime/src/verify.rs:253`–`277`, `:287`–`289`, `:315`–`320`,
-  `:417`–`432`. The limits: `:29`–`37`.
-- **R6 (Tier 3)** — the differential writes a `Push` by bits: `scripts/differential.mjs:33`–`59`.
+- **R5 (Tier 3)** — the proofs: `src/verify.ts:259`–`278`, `:290`, `:303`–`312`, `:393`, `:405`
+  (re-cited 2026-12-01 by `retire-runtime`; the file they replace is deleted).
+- **R6 (Tier 3)** — the differential wrote a `Push` by bits; it is retired with the crate.
 - **R7 (Tier 3)** — `NUM-03` and `NUM-09`: `e2e/CASES.md:255`, `:261`, at `1e4d698`. The vocabulary
   has no step that reads an instruction: `e2e/VOCABULARY.md:13`–`27`. The rule in prose:
   `docs/03-compiler.md:68`–`81`, `docs/09-roadmap.md:311`, `CLAUDE.md` §10 commitment 7.
 - **R8 (Tier 3)** — the measurements of this plan. Node 24.11.1, 2026-11-30. The script is in the
   session log `session_log_20261130_fold_plan.md`.
-- **R9 (Tier 3)** — D1: `runtime/src/eval.rs:284`–`293` against `src/evaluate.ts:301`–`302`. D3 and
+- **R9 (Tier 3)** — D1: the retired crate's `eval.rs` against `src/evaluate.ts`; closed with the crate. D3 and
   D15: `.claude/tasks/_index.md`, Known defects.

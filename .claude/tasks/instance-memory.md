@@ -1,12 +1,18 @@
 # Keep each instance value once
 
+## Status — latest (2026-12-01)
+
+`proposed`. `retire-runtime` retired the crate. Its phase 9 removed this plan's phase for that
+crate (the "on" flags as a bit set) and OQ3 (the 256-slot limit of the crate), and renumbered the
+documentation phase to 2. OQ1 and OQ2 stay open.
+
 ## Summary
 
 A TypeScript `Instance` keeps some values two times between frames, and it builds two arrays
 and up to 1 + B maps in every frame. This plan keeps one record between frames. The record holds
 the state, the statics and the snapshots. The state part is also last frame's state, until `draw`
 writes over it. The snapshot part is also `delta`'s store. The plan also stores each leaf value as
-f32, and keeps the Rust "on" flags as a bit set. No host can see a change: every record and every
+f32. No host can see a change: every record and every
 `stats()` total stays the same, bit for bit. The cost is one rewrite of `draw`, and a reference
 copy of today's `draw` in the tests.
 
@@ -46,20 +52,12 @@ Each value that a leaf returns went through `Math.fround`: the `bin` and `un` he
 (`src/evaluate.ts:556`–`563`), `Push` and `LoadState`. `select` returns one of its operands,
 which are already f32. A `Float32Array` keeps each such value exactly, `-0` included.
 
-### Rust
-
-The Rust runtime has no leaf cache. `Verified::reads` is a read-set only. `Snapshots` holds
-`on: [bool; MAX_FUNCS]` and `values: [f32; MAX_SLOTS]` (`runtime/src/eval.rs:247`), which is
-256 + 1024 bytes. `values` repeats the snapshot part of the record on purpose: the host owns the
-record, and `delta.md` rejected a flat host buffer because the host could write it.
-
 ## Decision
 
 Rewrite the TypeScript instance to keep one record, `rec`, between frames. `draw` compares each
 state value with `rec`, then writes it into `rec`. The step sets a snapshot slot's change bit at the
 moment it writes the slot. Static slots get no compare. Leaf values go into a `Float32Array`. The
-scratch arrays and the memo map are made once in `init`. In Rust, `Snapshots.on` becomes a
-`[u64; 4]` bit set.
+scratch arrays and the memo map are made once in `init`.
 
 The costs:
 
@@ -131,7 +129,6 @@ changes the `skips` totals (Open Question 2).
 | B. Keep `last`, drop only its static part | a smaller copy | lost: the snapshot copy and the per-frame arrays stay. |
 | C. Also store `rec` as f32 | half the record | lost for now: it changes `skips` (Open Question 2). |
 | D. Skip a condition whose read-set did not change | fewer condition runs | lost for now: it changes `calls` (Open Question 1). |
-| E. One flat buffer for record and `Snapshots` in Rust | no second copy in Rust | lost: `delta.md` rejected it. The host could write it, and its length needs a new runtime error. |
 
 ## Implementation Plan
 
@@ -166,23 +163,7 @@ and the `delta` features.
 Comprehension gate topic: after `reset()`, with a block whose condition still holds, which change
 bit does the next `draw` set, and which value does it compare against?
 
-### Phase 2 — the Rust "on" flags as a bit set
-
-Build: `Snapshots.on` as `[u64; 4]` in `runtime/src/eval.rs`. `is_on`, `reset` and `step` keep
-their signatures.
-
-Test gate: `cargo test --manifest-path runtime/Cargo.toml snapshots_`, then
-`npm run build && node scripts/differential.mjs && npm run test:runtime`, then
-`git diff --exit-code runtime/tests/differential.rs`, then `npm run check`.
-
-- `snapshots_size_is_1056_bytes`: `size_of::<Snapshots>()` is 32 + 1024.
-- `snapshots_on_covers_every_block_index`: set and clear block 0, 63, 64 and 255.
-
-The step tests in `runtime/tests/runtime.rs` stay green with no edit.
-
-Comprehension gate topic: which word and which bit hold block 64's flag, and what `reset` writes.
-
-### Phase 3 — the documentation
+### Phase 2 — the documentation
 
 Build: `docs/06-runtime.md` §09 and §10 state the layout. The text of `leaf-memo.md` and
 `delta.md` that says what an instance keeps follows the new layout.
@@ -201,12 +182,11 @@ Functional:
 - [ ] A short state throws before any write. The next frame equals the reference.
 - [ ] `snapshots()` and `reset()` behave as today.
 - [ ] Each stored leaf value is f32.
-- [ ] `size_of::<Snapshots>()` is 1056 bytes.
 
 Non-functional:
 
 - [ ] `draw` makes no array and no map, apart from the result record and the `$args` arrays in it.
-- [ ] The bytecode does not change. The regenerated differential file does not change.
+- [ ] The bytecode does not change.
 - [ ] `evaluate` stays stateless.
 - [ ] No new error, and no new throw path in `draw`.
 
@@ -216,7 +196,6 @@ Non-functional:
   Phase 1 measures it once and records it.
 - **A smaller `stats()`.** The totals are three numbers per leaf by the API decision of
   `leaf-memo`.
-- **One buffer for the Rust record and `Snapshots`.** `delta.md` rejected it.
 - **The wasm module's memory.** `wasm-backend` takes this layout for its phase 9 and its `delta`
   step (owner, 2026-11-30). Its OQ8 decides whether a state slot compares with the exported
   record or with a private copy. This plan does not touch `src/wasm.ts`.
@@ -239,17 +218,8 @@ Non-functional:
   read it, and they give the same bits.
 - (b) Yes. Cost: `skips` rises in that case, so `stats()` changes. `rec` halves.
 
-**OQ3 — Where does the 256-slot gap go?** The compiler has no check that state, statics and
-snapshot slots fit in 256. Rust's `LoadState` index is one byte (`runtime/src/verify.rs:40`). It is
-not tested yet.
-
-- (a) **A separate defect, recommended.** Test it first. If it fails, give it a board id and a
-  `@bug` scenario. Cost: none to this plan.
-- (b) A phase of this plan. Cost: this plan then writes `C` and `A`, and collides with `fold`.
-
 ## Constraints
 
-- **Commitment 1, no allocator in the runtime** (`CLAUDE.md` §10). The bit set is a fixed array.
 - **Commitment 8, no draw-time error.** The short-state check stays the only throw, before any
   write.
 - **§10, the state sentence.** The instance keeps the snapshot table and the last value of each
@@ -265,10 +235,8 @@ not tested yet.
 
 - **R1 (Tier 3)** — the instance today: `src/evaluate.ts:113`–`244` (`init`, `draw`, `reset`,
   `snapshots`, `stats`). The rounding helpers: `src/evaluate.ts:556`–`563`. Read on 2026-11-30.
-- **R2 (Tier 3)** — `Snapshots` and `step`: `runtime/src/eval.rs:215`–`280`. `MAX_FUNCS` and
-  `MAX_SLOTS`: `runtime/src/verify.rs:37`–`40`.
 - **R3 (Tier 3)** — the decisions this plan keeps: `.claude/tasks/delta.md` ("The condition stays
-  inline", "The Rust step") and `.claude/tasks/leaf-memo.md` (Decision).
+  inline") and `.claude/tasks/leaf-memo.md` (Decision).
 - **R4 (Tier 2)** — ECMA-262, `Float32Array` and `Float64Array` element conversion: a
   `Float64Array` keeps every number value, and a `Float32Array` keeps every f32 value, `-0`
   included. `Object.is` gives SameValue.

@@ -11,8 +11,9 @@ second run kept the grammar and rebuilt `src/compile.ts` from `HEAD`. The tree o
 was red. It had three failing vitest tests and 26 failing scenarios.
 
 **Result.** `npm run check` is green. It runs 455 vitest tests, 1726 scenarios on each backend,
-519 catalogue rows, 37 expected failures and the runtime tests. The differential is regenerated
-and green. `runtime/src` did not change. The editor providers ran against a stub of `vscode`.
+519 catalogue rows, 37 expected failures and the tests of the retired crate. The differential was
+regenerated and green. The crate's sources did not change (`retire-runtime` deleted the crate
+later). The editor providers ran against a stub of `vscode`.
 Nobody ran them in VS Code.
 
 **Where the build differs from this plan, or adds to it.**
@@ -442,7 +443,7 @@ the cost of each rejected option.
 
 ## Constraints
 
-- Commitment 2: the runtime never parses. All file work is in the TypeScript front end
+- Commitment 2: the module holds no parser. All file work is in the TypeScript front end
   (`CLAUDE.md` §10).
 - Commitment 4: the language stays first-order. A file is not a value, and `move` is known at
   compile time.
@@ -450,11 +451,9 @@ the cost of each rejected option.
   is rejected before it can make a call cycle.
 - Commitment 7: the fold computes only what gives the same bits. A literal value must give the
   same bits as the host value (`.claude/tasks/fold.md`).
-- The interpreter path has ceilings that `move` does not raise: `MAX_CODE` 4096, `MAX_FUNCS` 256,
-  `MAX_FRAME` 64, `MAX_CALLS` 16, `MAX_SLOTS` 256 (`runtime/src/verify.rs:29-40`). A combined
-  program is as large as the same program in one file. Each `using` leaf takes one slot. Each level
-  of an expression value can add one call level. The wasm path has no `MAX_CODE` and no
-  `MAX_FUNCS`.
+- A combined program is as large as the same program in one file. Each `using` leaf takes one
+  slot. Each level of an expression value can add one call level. The verifier has no size
+  limit (`retire-runtime` OQ6). The wasm path has its depth bound and the engine's limits.
 - A host index is fixed at compile time (memory leaf `feedback_absolute_indices_for_hosts.md`).
 
 ## References
@@ -473,7 +472,6 @@ Tier 3, verified on 2026-12-01 at `6fc695d`, before the build:
 - `src/wasm.ts` — `initInstance` takes a property name as the text after `object.`, which is also
   correct for a name with dots.
 - `editors/vscode/extension.js:59` — the one `compileSource` call of the editor.
-- `runtime/src/verify.rs:29-40` — the ceilings.
 - `e2e/support/path.ts:10-11` and `e2e/steps/checks.steps.ts:87` — the two first-dot splits.
 - `e2e/CASES.md` — DIAG-08, DIAG-10, DIAG-16, DIAG-17, DIAG-21, NA-09, INT-09, INT-15, INT-31,
   DELTA-11, CONST-04.

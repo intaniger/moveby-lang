@@ -944,27 +944,28 @@ Non-functional:
 
 ## Non-goals
 
-- **Run an untrusted `.wasm` file safely.** The owner accepted this cost with option B. Untrusted
-  bytecode still has `runtime/`, until a follow-up plan retires it.
+- **Run an untrusted `.wasm` file safely.** The owner accepted this cost with option B.
+  Untrusted bytecode now goes through `src/verify.ts`: `retire-runtime` retired `runtime/` on
+  2026-12-01 and ported its verifier. A foreign `.wasm` file is still not checked.
 - **Retire `runtime/`, or take `evaluate` out of the public API.** The owner kept both in this
-  plan (Architecture › The forks the owner closed). A follow-up plan retires `runtime/`. The
-  owner's proposal to make the module the single source of truth is in discussion (Status).
-- **Give `runtime/` the language's transcendentals.** It keeps `f32::sin` and the others, and the
-  differential test keeps its tolerance. The follow-up plan retires that crate.
-- **Fold `sin`, `cos`, `exp` or `^`.** Commitment 7 keeps them out of the fold, because the Rust
-  runtime still computes other bits. A later plan can revisit this once `runtime/` is gone.
-- **Fix D1 inside `runtime/`.** The follow-up plan retires that crate, so a fix there is wasted
-  work.
+  plan (Architecture › The forks the owner closed). `retire-runtime` retired `runtime/`, and
+  `evaluate` stays public (its OQ2).
+- **Give `runtime/` the language's transcendentals.** It kept `f32::sin` and the others, and the
+  differential test kept its tolerance, until `retire-runtime` retired the crate.
+- **Fold `sin`, `cos`, `exp` or `^`.** Commitment 7 keeps them out of the fold (owner,
+  2026-11-30). `runtime/` is gone since `retire-runtime`. A later plan can revisit the rule, with
+  its own bit-for-bit gate.
+- **Fix D1 inside `runtime/`.** `retire-runtime` retired that crate, and D1 closed with it.
 - **A CLI, multi-file `import`, or the bytecode wire format.** On the wasm path, the `.wasm` file
   with its host table replaces the wire format. A standalone module still needs a host that calls
   `$fill` and reads the memory. A module that runs as a program, with WASI and a start function,
   is that CLI.
 - **Optimise the module.** Commitment 7 allows only a change that gives the same bits for every
   input, and a general wasm optimizer does not promise that.
-- **Rename `npm run build:wasm`.** It still builds the Rust runtime. The new path needs no wasm
-  toolchain.
-- **Rewrite the handbook.** Parts 4 to 6 describe the runtime path. That text stays true until the
-  follow-up plan retires `runtime/`.
+- **Rename `npm run build:wasm`.** It built the Rust runtime, and `retire-runtime` deleted it.
+  The new path needs no wasm toolchain.
+- **Rewrite the handbook.** Parts 4 to 6 described the runtime path. `retire-runtime` rewrote
+  them when it retired `runtime/`.
 - **Remove `BlockEntry.at` from the `Bytecode`.** Only the report drops the `file:line` (OQ18).
   The manifest gains the index-to-line map (OQ20), and the `Bytecode` keeps its own copy. The
   `Bytecode` is the build's output, and fork I gives the line to the build. The differential and

@@ -58,7 +58,7 @@ An input is a flat list of names today. A host that has a camera with two values
 declaration hold groups, `camera { x, y }`. The host then passes nested objects to `init` and to
 `draw`. The nesting exists only in the source and in the TypeScript API. The compiler gives each
 leaf its own slot, and the loader maps each path to its slot once, at load. The WebAssembly module
-and the Rust runtime see flat slots, as today. The cost: `Instance.draw` takes an object instead
+sees flat slots, as today. The cost: `Instance.draw` takes an object instead
 of an array, which breaks every host, and each frame walks a list of paths.
 
 The plan also makes every object kind a call: `image(moveby.asset.tree)`, `text("SUN")`. The bare
@@ -202,7 +202,7 @@ it first.
   the program does not declare is ignored, as an extra array element is ignored today.
 - `init` applies the same rule to `using` leaves, with `using_missing`.
 - `evaluate(bytecode, input)` keeps its flat array. It is the stateless oracle on the record, and it
-  has no names. The Rust runtime does not change.
+  has no names.
 
 The `moveby.host` section already stores each input name as a string, so it stores `camera.x` with
 no change of format.
@@ -330,7 +330,7 @@ Functional:
 
 Non-functional:
 
-- [ ] The module and the Rust runtime see flat slots, as today.
+- [ ] The module sees flat slots, as today.
 - [ ] A program without a group gives the same `toWasm` bytes as before.
 - [ ] `draw` reads only the paths of the plan, once per frame.
 
@@ -355,11 +355,11 @@ rejected" states the other options.
 
 ## Constraints
 
-- Commitment 2: the runtime never parses. Paths exist in the TypeScript front end and the loader
+- Commitment 2: the module holds no parser. Paths exist in the TypeScript front end and the loader
   only (`CLAUDE.md` §10).
 - Commitment 4: the language stays first-order. A group is not a value.
 - Commitment 8: the new error leaves as a stable code. The list in `CLAUDE.md` §10 grows by one.
-- `MAX_SLOTS` 256 counts leaves (`runtime/src/verify.rs:40`). A group adds one slot per leaf.
+- A group adds one slot per leaf. The verifier has no limit on slots (`retire-runtime` OQ6).
 - A host index is fixed at compile time (memory leaf `feedback_absolute_indices_for_hosts.md`). The
   slot of a leaf follows the declaration, not the host's object.
 - `instance-memory` (`proposed`) writes `src/evaluate.ts` and tests. The two plans cannot build at

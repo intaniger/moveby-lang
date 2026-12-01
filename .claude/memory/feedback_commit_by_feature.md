@@ -24,15 +24,13 @@ want to divide commit again by feature (horizontal) not by file (vertical)."
 - Each rung edits the grammar, the generated parser, the compiler, the evaluator and the tests
   together. If the grammar changes, run `npm run langium:generate` in the same commit.
 - Add a field, an instruction or a diagnostic in the rung that first reads it. Do not declare it
-  early. One exception: a data layout that hand-built test fixtures construct (`Func` in the
-  runtime tests) may arrive whole, so a later field does not touch every fixture.
+  early. One exception: a data layout that hand-built test fixtures construct (`Func` in
+  `test/verify.test.ts`) may arrive whole, so a later field does not touch every fixture.
 - A comment must not name a file that does not exist yet. Write the comment for the commit it
   is in, and restore the fuller text in the commit that adds the file.
-- The runtime comes after the TypeScript front end, as its own short ladder. The owner hinted
-  it may not belong in the early commits at all.
 - Gate every commit, not only the last. Check out each commit in a clean tree and run
-  `tsc --noEmit`, `npm test`, `cargo test`, and a `langium generate` that leaves
-  `src/generated` unchanged.
+  `npm run check` (it runs `tsc --noEmit` first), and a `langium generate` that leaves
+  `src/generated` unchanged. The Rust crate and its `cargo test` were retired on 2026-12-01.
 - When rewriting history, the final tree must equal the old tip byte for byte. Check it with
   `git diff <old-tip> <new-tip>`. Tag the old tip first.
 
