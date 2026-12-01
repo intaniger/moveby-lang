@@ -564,6 +564,29 @@ rows in `e2e/CASES.md` + scenarios (surface `A`); `e2e/features/examples.feature
 
 ### Known defects, no plan written yet
 
+**D21, found 2026-12-01 by the user-guide work; the package layout.** `import('moveby-lang')`
+fails with `ERR_MODULE_NOT_FOUND`: `package.json` `main` and `exports` name `out/index.js`, and
+`tsc` writes `out/src/index.js` (`tsconfig.json` `rootDir: "."`). The build copies
+`parse-worker.mjs` to `out/`, and `compileSource` looks beside `out/src/index.js`, so in the built
+package an expression 200 parentheses deep gets "nests deeper than the compiler can read (Cannot
+find module …)". The tests run on `src/`, so the gate stays green. `vitest.config.ts` maps
+`moveby-lang` to `src/index.ts` for the samples in `guide/examples/`: remove that alias with the
+fix. `guide/troubleshooting.md` lists this as B1. **No `@bug` scenario yet:** no step reads the
+built layout.
+
+**D22, found 2026-12-01 by the user-guide work; `F`.** `InitError` declares the missing path as
+`name` (`src/evaluate.ts`), so it overwrites `Error.prototype.name` and gives no `path`:
+`init` on `using { k }` with no value throws with `name: "k"`, `path: undefined`. `DrawError`
+uses `path`. `guide/troubleshooting.md` lists this as B2; `guide/examples/engines.mjs` prints it,
+so the fix turns `test/guide.test.ts` red until the page is updated. **No `@bug` scenario yet:**
+no step reads an error's properties.
+
+**D23, found 2026-12-01 by the user-guide work; the package exports.** `package.json` `exports`
+holds only `"."`, and that entry imports `langium` and `node:worker_threads`. A browser host that
+needs only `loadWasm` or `decodeHostTable` must import `out/src/wasm.js` by file path. Not tried
+in a browser. `guide/troubleshooting.md` lists this as B5. **No `@bug` scenario:** it is a missing
+entry, not a wrong result.
+
 **D20, found 2026-12-01 by the `modules` ph5 bundle smoke; a fault of `vscode-lsp`.** The
 extension bundle has no deep-stack thread. `editors/vscode/package.json` `build` writes
 `dist/extension.js` and copies `parse-worker.mjs`, which imports `./index.js` (then the same
