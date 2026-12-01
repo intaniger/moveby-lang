@@ -20,7 +20,7 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [instance-memory](instance-memory.md) | `proposed` | 9 | 0 of 3 | — | `F` (`src/evaluate.ts`) `T`; ph2 `E` (`runtime/src/eval.rs`) + `D` (regen, no diff); ph3 `docs/06-runtime.md` + the instance lines of `leaf-memo.md` and `delta.md` | — |
 | [inputs-rename](inputs-rename.md) | `implemented` | 10 | 2 of 2 | — | ph1 `G` `g` `C` `X` `A` `T` `S` + docs + `CLAUDE.md` §10; ph2 `C` `F` `W` `R` `V` `E` `D` (regen) `A` `T` `S` + docs + `CLAUDE.md` §10 | ph1: you compile `dynamic { a, b }`, `using { c, d }`, and one `WHEN` block whose value names `delta a` — in `LoadInput(i)`, which `i` reads `d`, and which `i` holds the snapshot of `a`? · ph2: a host calls `init` with no value on a program `using { k }`, and then calls `draw([])` on a program `dynamic { s }` — which stable code and which message does each call give? |
 | [nested-inputs](nested-inputs.md) | `implemented` | 11 | 3 of 3 | inputs-rename (met) | ph1 `G` `g` `C` `T` `A` `S` (outline); ph2 `G` `g` `C` `F` `W` `T` `A` + `docs/02-language.md` + `README.md` + `CLAUDE.md` §10 (kinds as calls); ph3 `F` `W` `T` `A` (support + steps) + docs + `README.md` + `CLAUDE.md` §10 | ph1: `dynamic { time, camera { x, y } }` — which slot does `camera.y` get, and what is its name in the bytecode? · ph2: a program has `object s = text("T")`, and the owner adds `object a = image(p)` above it — which number does each `$kind` hold now, and what does the host read to find out? · ph3: the host calls `draw({ camera: { x: 5 } })` on `dynamic { camera { x, y } }` — what does the call give, and what names the fault? |
-| [modules](modules.md) | `proposed` | 12 | 0 of 5 | inputs-rename, nested-inputs | `G` `g` `C` `F` `W` `A` `T` `S` (cross-file links) + `src/parse-worker.mjs` + `D` (regen) + docs + `CLAUDE.md` §10 | — |
+| [modules](modules.md) | `implemented` | 12 | 5 of 5 | inputs-rename, nested-inputs (both met) | `G` `g` `C` (+ new `src/modules.ts`) `F` `W` `A` `T` `S` (cross-file links) + `src/parse-worker.mjs` + `D` (regen) + docs + `CLAUDE.md` §10 | ph1: `lib.moveby` has `let helper x = x+1` and `let f x = helper(x)`; the root imports `f` and declares `let helper x = x+100`. What is `f(1) + helper(1)`, and which map gives each call its target? · ph2: the root holds `object a`, `move "./p.moveby"`, `object z`; `p` holds `move "./q.moveby"` then `object p`; `q` holds `object q`. What is the key order of a frame, and which function decides it? · ph3: the root has `move "./a.moveby" as x`; `a` has `move "./b.moveby"`; `b` has `move "./c.moveby" as y`; `c` has `out field v = 1`. What is the key, and why does `b` add nothing to it? · ph4: the root has `move "./act.moveby" with { k = s + 1, s = 10 }`, and `act` has `move "./part.moveby" with { k = s }`. Which value does `part`'s `k` hold, and which line gives it? · ph5: `scene.moveby` has `import { ramp as lane } from "./lib.moveby"` and calls `lane(1)`. Go-to-definition on `lane` opens which file and position, and which field of the link says so? |
 | [retire-runtime](retire-runtime.md) | `proposed` | 13 | 0 of 8 | nested-inputs (`implemented` first); wasm-backend (rewrites its §10 text) | ph1–2 `P` (new `src/verify.ts`; id added to §10 at ph7) `T` + `package.json`; ph3 `P` `W` `T` (`F` per OQ8); ph4 `F` `A` `T`; ph5 `A` `T`; ph6 deletes `R` `V` (Rust) `E` `D` + `package.json` `.gitignore` + comments in `F` `C` `W` `T` `A`; ph7 `CLAUDE.md` §10 + `wasm-backend.md` `fold.md` `modules.md` `nested-inputs.md` `instance-memory.md` + their board write-sets + memory; ph8 `docs/**` + `README.md` | — |
 
 `instance-memory`: written 2026-11-30 from the owner's request ("the outcome looks worth it"),
@@ -564,6 +564,14 @@ rows in `e2e/CASES.md` + scenarios (surface `A`); `e2e/features/examples.feature
 
 ### Known defects, no plan written yet
 
+**D20, found 2026-12-01 by the `modules` ph5 bundle smoke; a fault of `vscode-lsp`.** The
+extension bundle has no deep-stack thread. `editors/vscode/package.json` `build` writes
+`dist/extension.js` and copies `parse-worker.mjs`, which imports `./index.js` (then the same
+after registering `tsx`): neither file is there. Repro: ask for a definition in
+`let g a = a` / `out field y = g((((…400 deep…1…))))` — the bundle gives nothing, at `HEAD`
+too, and a shallow file gives its target. Stage: parse retry. **No `@bug` scenario:** no
+sentence drives the editor (`GAP-08`), and no vitest test either.
+
 **D18, found and closed 2026-11-30 by `leaf-memo` ph1** — a short state in a `delta` program
 was not refused when a block was on. The step's write `record[f.snap] = …` grew the record to
 full width before `evaluate` checked its length, so `draw` returned a frame on a misaligned
@@ -762,15 +770,75 @@ merged to local `main` and pushed to `origin/main` (departs from R6 on that orde
 before).** The example digests are the kinds-as-calls baseline now; a future format change
 re-records them with the same note.
 
-`modules`: written 2026-12-01, same thread. OQ1–12 answered + folded 2026-12-01: imports read no
+`modules` (planning note; the build record follows): written 2026-12-01. OQ1–12 answered + folded 2026-12-01: imports read no
 input · `import as` · no parent override of a child output · outputs in place of the `move` line ·
 one program per file · one `delta` ordinal · resolver callback · `with` may call a `let` with no
 `dynamic` read · `move`/`with`/`as` reserved · editor crosses files · the root declares only what
 reads or passes · a middle file declares what it passes · OQ13 (a) every `move` names every
 `using` input (set, or a bare name to pass; a left-out name is an error). OQ14 (a) a file may declare
-part of a group · OQ15 (a) no `$` in an input name. **OQ = ∅; T3 waits on the owner.** 5 phases. Priority 12 is the agent's
+part of a group · OQ15 (a) no `$` in an input name. OQ = ∅. 5 phases. Priority 12 is the agent's
 proposal. Depends on `inputs-rename` and `nested-inputs`. Collides with `instance-memory` on `F`
 `T`. Not committed.
+
+`modules`: written 2026-12-01 from the owner's decisions on the decision page
+(RzNkFnKyZ2Ej6VWmMCZN1a, mirrored in memory leaf `project_modules_import_move.md`). OQ1–15
+answered and folded; OQ = ∅. **Executive order 2026-12-01 (R8):** T3+T4 compressed, standing
+deferral over every phase, then the verification stage. Pre-flight at 16:40: OQ = ∅ passes;
+no live collision (no other plan is mid-phase; the only dirty files are `retire-runtime`'s
+planning documents, outside this write-set); baseline `npm run check` green on Node 24.11.1
+before any edit. `proposed → in-progress:1`. Standing deferral holds; `npm run check` at every
+boundary; each comprehension question is booked into `D`. No commit ordered.
+**Taken over 2026-12-01 17:00.** The first build run (thread "Modules Build With E2E Verification")
+failed at 16:57 with phase 1 half written. The owner sent the same order again in a new thread. A
+"Background task completed" run was still queued on the failed thread; it was cancelled, so one
+writer holds this tree. Pre-flight again: OQ = ∅; no other plan mid-phase. The inherited tree was
+red (3 vitest, 26 scenarios on each backend). Its `compile.ts` was rebuilt from `HEAD`; its
+grammar, editor words and doc lines were kept.
+Phase 1 built: `resolve` on `compileSource`, a loader that finds paths by lexing (so the deep-stack
+thread has every text), `src/modules.ts` (the file graph), one view per file, `import` with `as`,
+the read rule taken from the resolve results, e2e compile step with a disk resolver over
+`e2e/files/`, DIAG-16 changed, NA-09 rewritten. Gate: vitest `modules: import` green, then
+`npm run check` green. `verified:1` on the test gate alone (deferral), then `in-progress:2`.
+Phase 2 built: `move` in the grammar; instances in `src/modules.ts`, outputs and `WHEN`s in
+place of the `move` line; a view per instance; dynamic by name from the root; the namespace
+check over what moves bring up; `delta` ordinals over the expanded program; manifest `at` per
+file and `instance` on a named block. INT-31's function renamed; DIAG-08 gains 14 `move` rows.
+Gate: vitest `modules: move` 11/11, then `npm run check` green (413 TS + 1532 scenarios ×2).
+`verified:2` on the test gate alone, then `in-progress:3`.
+Phase 3 built: `move … as`, flat keys, reads by path (the `instance` link kind), the `WHEN`
+diagnostic for a child output, one namespace for move names and outputs. `e2e/`: both first-dot
+splits take the whole key first, and the `{path}` parameter type takes any depth (the RFC names
+only the two splits). DIAG-08 gains 14 `as` rows. Gate: vitest `modules: as` 11/11, then
+`npm run check` green (424 TS + 1546 scenarios ×2). `verified:3` on the test gate alone, then
+`in-progress:4`.
+Phase 4 built: `with` in the grammar; set and pass for a leaf and a group; a literal is a
+constant, any other value a `$with…` function; the read rule over resolve results; kind
+arguments (`using` slot, literal, or the new `computed` entry, which `$init` writes into a
+`given[]` word, so the host table's encoding does not change). INT-15's `with` renamed; DIAG-08
+gains 14 `with` rows. Gate: vitest `modules: with` 21/21, then `npm run check` green (445 TS +
+1560 scenarios ×2), then the differential regenerated and green (12 + 55 + 1). `verified:4` on
+the test gate alone, then `in-progress:5`.
+Phase 5 built: cross-file definition and references (`core.cjs` `resolverOver`,
+`definitionTarget`, `namedAt`, `referencesAcross`; the two providers in `extension.js`); one
+spelling for a file's uri; links for a file of functions; highlight, hover and completion for
+the new words; handbook §02/§03/§09/§10, README, `CLAUDE.md` §10. Gate: `test/editor.test.ts`
+25/25, then `npm run check` green (451 TS + 1560 scenarios ×2). The bundle was driven once
+against a `vscode` stub: both providers cross files; a deep file gives nothing, as `HEAD`'s
+bundle does (D20). `verified:5` on the test gate alone. The verification stage follows.
+**Verification stage, 2026-12-01 (T7):** the §1→§7 walk, rows first. `modules.feature` MOD-01..56
+(56 scenarios, 112 fixture files under `e2e/files/mod/`), MOD-60..72 `n/a` naming vitest,
+EDT-18..23, HARN-21 (four `@must-fail` for the whole-key-first rule), GAP-07..09, owner questions
+10..19, defect D20. No new sentence. Negative controls: 172 one-line mutants (358 scenarios),
+every one red on an assertion; the 8 equality checks controlled by a changed input. The matrix
+walk added MOD-54, MOD-55 and rows in MOD-17, 30, 47; reading the catalogue back added MOD-56.
+Final gate on the final tree: 455 TS + 1726 scenarios ×2 backends + 519 rows (405 covered) + 37
+expected failures + 55 runtime + 12 differential + 1 doctest; differential regenerated; no
+`runtime/src` change. **`implemented` (T7). T8, then T9, wait on the owner: five questions in
+`D`.** Committed on branch `modules`, not merged to `main`.
+**One call to overrule at review:** a kind argument bound to a computed `with` value. The agent's
+reviewer first read it as an open fork (T10). `$args`'s value is settled by the handbook ("the
+value bound at init") and `nested-inputs`, so the build went on; the manifest shape and the host
+table's `0x02` reach are CASES owner questions 14 and 15, reported to the owner in the thread.
 
 `retire-runtime`: written 2026-12-01 from the owner's request ("Since wasm-backend is
 implemented, I want rust runtime removed"). Round 1 answered + folded 2026-12-01: OQ1 (b) port

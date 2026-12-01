@@ -45,7 +45,7 @@ silent failure" — then answered modules OQ13 (a): every `move` names every `us
 moved file (`x = …` sets, bare `x` passes the parent's); nothing reaches a file by itself; a
 left-out name is a compile error. `dynamic` keeps by-name (one source). Then OQ14 (a): a file may
 declare part of a group (a group value is checked by inclusion); OQ15 (a): no `$` in an input name,
-the host passes plain keys. All three plans: OQ = ∅, waiting on T3.
+the host passes plain keys.
 
 **Round 4 (2026-12-01): object kinds are calls**, folded into `nested-inputs` (new ph2). The bare
 name kind leaves; an asset is an argument, `image(moveby.asset.tree)`. Call names form an enum:
@@ -53,9 +53,10 @@ OQ3 (a) number = index in the sorted `manifest.kinds`; OQ4 (a) `$kind` is that n
 O′'s string); OQ5 (a) an argument is a literal or a `using` path; OQ6 (a) full path only; OQ7 (a)
 `marker()` is legal; OQ8 (a) `$kind` still in every frame. Replaces fork J.
 
-**How to apply:** the plans are the source: `.claude/tasks/inputs-rename.md` (`implemented`
-2026-12-01, commit `410cfa3`: `dynamic`/`using` in source and API — `using_missing`,
-`LoadInput`, `recordWidth`, `UsingValues`), `.claude/tasks/nested-inputs.md` and
-`.claude/tasks/modules.md` (OQ = ∅, waiting on T3).
+**How to apply:** the round-1 bullets above are the design as first stated; the plans are the
+source and they supersede them (`static` and the "nearest `move`" fill are gone: every hop is
+written). All three are built and `implemented` on 2026-12-01: `inputs-rename` (`410cfa3`),
+`nested-inputs` (`7ae59ae`), `modules` (uncommitted when this was written). The board holds the
+current state, and `e2e/CASES.md` questions 10–19 hold what `modules` left for the owner.
 Decision page https://claude.ai/artifact/RzNkFnKyZ2Ej6VWmMCZN1a (republish after any plan edit,
 [[feedback-artifact-tracks-plan]]). Link: [[feedback-moveby-lang-is-the-core-syntax]].

@@ -1,9 +1,51 @@
 # Modules: `import`, `move` and `using`
 
+## Status — latest (2026-12-01)
+
+**`implemented` (T7).** The owner ordered the build with R8. All five phases ran in one run. Then
+the verification stage ran. T8 and T9 wait on the owner. The board holds five comprehension
+questions in `D`. Committed on branch `modules`, not merged to `main`.
+
+**The run.** A first run failed during phase 1. A second run took over under the same order. The
+second run kept the grammar and rebuilt `src/compile.ts` from `HEAD`. The tree of the first run
+was red. It had three failing vitest tests and 26 failing scenarios.
+
+**Result.** `npm run check` is green. It runs 455 vitest tests, 1726 scenarios on each backend,
+519 catalogue rows, 37 expected failures and the runtime tests. The differential is regenerated
+and green. `runtime/src` did not change. The editor providers ran against a stub of `vscode`.
+Nobody ran them in VS Code.
+
+**Where the build differs from this plan, or adds to it.**
+
+- `as` is a reserved word from phase 1. A grammar keyword is reserved in every name slot at once.
+- An import of a function that reads an output is refused. Decision names inputs only.
+- Only a `let` that the named file declares can be imported. A name the file imports cannot.
+- One input given twice by one `with` is refused. This includes a group and one of its leaves.
+- A `with` value cannot reach an output, directly or through a `let`.
+- A literal value and a passed value take no new slot. A literal is a constant.
+- A kind argument can name a leaf that a `with` sets to an expression. This plan did not say how
+  `$args` gets that value. The handbook says that `$args` holds the value bound at init. So
+  `evaluate` runs the hidden function. The module's `$init` writes the value into a `given[]`
+  word. The host table keeps its encoding and its version.
+- The manifest lists such an argument as `{ computed: <leaf> }`. It lists a passed leaf as the
+  root's path. It lists a literal as the number.
+- `Manifest.blocks[]` gains `instance` for a block of a named move.
+- `src/modules.ts` is new. It holds the file graph and the instances. It is part of surface `C`.
+- The loader finds paths in the tokens of each text. So it has every text before it parses.
+- A file of functions has no output. It keeps that diagnostic, and it now gets links.
+- `e2e/` has fixture files in `e2e/files/`. The compile step reads them. The `{path}` parameter
+  type takes a chain of any depth.
+- A `WHEN` target of three names gives the parser's message, not a rule.
+
+**Owner questions.** `e2e/CASES.md`, "Open questions for the owner", numbers 10 to 19.
+
+**Found, not repaired.** Defect D20 on the board: the extension bundle has no deep-stack thread.
+It predates this plan. `e2e/CASES.md` GAP-07 records the compile time of very deep chains.
+
 ## Summary
 
-One moveby-lang program is one file today. A large scene is then one large file, and two files
-cannot share a function. This plan adds `import`, which brings functions from another file, and
+Before this plan, one moveby-lang program was one file. A large scene was then one large file, and
+two files could not share a function. This plan adds `import`, which brings functions from another file, and
 `move`, which instantiates another file. Each `move` names every `using` input of the file it
 moves: it sets a value, or it passes the parent's value by name. No value reaches a file unless
 someone wrote it on that `move`, so a forgotten binding is always a compile error. Both directives
@@ -13,11 +55,12 @@ do not grow.
 
 ## Context
 
-The grammar already parses `import { a } from "path"` and the compiler ignores it
-(`docs/09-roadmap.md`, "Multi-file `import`"). A call of an imported name is an unknown function
-(case DIAG-16). A copy of each shared function in each file is the only reuse.
+This section states the tree before the build. The grammar parsed `import { a } from "path"` and
+the compiler ignored it (`docs/09-roadmap.md`, "Multi-file `import`"). A call of an imported name
+was an unknown function (case DIAG-16). A copy of each shared function in each file was the only
+reuse.
 
-There is no way to use another program as a part. Two authors who want the same object name in one
+There was no way to use another program as a part. Two authors who want the same object name in one
 scene must rename by hand. A study of a private corpus on 2026-12-01 found output names that occur
 in more than one file.
 
@@ -353,30 +396,30 @@ Comprehension gate topic: which file the editor opens for a name that `import as
 
 Functional:
 
-- [ ] `import` brings `let` functions from another file, with `as`. A function that reads an input
+- [x] `import` brings `let` functions from another file, with `as`. A function that reads an input
       cannot be imported.
-- [ ] `move` adds the outputs of another file to the program, with or without a name, in place of
+- [x] `move` adds the outputs of another file to the program, with or without a name, in place of
       its line.
-- [ ] A named `move` prefixes keys. The result stays two levels deep.
-- [ ] A parent reads a child output by path. A `WHEN` cannot name a child output.
-- [ ] A `dynamic` of a moved file reads the root's slot.
-- [ ] Every `using` input of a moved file gets its value from its own `move`: a value, or a bare
+- [x] A named `move` prefixes keys. The result stays two levels deep.
+- [x] A parent reads a child output by path. A `WHEN` cannot name a child output.
+- [x] A `dynamic` of a moved file reads the root's slot.
+- [x] Every `using` input of a moved file gets its value from its own `move`: a value, or a bare
       name of the parent. A left-out name is a compile error.
-- [ ] A `with` value reads literals, the parent's `using` inputs and `let` functions that read no
+- [x] A `with` value reads literals, the parent's `using` inputs and `let` functions that read no
       `dynamic`.
-- [ ] `move`, `with` and `as` are reserved words.
+- [x] `move`, `with` and `as` are reserved words.
 - [ ] Each rule in Decision that excludes a form gives a diagnostic that states the rule and the
-      file.
-- [ ] A host gets one `delta` block index over the combined program, fixed at compile time.
-- [ ] `evaluate`, `Instance` and the wasm module give the same records.
-- [ ] Go-to-definition and references cross files.
+      file. One exception: a `WHEN` target of three names (`e2e/CASES.md`, GAP-09).
+- [x] A host gets one `delta` block index over the combined program, fixed at compile time.
+- [x] `evaluate`, `Instance` and the wasm module give the same records.
+- [x] Go-to-definition and references cross files.
 
 Non-functional:
 
-- [ ] The runtime gets no new instruction and no new proof.
-- [ ] The compiler core reads no file.
-- [ ] A program with no `import` and no `move` gives the same bytecode as before.
-- [ ] No `using` value reaches a file unless a `move` line names it.
+- [x] The runtime gets no new instruction and no new proof.
+- [x] The compiler core reads no file.
+- [x] A program with no `import` and no `move` gives the same bytecode as before.
+- [x] No `using` value reaches a file unless a `move` line names it.
 
 ## Non-goals
 
@@ -421,7 +464,7 @@ Tier 2:
 - Scala 3 Reference, "Contextual Abstractions": `using` clauses and `given` instances.
 - ECMAScript, shorthand property names in an object literal.
 
-Tier 3, verified on 2026-12-01 at `6fc695d`:
+Tier 3, verified on 2026-12-01 at `6fc695d`, before the build:
 
 - `src/moveby-lang.langium` — `ImportDecl`, `Ref`, `WhenTarget`, the `ID` terminal.
 - `src/compile.ts` — one top-level namespace in stage 1; the kind check; `fileOf`; `Manifest`;
