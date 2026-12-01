@@ -1,0 +1,2 @@
+using { k }
+out field z = k

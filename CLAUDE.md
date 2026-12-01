@@ -623,8 +623,9 @@ its results as **named outputs**: numeric `out field` values, and `object` recor
 properties. Evaluating a program yields **one record per frame**, each output under its name,
 each object carrying `$kind`.
 
-A call kind's literal arguments are the only strings in the system, and they are carried into
-the result untouched. There are no other strings, no collections, and no effects. The only
+A call kind's literal arguments are the only strings a result carries, and they are carried
+into it untouched. The paths of `import` and `move` are the other strings of a program, and they
+disappear at compile time. There are no collections and no effects. The only
 state carried between calls is what the instance holds: the snapshot table of a `delta`
 program, and the last value of each leaf. A program is a mathematical function, and the host
 owns everything else.
@@ -647,6 +648,13 @@ object hello = text("HELLO") {          a call kind carries literal arguments
 
 WHEN position > 20 { hello.alpha = 1 }   an override while the condition holds
 ```
+
+One program can be many files. `import { f } from "<path>"` brings `let` functions that read no
+input. `move "<path>" [as name] [with { … }]` instantiates a file: its outputs become outputs of
+the program, a name prefixes their keys, a moved `dynamic` reads the root's input by name, and
+each `using` input of the moved file gets its value from its own `with` and from nothing else.
+The host reads the files through `resolve`; the compiler reads none. Both directives disappear
+at compile time: the bytecode holds one flat program.
 
 **This is not an animation system and not a renderer.** It computes numbers. A host that wants
 to animate something evaluates it once per frame and does the animating itself.
@@ -781,7 +789,7 @@ Until the owner decides, keep one number type. Do not add `int` as a convenience
 |----|---------|-------|
 | `G` | grammar | `src/moveby-lang.langium` — **requires `npm run langium:generate` after any edit** |
 | `g` | generated parser | `src/generated/**` — machine-written; never hand-edit |
-| `C` | compiler | `src/compile.ts` — the seven stages: collect, resolve, acyclic, check, emit, fold (5b), link — and `src/fold.ts`, stage 5b |
+| `C` | compiler | `src/compile.ts` — the seven stages: collect, resolve, acyclic, check, emit, fold (5b), link — `src/modules.ts`, the file graph and the instances of a program of many files, and `src/fold.ts`, stage 5b |
 | `F` | front-end API | `src/index.ts`, `src/evaluate.ts`, `src/math.ts` — the definition of `sin`, `cos`, `exp`, `pow` |
 | `W` | wasm backend | `src/wasm.ts` — bytecode to one WebAssembly module per program, and its loader |
 | `R` | runtime: ops | `runtime/src/op.rs` — the instruction set |

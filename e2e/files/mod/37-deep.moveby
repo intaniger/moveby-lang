@@ -1,0 +1,2 @@
+using { a { b { c }, d } }
+out field n = a.b.c * 10 + a.d

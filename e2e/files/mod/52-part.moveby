@@ -1,0 +1,2 @@
+using { atlas { tree, oak } }
+object t = image(atlas.tree) { v = atlas.oak }

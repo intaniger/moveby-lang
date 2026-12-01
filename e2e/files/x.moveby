@@ -1,0 +1,3 @@
+// The file `from "./x.moveby"` names.
+let f = 1
+let interpolated = 2

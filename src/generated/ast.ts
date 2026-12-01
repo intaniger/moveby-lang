@@ -40,6 +40,7 @@ export type MovebyLangKeywordNames =
     | "["
     | "]"
     | "^"
+    | "as"
     | "delta"
     | "dynamic"
     | "else"
@@ -50,17 +51,19 @@ export type MovebyLangKeywordNames =
     | "in"
     | "interpolate"
     | "let"
+    | "move"
     | "object"
     | "out"
     | "then"
     | "using"
+    | "with"
     | "{"
     | "}";
 
 export type MovebyLangTokenNames = MovebyLangTerminalNames | MovebyLangKeywordNames;
 
 export interface Binary extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'Binary';
     left: Expression;
     operator: '%' | '*' | '+' | '-' | '/' | '<' | '<=' | '==' | '>' | '>=' | '^';
@@ -79,7 +82,7 @@ export function isBinary(item: unknown): item is Binary {
 }
 
 export interface Call extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'Call';
     args: Array<Expression>;
     callee: string;
@@ -112,7 +115,7 @@ export function isCallKind(item: unknown): item is CallKind {
     return reflection.isInstance(item, CallKind.$type);
 }
 
-export type Declaration = DynamicDecl | FieldDecl | FunDecl | ImportDecl | ObjectDecl | UsingDecl | WhenDecl;
+export type Declaration = DynamicDecl | FieldDecl | FunDecl | ImportDecl | MoveDecl | ObjectDecl | UsingDecl | WhenDecl;
 
 export const Declaration = {
     $type: 'Declaration'
@@ -123,7 +126,7 @@ export function isDeclaration(item: unknown): item is Declaration {
 }
 
 export interface Delta extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'Delta';
     operand: Expression;
 }
@@ -199,7 +202,7 @@ export function isFunDecl(item: unknown): item is FunDecl {
 }
 
 export interface IfElse extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'IfElse';
     condition: Expression;
     whenFalse: Expression;
@@ -218,7 +221,7 @@ export function isIfElse(item: unknown): item is IfElse {
 }
 
 export interface ImplicitMul extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'ImplicitMul';
     left: Expression;
     right: Expression;
@@ -237,7 +240,7 @@ export function isImplicitMul(item: unknown): item is ImplicitMul {
 export interface ImportDecl extends langium.AstNode {
     readonly $container: Program;
     readonly $type: 'ImportDecl';
-    names: Array<string>;
+    names: Array<ImportName>;
     path: string;
 }
 
@@ -249,6 +252,23 @@ export const ImportDecl = {
 
 export function isImportDecl(item: unknown): item is ImportDecl {
     return reflection.isInstance(item, ImportDecl.$type);
+}
+
+export interface ImportName extends langium.AstNode {
+    readonly $container: ImportDecl;
+    readonly $type: 'ImportName';
+    alias?: string;
+    name: string;
+}
+
+export const ImportName = {
+    $type: 'ImportName',
+    alias: 'alias',
+    name: 'name'
+} as const;
+
+export function isImportName(item: unknown): item is ImportName {
+    return reflection.isInstance(item, ImportName.$type);
 }
 
 export interface InputField extends langium.AstNode {
@@ -284,7 +304,7 @@ export function isInputGroup(item: unknown): item is InputGroup {
 }
 
 export interface Interpolate extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'Interpolate';
     curve?: string;
     input: Expression;
@@ -326,7 +346,7 @@ export function isKindArg(item: unknown): item is KindArg {
 }
 
 export interface LetIn extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'LetIn';
     body: Expression;
     name: string;
@@ -344,8 +364,27 @@ export function isLetIn(item: unknown): item is LetIn {
     return reflection.isInstance(item, LetIn.$type);
 }
 
+export interface MoveDecl extends langium.AstNode {
+    readonly $container: Program;
+    readonly $type: 'MoveDecl';
+    bindings: Array<WithBinding>;
+    name?: string;
+    path: string;
+}
+
+export const MoveDecl = {
+    $type: 'MoveDecl',
+    bindings: 'bindings',
+    name: 'name',
+    path: 'path'
+} as const;
+
+export function isMoveDecl(item: unknown): item is MoveDecl {
+    return reflection.isInstance(item, MoveDecl.$type);
+}
+
 export interface Negate extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'Negate';
     operand: Expression;
 }
@@ -360,7 +399,7 @@ export function isNegate(item: unknown): item is Negate {
 }
 
 export interface NumberLiteral extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'NumberLiteral';
     value: number;
 }
@@ -440,7 +479,7 @@ export function isProgram(item: unknown): item is Program {
 }
 
 export interface Ref extends langium.AstNode {
-    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget;
+    readonly $container: Binary | Call | Delta | FieldDecl | FunDecl | IfElse | ImplicitMul | Interpolate | LetIn | Negate | ObjectProperty | WhenDecl | WhenTarget | WithBinding;
     readonly $type: 'Ref';
     name: string;
     sub: Array<string>;
@@ -507,6 +546,23 @@ export function isWhenTarget(item: unknown): item is WhenTarget {
     return reflection.isInstance(item, WhenTarget.$type);
 }
 
+export interface WithBinding extends langium.AstNode {
+    readonly $container: MoveDecl;
+    readonly $type: 'WithBinding';
+    path: Array<string>;
+    value?: Expression;
+}
+
+export const WithBinding = {
+    $type: 'WithBinding',
+    path: 'path',
+    value: 'value'
+} as const;
+
+export function isWithBinding(item: unknown): item is WithBinding {
+    return reflection.isInstance(item, WithBinding.$type);
+}
+
 export type MovebyLangAstType = {
     Binary: Binary
     Call: Call
@@ -520,11 +576,13 @@ export type MovebyLangAstType = {
     IfElse: IfElse
     ImplicitMul: ImplicitMul
     ImportDecl: ImportDecl
+    ImportName: ImportName
     InputField: InputField
     InputGroup: InputGroup
     Interpolate: Interpolate
     KindArg: KindArg
     LetIn: LetIn
+    MoveDecl: MoveDecl
     Negate: Negate
     NumberLiteral: NumberLiteral
     ObjectDecl: ObjectDecl
@@ -535,6 +593,7 @@ export type MovebyLangAstType = {
     UsingDecl: UsingDecl
     WhenDecl: WhenDecl
     WhenTarget: WhenTarget
+    WithBinding: WithBinding
 }
 
 export class MovebyLangAstReflection extends langium.AbstractAstReflection {
@@ -682,6 +741,19 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
             },
             superTypes: [Declaration.$type]
         },
+        ImportName: {
+            name: ImportName.$type,
+            properties: {
+                alias: {
+                    name: ImportName.alias,
+                    optional: true
+                },
+                name: {
+                    name: ImportName.name
+                }
+            },
+            superTypes: []
+        },
         InputField: {
             name: InputField.$type,
             properties: {
@@ -759,6 +831,24 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 }
             },
             superTypes: [Expression.$type]
+        },
+        MoveDecl: {
+            name: MoveDecl.$type,
+            properties: {
+                bindings: {
+                    name: MoveDecl.bindings,
+                    defaultValue: [],
+                    optional: true
+                },
+                name: {
+                    name: MoveDecl.name,
+                    optional: true
+                },
+                path: {
+                    name: MoveDecl.path
+                }
+            },
+            superTypes: [Declaration.$type]
         },
         Negate: {
             name: Negate.$type,
@@ -875,6 +965,20 @@ export class MovebyLangAstReflection extends langium.AbstractAstReflection {
                 },
                 value: {
                     name: WhenTarget.value
+                }
+            },
+            superTypes: []
+        },
+        WithBinding: {
+            name: WithBinding.$type,
+            properties: {
+                path: {
+                    name: WithBinding.path,
+                    defaultValue: []
+                },
+                value: {
+                    name: WithBinding.value,
+                    optional: true
                 }
             },
             superTypes: []

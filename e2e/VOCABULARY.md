@@ -7,18 +7,18 @@ Steps share state only through the slots in the `reads` and `writes` columns.
 A table form takes `| name | value |` rows.
 
 - `{f32}`: a decimal with an optional sign and exponent, `NaN`, `Infinity`, `-Infinity`.
-- `{path}`: an output name, or `object.property`, `object.$kind`, `object.$args`.
+- `{path}`: an output name, or `object.property`, `object.$kind`, `object.$args`. A name holds a dot after a named `move`: `a.board.z`.
 - `{literal}`: an `{f32}`, a "string", or a `[list]` of numbers and strings.
 
 | sentence | does | reads | writes | defined at |
 |----------|------|-------|--------|------------|
-| `Given the program:` | Takes the doc string as the program text. | - | source | `e2e/steps/lifecycle.steps.ts:20` |
-| `Given the example {string}` | Takes `examples/<name>.moveby` as the program text. | - | source | `e2e/steps/lifecycle.steps.ts:29` |
-| `When the program is compiled` | Compiles the program. A rejected program fills `failure`. | source | compiled or failure | `e2e/steps/lifecycle.steps.ts:39` |
-| `When the program is initialised` | Initialises the compiled program with no using input, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:66` |
-| `When the program is initialised with using:` | Initialises the compiled program with the using inputs of the table, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:75` |
-| `When frame {string} is drawn` | Draws one frame of a program that declares no dynamic input, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:91` |
-| `When frame {string} is drawn with dynamic:` | Draws one frame with the dynamic inputs of the table, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:100` |
+| `Given the program:` | Takes the doc string as the program text. A path in it names a file of `e2e/files/`. | - | source | `e2e/steps/lifecycle.steps.ts:23` |
+| `Given the example {string}` | Takes `examples/<name>.moveby` as the program text. | - | source | `e2e/steps/lifecycle.steps.ts:32` |
+| `When the program is compiled` | Compiles the program. A rejected program fills `failure`. | source | compiled or failure | `e2e/steps/lifecycle.steps.ts:43` |
+| `When the program is initialised` | Initialises the compiled program with no using input, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:75` |
+| `When the program is initialised with using:` | Initialises the compiled program with the using inputs of the table, on the run's backend. | compiled | instance or failure | `e2e/steps/lifecycle.steps.ts:84` |
+| `When frame {string} is drawn` | Draws one frame of a program that declares no dynamic input, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:100` |
+| `When frame {string} is drawn with dynamic:` | Draws one frame with the dynamic inputs of the table, and names it. | instance | frames[name] | `e2e/steps/lifecycle.steps.ts:109` |
 | `Then compilation fails with {string}` | Checks that one diagnostic message contains the text. | failure | failure.asserted | `e2e/steps/checks.steps.ts:27` |
 | `Then initialisation fails with code {string}` | Checks the stable code of the init error. | failure | failure.asserted | `e2e/steps/checks.steps.ts:41` |
 | `Then in frame {string}, {path} is {literal}` | Checks one value exactly: numbers as `f32`, `NaN` equals `NaN`, `-0` differs from `0`. | frames[name] | - | `e2e/steps/checks.steps.ts:51` |

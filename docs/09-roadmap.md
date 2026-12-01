@@ -47,7 +47,6 @@ flowchart LR
     direction TB
     B["wasm bindings"]
     CLI["CLI"]
-    IMP["multi-file import"]
     LSP["language server"]
   end
 
@@ -136,7 +135,6 @@ the boxes is the order to build them. `package.json:25`
 | A bytecode wire format | The only way a compiled program reaches the runtime | Medium. See §05 item 1 for the design question. |
 | `#[wasm_bindgen]` bindings | The only way a browser or Node host calls the runtime | Small, once the format exists |
 | A CLI | Compile a file without writing a script | Small |
-| Multi-file `import` | The grammar already accepts it. Part 2 §08. | Medium |
 | A language server | Errors in an editor rather than in a terminal | Large. Langium gives most of it. |
 
 ---
@@ -193,15 +191,10 @@ the one error this surface can produce at call time.
 
 `moveby-lang compile foo.moveby -o foo.rbc`. One command, reading `src/index.ts:71`.
 
-### 4 · Multi-file `import`
+### 4 · Multi-file programs — done
 
-The grammar accepts `import { a } from "./lib.moveby"`. The compiler ignores it, so the names come
-back as unknown. Part 2 §08 shows the message.
-
-| Decision owed | Options | Recommendation |
-|---------------|---------|----------------|
-| Who reads the file | The compiler, or a resolver the host supplies | **A resolver callback.** `src/index.ts` touches no filesystem today, which is what lets the same entry point serve a test and a browser editor. Keep that. |
-| Cycle policy for files | Reject, or allow with a topological order | **Reject.** A file cycle is the same class of problem as a call cycle, and the project already rejects one of those. |
+`import` and `move` follow the files a program names, through a resolver the host supplies, and a
+cycle of files is an error. Part 2 §02.
 
 ### 5 · An exponent form for numbers
 
@@ -241,7 +234,6 @@ program hits the limit, and not before.
 | Limit | Cause | Workaround today |
 |-------|-------|------------------|
 | No exponent in a number | `src/moveby-lang.langium:112` | Write `1000000` in full |
-| `import` is ignored | `src/compile.ts:120` never reads `ImportDecl` | Put every function in one file |
 | No comparison chaining | `src/moveby-lang.langium:81` uses `?`, deliberately | Write `a < b` and `b < c` with no joining operator — there is no `and`, so this needs `min`/`max` arithmetic |
 | No boolean operators | Not in the grammar | A truth value is `1.0` or `0.0`, so `min(a, b)` is `and` and `max(a, b)` is `or` |
 | No recursion | Proof B's premise. Part 5 §03. | Unroll by hand, or restructure as a closed form |

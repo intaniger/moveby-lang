@@ -430,13 +430,13 @@ Feature: Interpolate — one range of an input maps onto a range of values
       let linear = 2
       let interpolated = 4
       let to = 8
-      let with = 16
+      let within = 16
       let wobbly = 32
       let noWobble = 64
       let Interpolate = 128
       let INTERPOLATE = 256
       let interpolate_ = 512
-      out field gentle = stiff + linear + interpolated + to + with + wobbly + noWobble
+      out field gentle = stiff + linear + interpolated + to + within + wobbly + noWobble
           + Interpolate + INTERPOLATE + interpolate_
       """
     When the program is compiled
@@ -855,8 +855,8 @@ Feature: Interpolate — one range of an input maps onto a range of values
     Given the program:
       """
       dynamic { position }
-      let move c d a b x = interpolate x: a..b -> c..d
-      out field y = move(100, 200, 20, 30, position)
+      let travel c d a b x = interpolate x: a..b -> c..d
+      out field y = travel(100, 200, 20, 30, position)
       """
     When the program is compiled
     And the program is initialised

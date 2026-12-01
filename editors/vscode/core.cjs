@@ -46,6 +46,9 @@ const KEYWORDS = {
     using: 'declare values the host supplies once, at init',
     import: 'take named functions from another file',
     from: 'the path half of an `import`',
+    as: 'rename one imported name in the importing file',
+    move: 'instantiate another file: its outputs join this program\'s outputs',
+    with: 'give each `using` input of a moved file: set it, or pass your own by name',
     let: 'name a function (`let f a b = …`) or a local binding (`let x = … in …`)',
     in: 'the body of a `let` binding',
     interpolate: 'map one range of a value onto another, and hold at each end',
@@ -358,6 +361,72 @@ function declaredAt(scan, line, character) {
     return null;
 }
 
+// ── navigation across files ─────────────────────────────────────────────────────
+//
+// A program names other files by `import` and `move`. A link whose declaration sits in
+// another file carries that file's uri as `targetFile`.
+
+/** One spelling of a uri, for comparison: an editor and the compiler encode differently. */
+function fileKey(uri) {
+    try {
+        return decodeURIComponent(uri);
+    } catch {
+        return uri;
+    }
+}
+
+/**
+ * The resolver `compileSource` takes: the text of an open document first, then the disk.
+ * `open` maps a uri to its text; `readDisk` reads a uri, and throws when it has no file.
+ */
+function resolverOver(open, readDisk) {
+    const documents = new Map([...open].map(([uri, text]) => [fileKey(uri), text]));
+    return async (path, importer) => {
+        const uri = new URL(path, importer).toString();
+        const key = fileKey(uri);
+        return documents.has(key) ? documents.get(key) : readDisk(uri);
+    };
+}
+
+/** Where the name under the position is declared: a uri and a span, or null. */
+function definitionTarget(links, line, character, uri) {
+    const link = definitionAt(links, line, character);
+    return link && link.target ? { uri: link.targetFile ?? uri, span: link.target } : null;
+}
+
+/**
+ * The declaration the position names, from the declaration itself or from a read of it:
+ * a uri and a span, or null.
+ */
+function namedAt(scan, links, line, character, uri) {
+    const declared = declaredAt(scan, line, character);
+    if (declared) return { uri, span: declared };
+    const read = definitionTarget(links, line, character, uri);
+    if (read) return read;
+    // A name only the compiler tracks, such as a `let … in` binding.
+    const local = links.find(
+        (l) => !l.targetFile && l.target && spanHolds(l.target, line, character),
+    );
+    return local ? { uri, span: local.target } : null;
+}
+
+/**
+ * Every position that names one declaration, over many files: the declaration first, then
+ * each read that links to it. `files` holds each file's uri and its links.
+ */
+function referencesAcross(named, files) {
+    const key = fileKey(named.uri);
+    const reads = files.flatMap((file) =>
+        file.links
+            .filter(
+                (l) =>
+                    sameSpan(l.target, named.span) && fileKey(l.targetFile ?? file.uri) === key,
+            )
+            .map((l) => ({ uri: file.uri, span: l.ref })),
+    );
+    return [named, ...reads.filter((r) => !(fileKey(r.uri) === key && sameSpan(r.span, named.span)))];
+}
+
 /**
  * Every position that names the thing under the position: the declaration itself, then
  * each read the compiler linked to it. A read works as well as a declaration, and so does
@@ -365,16 +434,18 @@ function declaredAt(scan, line, character) {
  * name with no links and no declaration gives no positions.
  */
 function referencesAt(scan, links, line, character) {
-    const onRead = definitionAt(links, line, character);
-    const onTarget = links.find((l) => l.target && spanHolds(l.target, line, character)) ?? null;
+    // A target in another file has this file's coordinates to no purpose: leave it out.
+    const here = links.filter((l) => !l.targetFile);
+    const onRead = definitionAt(here, line, character);
+    const onTarget = here.find((l) => l.target && spanHolds(l.target, line, character)) ?? null;
     const target =
         declaredAt(scan, line, character) ??
         (onRead ? onRead.target : null) ??
         (onTarget ? onTarget.target : null);
     if (target === null) return [];
-    const refs = links.filter((l) => sameSpan(l.target, target)).map((l) => l.ref);
+    const refs = here.filter((l) => sameSpan(l.target, target)).map((l) => l.ref);
     if (!refs.some((r) => sameSpan(r, target))) refs.unshift(target);
     return refs;
 }
 
-module.exports = { BUILTINS, CONSTANTS, CURVES, KEYWORDS, scanDeclarations, hoverFor, reservedCompletions, docCompletions, propertiesOf, spanHolds, definitionAt, referencesAt };
+module.exports = { BUILTINS, CONSTANTS, CURVES, KEYWORDS, scanDeclarations, hoverFor, reservedCompletions, docCompletions, propertiesOf, spanHolds, definitionAt, referencesAt, resolverOver, definitionTarget, namedAt, referencesAcross };

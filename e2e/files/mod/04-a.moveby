@@ -1,0 +1,2 @@
+let helper x = x + 1
+let f x = helper(x)

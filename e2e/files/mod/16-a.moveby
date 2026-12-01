@@ -1,0 +1,3 @@
+let k = 10
+let f x = x + k
+out field a = f(1)

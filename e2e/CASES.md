@@ -1095,8 +1095,8 @@ in the same commit as a reformat. A `@bug` scenario then turned `test:e2e` red, 
 | DIAG-13 | each shape of recursion, through functions, fields, properties, `WHEN` | a diagnostic that names the cycle and the rule | diagnostics.feature |
 | DIAG-14 | a diamond of reads | compiles | diagnostics.feature |
 | DIAG-15 | a duplicate and an unknown name together | the duplicate is reported | diagnostics.feature |
-| DIAG-16 | a call of an imported name | unknown function | diagnostics.feature |
-| DIAG-17 | an unused import | no effect | diagnostics.feature |
+| DIAG-16 | a call of an imported name | the function's value (`modules.md`, Decision) | diagnostics.feature |
+| DIAG-17 | an unused import of functions its file declares | no effect | diagnostics.feature |
 | DIAG-18 | comments and white space between tokens | ignored | diagnostics.feature |
 | DIAG-19 | an unterminated block comment | a parse diagnostic | diagnostics.feature |
 | DIAG-20 | a field with a part missing, doubled or extra | a parse diagnostic | diagnostics.feature |
@@ -1337,6 +1337,12 @@ span or a provider, so every row here is `n/a` and names the vitest block that o
 | EDT-15 | the scanner and the compiler agree on declaration spans, over every example | every non-`local` target is a span the scanner names | n/a: no sentence reads spans. `test/editor.test.ts`, `editor navigation` |
 | EDT-16 | the extension loads the bundle | `main` is `dist/extension.js`, built by esbuild with the compiler in it, the worker copied beside it | n/a: no sentence reads a manifest. `test/editor.test.ts`, `editor navigation` |
 | EDT-17 | the caret resting just after a name still names it | the end position touches the span, like VS Code's word at a caret | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation` |
+| EDT-18 | go-to-definition on an imported name, its alias, and the import list | the `let` in the file that declares it | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation across files` |
+| EDT-19 | references of a `let` from its declaration or from a call in an importing file | the declaration, and each read in every file | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation across files` |
+| EDT-20 | go-to-definition on each segment of a child output path | the `as` name, then the object and the property in the moved file | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation across files` |
+| EDT-21 | an open document that differs from the disk | the open text wins; a missing file is a diagnostic | n/a: no sentence clicks. `test/editor.test.ts`, `editor navigation across files` |
+| EDT-22 | a file of functions | its one diagnostic, and links all the same | n/a: no sentence clicks. `test/modules.test.ts`, `modules: files` |
+| EDT-23 | `move`, `with` and `as` in the extension | highlighted, with a hover line and a completion item | n/a: no sentence clicks. `test/editor.test.ts`, `editor extension` and `editor core` (the sync tests) |
 
 ### How the editor rows were derived
 
@@ -1537,12 +1543,197 @@ Each row is a way a check could pass on nothing. All of these scenarios must fai
 | HARN-18 | a compile failure with another message | fails | harness.feature |
 | HARN-19 | an init failure with another code | fails | harness.feature |
 | HARN-20 | the totals sentence with a wrong number of runs, of skips, or of calls; and on a path that is not a leaf | fails: each number is compared on its own, and a path that is not a leaf fails and names the leaves | harness.feature |
+| HARN-21 | a check on a key that holds a dot: a wrong value of a field and of a property, absence of a present key, absence inside a dotted object that is not there | fails, and names the whole key | harness.feature |
 
 A `draw` that throws also fails its step. After D15's repair (2026-11-30) the step ceiling is
 gone: a legal program's work grows with the path count of its call graph, so no fixed ceiling
 spares every legal program, and commitment 8 permits no draw-time error. Termination is trusted
 from the compiler, which emits only forward jumps over an acyclic call graph. `draw` raises no
 fault a legal program can reach.
+
+## Modules — `import`, `move`, `with` (`modules.md`)
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| MOD-01 | an imported function, and the same name from a second file under `as` | each call reaches its own file's function | modules.feature |
+| MOD-02 | an import of a function that reads an input: directly, by a call, by a bare zero-parameter `let`, in a dead arm, a group leaf | refused, with the input and the file named; a parameter or a binding that shares an input's spelling imports | modules.feature |
+| MOD-03 | an import of a function that reads an output of its file, a field and a property | **pinned** (owner question 10): refused; a function of the same file that reads nothing imports | modules.feature |
+| MOD-04 | a helper of an imported function; two files and the importer each declare `helper` | each call reaches its own file's helper; the importer cannot call one it does not declare | modules.feature |
+| MOD-05 | an imported name against a `let`, each input kind, a group, an output, an object, a second import, a builtin, a constant | refused; `as` gives the free name | modules.feature |
+| MOD-06 | a name that the named file only imports | **pinned** (owner question 11): not a `let` of that file | modules.feature |
+| MOD-07 | a missing file under `import` and under `move`; a missing name | a diagnostic that names the path, or the name and the file | modules.feature |
+| MOD-08 | a cycle of files by `import`, by `move`, by one of each, a file that names itself; a diamond | a cycle is named in order; a diamond compiles | modules.feature |
+| MOD-09 | a fault inside a named file: an unknown name, a duplicate, a syntax error, in a moved file, a recursion | the diagnostic names the file and the rule | modules.feature |
+| MOD-10 | a path from a file in a subdirectory; a file with no `.moveby` extension | relative to the file that writes it; any extension | modules.feature |
+| MOD-11 | a moved file's field and object, with `$kind` and `$args`; a parent reads them before and after the line | in the frame under their own names; both reads agree | modules.feature |
+| MOD-12 | one output name from two moves, one file twice, and against each kind of the parent's names | refused; two moves are both named | modules.feature |
+| MOD-13 | a moved `dynamic` where the root declares more, in another order, with and without a middle file | the root's input of the same path | modules.feature |
+| MOD-14 | a moved `dynamic` that the root does not declare, also under another kind of name | refused, with both files named | modules.feature |
+| MOD-15 | a `move` with no `with` of a file that declares a `using` input | refused with the two ways to give it | modules.feature |
+| MOD-16 | two moved files and the root each declare `k`; a child that reads the parent's | each file reads its own; the child's read is an unknown name | modules.feature |
+| MOD-17 | a `WHEN` of a moved file; two parent reads of its output, off and on | the override applies, and both readers see it | modules.feature |
+| MOD-18 | two moved `delta` blocks over five frames with a falling edge | each measures from its own rising edge | modules.feature |
+| MOD-19 | a root of moves alone; a moved file with no output; a program with no output in any file | a program; adds nothing (**pinned**, owner question 17); refused | modules.feature |
+| MOD-20 | a cycle of reads through a moved output | `is recursive` | modules.feature |
+| MOD-21 | a named move; two named levels; an unnamed level inside a named one; a named level inside an unnamed one | one prefix for each named level, none for an unnamed one; no key without it | modules.feature |
+| MOD-22 | one file moved twice under two names, with two values | two sets of keys, each with its own values | modules.feature |
+| MOD-23 | a child property by path from a field before the line, a property, a `WHEN` condition and value | its value | modules.feature |
+| MOD-24 | a path to what is not an output: the move's name, an object, a `let`, an input, a missing name, too deep, a call | refused with the rule | modules.feature |
+| MOD-25 | a parent `WHEN` on a child output: by a named path, unnamed field and property, three names | refused; three names do not parse (owner question 18); the parent overrides its own | modules.feature |
+| MOD-26 | a move's name against each kind of name, another move, a moved output; `pi`, `tau`; a builtin's name | one namespace; a constant refused, a builtin free | modules.feature |
+| MOD-27 | names a JavaScript object inherits as import, alias, move name, binding and output | ordinary; a missing one is refused | modules.feature |
+| MOD-28 | `stats()` of a leaf behind two moves, over two draws | under the full path | modules.feature |
+| MOD-29 | names that start like `move`, `with`, `as`, and their other cases | ordinary | modules.feature |
+| MOD-30 | a directive with one part broken at a time | a parse or lexer diagnostic | modules.feature |
+| MOD-31 | a `with` that sets `0.1`, `16777217`, `0`, `-0`, `NaN`, each infinity, an overflow, an underflow | the `f32` value, bit for bit | modules.feature |
+| MOD-32 | a literal in `with` against the same text as a host value | equal frames | modules.feature |
+| MOD-33 | values from a parent input, arithmetic, a `let` over a constant `let`, an imported function, a branch | the computed value | modules.feature |
+| MOD-34 | a value that reads a dynamic: directly, a group leaf, by a `let`, by a bare `let`, in a dead arm; `delta` | refused, with the input named | modules.feature |
+| MOD-35 | a bare name through three moves, and another input passed under it | the root's value at the leaf | modules.feature |
+| MOD-36 | one value for each of two moves, and one passed down; a grandchild whose move names nothing | each file takes what its own move names; refused | modules.feature |
+| MOD-37 | a group bare, set, part of it, with more keys, one leaf set beside one passed, nested | each declared leaf takes its leaf of the value | modules.feature |
+| MOD-38 | a group value that lacks a key, is no group, or is not declared | refused, with the key named | modules.feature |
+| MOD-39 | a `using` input left out: one name, one leaf of a group, a whole group | refused, with the name | modules.feature |
+| MOD-40 | a bare name the parent does not declare as `using`: other name, `let`, field, dynamic, group | refused with the rule | modules.feature |
+| MOD-41 | a binding the moved file does not declare, past a leaf, a dynamic set or passed, a file with no input | refused with the rule | modules.feature |
+| MOD-42 | one input given twice, also as a group and its leaf | **pinned** (owner question 12): refused | modules.feature |
+| MOD-43 | kind arguments bound to an expression, a root name, a literal; two inits and two frames | `$args` holds the value bound at init | modules.feature |
+| MOD-44 | `delta` of a moved `using` input | refused: it names a `using` input | modules.feature |
+| MOD-45 | host input of a program whose moved input is computed | `init` takes the root's names; a missing one is `using_missing` | modules.feature |
+| MOD-46 | one state with frames between, a second init, a second compile, a refused compile between | equal frames; new values; unaffected | modules.feature |
+| MOD-47 | two faults of different stages in one program | parse, then files, then collect, then the cycle | modules.feature |
+| MOD-48 | a `with` that reads a dynamic beside an unknown name | both report | modules.feature |
+| MOD-49 | paths in a chain and a diamond through two moves | each value | modules.feature |
+| MOD-50 | two instances with computed values, a `WHEN` arm, three frames | each instance its own, in each arm | modules.feature |
+| MOD-51 | call names declared in the root and a moved file | `$kind` from one sorted list | modules.feature |
+| MOD-52 | a bare group, the group set to itself, and one leaf at a time | equal frames | modules.feature |
+| MOD-53 | the worked example of the plan | its frame | modules.feature |
+| MOD-54 | a moved program against the same program in one file, below and above a threshold | equal frames | modules.feature |
+| MOD-55 | a parameter, a binding and a sibling that share a spelling with an imported name or a moved output | the local, then the sibling; a call reaches the function | modules.feature |
+| MOD-56 | a `with` value that reads an output: directly, through a `let`, a moved one | **pinned** (owner question 13): refused, with the output named | modules.feature |
+| MOD-60 | the key order of a frame | moved outputs in place of the `move` line | n/a: no sentence reads key order. `test/modules.test.ts`, `modules: move` |
+| MOD-61 | the manifest of a program of files | `at` per file; `blocks` index and `instance`; an argument as `{ using: root path }`, a literal, or `{ computed }` | n/a: no sentence reads the manifest. `test/modules.test.ts`, `modules: move`, `modules: as`, `modules: with` |
+| MOD-62 | the bytecode of a binding | a literal is one `Push` and no slot; a chain of bare names is the root's slot | n/a: no sentence reads bytecode. `test/modules.test.ts`, `modules: with` |
+| MOD-63 | a computed kind argument on the debug module | `$init` computes it; the same record and counts | n/a: no sentence reads a module. `test/modules.test.ts`, `modules: with` |
+| MOD-64 | `evaluate`, `Instance` and the module on one program of files, over frames | the same records | n/a: no sentence calls `evaluate`; the wasm run of this feature covers the module. `test/modules.test.ts`, `modules: the requirements no sentence states` |
+| MOD-65 | the compiler core | imports no file module | n/a: a property of the source. `test/modules.test.ts`, `modules: the requirements no sentence states` |
+| MOD-66 | no new instruction and no new proof | `runtime/src` unchanged | n/a: nothing to run in a scenario. the regenerated differential, green |
+| MOD-67 | a program with no `import` and no `move` | the same module bytes as before | n/a: no sentence reads a module. `test/compile.test.ts`, `rename: keywords` |
+| MOD-68 | a named file too deep for the main stack | loads and compiles | n/a: the compile step gives no stack control. `test/modules.test.ts`, `modules: import` |
+| MOD-69 | a draw that leaves out a `dynamic` only a moved file reads | `dynamic_missing` | n/a: the draw step refuses a short table. `test/modules.test.ts`, `modules: the requirements no sentence states` |
+| MOD-70 | one `delta` block index over the combined program, on both paths | fixed at compile time, in output order | n/a: no sentence reads `snapshots()` or the manifest. `test/modules.test.ts`, `modules: move` |
+| MOD-71 | one file under two spellings of its uri | one file: a cycle is found | n/a: a scenario cannot set the root's uri. `test/modules.test.ts`, `modules: files` |
+| MOD-72 | 300 chained moves with a value at each | compiles and draws | n/a: 300 fixture files. `test/modules.test.ts`, `modules: the requirements no sentence states` |
+
+### How the Modules rows were derived (`modules.md`, built 2026-12-01)
+
+**Sources.** The expected values come from the Requirements and Decision of
+`.claude/tasks/modules.md`, the owner's rulings (memory leaf `project_modules_import_move.md`),
+`CLAUDE.md` §10 for the arithmetic, and the handbook as it stood before this change for scope
+(§07), `delta`, `$kind` and `$args`. No value came from a run. The handbook text this change
+added is not a source: it was written from the build.
+
+**Form cards (§2.1).**
+
+| form | grammar | lowering | result | diagnostics | reserved |
+|------|---------|----------|--------|-------------|----------|
+| `import` | `ImportDecl`, `ImportName` | loader, file graph, one lib unit per function | none | MOD-02..10 | `as` |
+| `move` | `MoveDecl` | `src/modules.ts` instances; one view each | its outputs, in place | MOD-07, 08, 12, 14, 15, 20 | `move` |
+| `as` | in both | a prefix on keys; a name in the namespace | `a.key` | MOD-24..26 | `as` |
+| `with` | `WithBinding` | a slot alias, a constant, or a `$with…` function | `$args` | MOD-34, 36, 38..42 | `with` |
+
+**Stage order (§2.2).** parse, then files (missing path, cycle), then collect (duplicates, names a
+move brings, `WHEN` targets, moved inputs), then the call cycle, then resolve with the two read
+rules. MOD-47 and MOD-48 hold the pairs. Parse against files is METHODOLOGY §2.2's own order.
+
+**Lifecycle (§2.3).** The states are unchanged. A program of files adds no state: a refused
+compile leaves nothing behind (MOD-46). A resolver that throws is a diagnostic (NA-09).
+
+**Names (§2.4).** Inside a moved file the table is the file's own, unchanged (MOD-16, MOD-55).
+A parent adds two columns: a moved output (bare when unnamed, by path when named) and a move's
+name (no value, not callable: MOD-24). A child has no column for a parent's name.
+
+**The §3 matrix.**
+
+- §3.1 numbers — MOD-31, MOD-32 (the whole set through a `with`). No other place takes a number.
+- §3.2 names — MOD-27 (inherited), MOD-29 (near keywords), MOD-30 (outside `ID`), DIAG-08 (each
+  reserved word in each slot: 14 rows each for `move`, `with`, `as`), MOD-05, MOD-26 (builtins and
+  constants).
+- §3.3 syntax — MOD-30, DIAG-21 for `import`.
+- §3.4 edges — no new comparison. MOD-17 and MOD-18 cross a moved `WHEN` threshold.
+- §3.5 size — measured in fresh processes, 2026-12-01, Node 22.18: 12,000 chained moves compile
+  in 11 s, 8,000 chained `with` values in 12 s, 12,000 chained imports in 31 s, 4,000 bindings
+  on one move in 0.5 s. All compile or give a diagnostic; none throws. The time grows with the
+  square of the depth (GAP-07). MOD-68, MOD-72.
+- §3.6 host input — MOD-45, MOD-69. Extra values and wrong types are NA-03 and NEST-15.
+- §3.7 lifecycle and purity — MOD-46. The value of a computed argument shares no memo with a
+  frame; MOD-43, MOD-50.
+- §3.8 stage order — MOD-47, MOD-48.
+- §3.9 result — MOD-11, MOD-21, MOD-27, MOD-43, MOD-51.
+- §3.10 values from values — MOD-11, MOD-17, MOD-20, MOD-23, MOD-49.
+- §3.11 two spellings — MOD-32, MOD-52, MOD-54, DIAG-17. The differential compares the Rust
+  runtime on `examples/` only, and no example is a program of files; the instruction set and
+  `runtime/src` are unchanged, so the harness gains no path (MOD-66).
+- §3.12 — the three words broke two scenarios that used them as names: INT-15 (`with`) and
+  INT-31 (`move`). Both were renamed. DIAG-16 changed with the requirement. DIAG-01, 08, 17, 21
+  and INT-09 gained the files their imports name. No example uses a new form.
+
+**Areas not touched.** Operators, builtins, constants, branches, interpolate, limits and the math
+are unchanged: `src/math.ts`, the fold and the instruction set were not edited.
+
+**Harness.** The compile step now gives a resolver over the disk: a scenario's paths name files of
+`e2e/files/`, an example's paths files of `examples/`. No sentence changed. `{path}` takes a chain
+of any depth, and a check reads a whole dotted key before it splits at the last dot (HARN-21).
+One consequence: absence of a dotted key cannot be asked when no object has its head.
+
+**Traceability.** Each Requirement of the plan:
+
+| requirement | rows |
+|-------------|------|
+| `import` with `as`; no function that reads an input | MOD-01, 02, 04, 05 |
+| `move`, with or without a name, in place | MOD-11, 21, 60 |
+| a named move prefixes keys; two levels | MOD-21, 22, 28 |
+| a parent reads by path; no `WHEN` on a child | MOD-23, 24, 25 |
+| a moved `dynamic` reads the root's slot | MOD-13, 14, 62, 69 |
+| each `using` input from its own `move`; left out is an error | MOD-15, 35..41, 45 |
+| what a `with` value reads | MOD-31..34, 56 |
+| `move`, `with`, `as` reserved | DIAG-08, MOD-29, 30 |
+| each excluding rule states the rule and the file | MOD-02, 09, 12, 14, 24..26, 34, 38..41, 56 (one gap: GAP-09) |
+| one `delta` index over the program | MOD-18, 61, 70 |
+| `evaluate`, `Instance` and the module agree | every row on both backends; MOD-64 |
+| go-to-definition and references cross files | EDT-18..22 |
+| no new instruction or proof | MOD-66 |
+| the core reads no file | MOD-65 |
+| a program with no directive keeps its bytecode | MOD-67 |
+| no value reaches a file unless a `move` names it | MOD-36, 39 |
+
+**Negative controls.** Each check of `modules.feature` was made to fail once: 172 one-line
+mutants, 358 scenarios, every one failed on an assertion, none for another reason. The eight
+`frames … are equal` checks were controlled by a changed input (MOD-32, 46, 52, 54), each red.
+The file-read test of MOD-65 went red with `src/index.ts` added to its list. All reverted.
+
+**Test-design findings.**
+
+1. `frames … are equal` compares keys and values, not their order. Key order is vitest's
+   (MOD-60).
+2. `is absent` on a dotted path needs an object at its head, so a scenario cannot ask for the
+   absence of a flat key such as `p1.y`. MOD-21 asks for the bare name instead.
+3. `cases:check` still skips an id that is not `XX-99` (GAP-06).
+
+**Defect.** **D20**, found by the phase-5 bundle smoke; it predates this plan (`HEAD`'s bundle
+gives the same). No scenario can state it: GAP-08. No defect found in the compiler, the runtime
+or the module.
+
+**Disagreements.**
+
+1. The plan reserves `as` in phase 3. A Langium keyword is reserved everywhere at once, so `as`
+   is reserved from phase 1.
+2. The plan says an imported function reads no *input*, and also that every `let` that reads no
+   input is importable. The build refuses an output read too: nothing at the call has that
+   output. Owner question 10.
+3. The plan says each excluding rule gives a diagnostic that states the rule, and that a `WHEN`
+   target keeps one dot. A target of three names gives the parser's message (GAP-09).
+4. The plan names two first-dot splits in `e2e/`. A third limit was the `{path}` parameter type.
 
 ## Not reached by this suite
 
@@ -1558,7 +1749,7 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | NA-06 | the Rust runtime gives the same values, and the same read-sets | n/a: nothing delivers bytecode to it. `scripts/differential.mjs`: `differential_<example>`, `reads_<example>` |
 | NA-07 | defect D1, `NaN` in Rust `max` and `min` | n/a: the suite does not reach `runtime/` |
 | NA-08 | the size ceilings of the verifier | n/a: `runtime/tests/runtime.rs` |
-| NA-09 | files an `import` names | n/a: not built |
+| NA-09 | a compile with no resolver, and a resolver that throws or returns a promise | n/a: the compile step always gives a resolver over the disk. `test/modules.test.ts`, `modules: import` |
 | NA-10 | concurrent `compileSource` calls | n/a: parsing is synchronous. Probed once, 200 calls, no cross-talk |
 | NA-11 | anything that needs input and output, an identity or a clock | n/a: a program is a pure function of its inputs |
 | GAP-02 | a compile that throws spoils the next compile. **Defect D10** | gap P1: the throwing step ends the scenario. No test in the tree |
@@ -1566,6 +1757,9 @@ The vocabulary is fourteen registrations. A case it cannot express stays out of 
 | GAP-04 | a static value of the wrong type, such as `null` or a string — closed at the API by `nested-inputs`: `init` refuses a leaf that is not a number (`using_missing`), as `draw` refuses one (`dynamic_missing`); NEST-14/15 hold it in vitest | gap P3: the steps cannot send one, so no scenario exercises it |
 | GAP-05 | the `at` of a diagnostic | gap P3: no sentence reads it |
 | GAP-06 | a catalogue row whose id is not of the form `XX-99`: `cases:check` skips it and reports nothing (`e2e/scripts/cases.mjs:14`, `:22`) | gap P3: found 2026-11-30, when eight `FOLD-N` rows were invisible to the count. A row that names a feature file is still caught, through its scenario; an `n/a` or `gap` row of another shape is not. No test for the checker |
+| GAP-07 | compile time grows with the square of the depth of a chain of files (12,000 chained moves: 11 s; imports: 31 s), and two named moves at each level double the program at each level (17 levels: 65,536 outputs, 3 s). No ceiling and no diagnostic | gap P3: no sentence states a time. Measured 2026-12-01 |
+| GAP-08 | the extension's bundle has no deep-stack thread: a file too deep for the main stack gives no links and no navigation. `dist/parse-worker.mjs` imports `./index.js`, which the build does not write (`editors/vscode/package.json`, `build`; `src/parse-worker.mjs`). **Defect D20** | gap P1: no sentence drives the editor. No test anywhere |
+| GAP-09 | a `WHEN` target of three names (`a.board.alpha`) gives the parser's message, which states no rule | gap P3: MOD-25 pins the parse diagnostic |
 | NA-12 | `stats()` is a fresh copy, and a later `draw` does not change it | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-13 | a host that writes into its state object between two draws, or into a frame it was given | n/a: no sentence writes into a record. `test/compile.test.ts`, `draw skips unchanged leaves` |
 | NA-14 | a state value that changes only below `f32` precision; an extra state value that changes | n/a: the state table rounds to `f32`, and sends exactly the declared fields. `test/compile.test.ts`, `draw skips unchanged leaves` |
@@ -1593,3 +1787,26 @@ Each of these is a **pinned** row, or a place where two sources disagree.
    counts it, so `runs + calls` is the number of times a leaf's code ran. The plan defines
    `calls` as every entry through a `Call` that misses the memo, and the step's entry is one.
    Confirm, or exclude the step's entries from the count.
+10. MOD-03: an imported function that reads an **output** of its file is refused. The plan names
+    inputs only. Confirm, or say what such a read would mean.
+11. MOD-06: `import` brings only the `let`s the named file declares, not the names it imports.
+    Confirm, or allow a file to pass a name on.
+12. MOD-42: one input given twice is refused, also `atlas, atlas.tree = oak`. Should a leaf
+    override its group?
+13. MOD-56: a `with` value may not reach an output, directly or through a `let`, also one whose
+    value never changes. OQ8 says "a `let` with no `dynamic`
+    read"; the Decision says a value "cannot read a value of the frame". Confirm the stricter one.
+14. MOD-61: what the manifest shows for a kind argument of a moved file. The build lists the
+    root's path (`{ using }`) for a passed leaf, the number for a literal, and
+    `{ computed: <leaf of the moved file> }` for an expression. No source settles the third.
+15. A computed kind argument adds no host-table form: tag `0x02` names a memory word, which can
+    now lie past the input record (`given[]`). The version stays 2, and an older `loadWasm` reads
+    it correctly. A host that looks the slot up in its own list of using values would not. Bump
+    the version?
+16. Two unnamed moves whose files each hold `move … as p` are refused, also when no key is
+    equal: one namespace holds every move name. Confirm.
+17. MOD-19: a moved file with no output is accepted in silence. Should it be a diagnostic?
+18. MOD-25 and GAP-09: should a `WHEN` target of three names parse, so that the compiler can
+    state the rule?
+19. `Manifest.blocks[].instance` is new: the prefix without its dot, and absent for a block of
+    the root or of an unnamed move. Confirm the shape.

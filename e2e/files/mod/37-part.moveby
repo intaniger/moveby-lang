@@ -1,0 +1,2 @@
+using { atlas { tree, oak } }
+out field y = atlas.tree * 10 + atlas.oak

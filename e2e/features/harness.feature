@@ -359,3 +359,59 @@ Feature: Harness — no check passes on nothing
       | a | 1 |
     Then o.v has 1 run, 0 skips and 0 calls
     And o.$kind has 0 runs, 0 skips and 0 calls
+
+  # A named `move` puts a dot into an output key (`a.o`). The path of a check is tried whole as
+  # a key first, and then split at its last dot (`e2e/support/path.ts`).
+  # harn/part.moveby: out field y = 1 ; object o = text("o") { v = 2 }
+
+  @HARN-21 @must-fail
+  Scenario: a key behind a named move, with a wrong value
+    Fails with: a.y is 1, expected 2
+
+    Given the program:
+      """
+      move "./harn/part.moveby" as a
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", a.y is 2
+
+  @HARN-21 @must-fail
+  Scenario: a property behind a named move, with a wrong value
+    Fails with: a.o.v is 2, expected 3
+
+    Given the program:
+      """
+      move "./harn/part.moveby" as a
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", a.o.v is 3
+
+  @HARN-21 @must-fail
+  Scenario: absent, on a dotted key that the frame holds
+    Fails with: a.y is present
+
+    Given the program:
+      """
+      move "./harn/part.moveby" as a
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", a.y is absent
+
+  @HARN-21 @must-fail
+  Scenario: absence inside a dotted object that does not exist
+    Fails with: no object `a.nope`
+
+    Given the program:
+      """
+      move "./harn/part.moveby" as a
+      """
+    When the program is compiled
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", a.nope.v is absent

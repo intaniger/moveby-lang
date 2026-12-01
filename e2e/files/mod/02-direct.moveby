@@ -1,0 +1,2 @@
+dynamic { k }
+let f x = x + k

@@ -4,7 +4,8 @@
 // compile-time error — the runtime's only run-time faults are an input record that is too short
 // and a using value missing at init.
 //
-//   1. collect    gather the input record, the outputs, and the functions
+//   1. collect    join the files (`src/modules.ts`), expand every `move` into an instance, and
+//                 gather the input record, the outputs, and the functions
 //   2. resolve    give every name one target, per expression, with its scope
 //   3. acyclic    reject recursion over the resolved edges, so the frame bound is provable
 //   4. check      arity, and the first-order rule
@@ -23,8 +24,10 @@ import type {
     Expression,
     FieldDecl,
     FunDecl,
+    ImportDecl,
     InputField,
     Interpolate,
+    MoveDecl,
     ObjectDecl,
     Program as AstProgram,
     Ref,
@@ -40,8 +43,10 @@ import {
     isFieldDecl,
     isIfElse,
     isImplicitMul,
+    isImportDecl,
     isInterpolate,
     isLetIn,
+    isMoveDecl,
     isNegate,
     isNumberLiteral,
     isObjectDecl,
@@ -50,6 +55,18 @@ import {
     isWhenDecl,
 } from './generated/ast.js';
 import { foldStage } from './fold.js';
+import {
+    exportsOf,
+    fileGraph,
+    instancesOf,
+    itemsUnder,
+    labelsOf,
+    lineOf,
+    type Directive,
+    type Exported,
+    type Instance,
+    type SourceFile,
+} from './modules.js';
 
 // ── the instruction set, mirroring runtime/src/op.rs ────────────────────────────
 
@@ -114,7 +131,15 @@ export type KindValue =
           kind: 'using';
           /** The using leaf's wire slot; its value is `$args[i]` in every frame. */
           slot: number;
-          /** The path, as the author wrote it. */
+          /** The root's path of that leaf. */
+          path: string;
+      }
+    | {
+          /** A using input of a moved file whose `with` sets it to an expression. */
+          kind: 'computed';
+          /** Index into `funcs` of the value: it reads only using slots and constants. */
+          func: number;
+          /** The leaf's path in the file that declares the object. */
           path: string;
       };
 
@@ -211,8 +236,12 @@ export interface ObjectManifestOutput {
         name: string;
         /** The name's number: its index in `Manifest.kinds`. */
         id: number;
-        /** A literal as the author wrote it; a using argument names its leaf's path. */
-        args: (number | string | { using: string })[];
+        /**
+         * A literal as the author wrote it. A using argument names the root's leaf that
+         * holds its value. `computed` names a leaf of a moved file whose `with` sets it to
+         * an expression: the value is in `$args` only.
+         */
+        args: (number | string | { using: string } | { computed: string })[];
     };
     /** Property names in declaration order. */
     properties: string[];
@@ -240,7 +269,7 @@ export interface Manifest {
      * `snapshots()` entry reports; `at` is the block's `file:line`. A program with no
      * block gives `[]`.
      */
-    blocks: { index: number; at: string }[];
+    blocks: { index: number; at: string; instance?: string }[];
 }
 
 export type CompileResult =
@@ -269,6 +298,8 @@ export type LinkKind =
     | 'constant'
     /** The object half of a dotted read. */
     | 'object'
+    /** The name of a `move … as`, at the head of a child output's path. */
+    | 'instance'
     /** A call of one of the twelve builtins. */
     | 'builtin'
     /** The curve of an `interpolate`. */
@@ -281,8 +312,10 @@ export interface Link {
     kind: LinkKind;
     /** What the name resolved to: a leaf is `object.property` or the bare field name; the rest is the bare name. */
     path: string;
-    /** The declaration the name resolves to, or null when it has none in this file. */
+    /** The declaration the name resolves to, or null when it has none. */
     target: Range | null;
+    /** The uri of the file `target` sits in, when it is not the file being compiled. */
+    targetFile?: string;
 }
 
 // ── builtins ────────────────────────────────────────────────────────────────────
@@ -441,33 +474,38 @@ interface DeltaBlock {
     fields: { name: string; slot: number; snap: number }[];
 }
 
+/** One `WHEN` of the combined program: the instance it belongs to, and its `file:line`. */
+interface ProgramWhen {
+    decl: WhenDecl;
+    owner: Instance;
+    view: View;
+    at: string;
+}
+
 /**
- * Collect the blocks that use `delta`, in file order, and hand out their snapshot slots.
- * `base` is the first free slot of the record — directly after the using inputs — so a
- * program with no `delta` gains no slot and its record keeps its old width.
+ * Collect the blocks that use `delta`, in the order of the combined program, and hand out
+ * their snapshot slots. A block's index is its position among all the program's `WHEN`s, a
+ * moved file's in place of its `move` line (owner, OQ6). `base` is the first free slot of
+ * the record — directly after the using inputs — so a program with no `delta` gains no slot
+ * and its record keeps its old width.
  */
-function collectDeltaBlocks(
-    whens: WhenDecl[],
-    base: number,
-    file: string,
-    symbols: Pick<Symbols, 'inputs'>,
-): DeltaBlock[] {
+function collectDeltaBlocks(whens: readonly ProgramWhen[], base: number): DeltaBlock[] {
     const blocks: DeltaBlock[] = [];
     let nextSlot = 0;
-    whens.forEach((w, index) => {
+    whens.forEach(({ decl: w, view, at }, index) => {
         let block: DeltaBlock | undefined;
         for (const t of w.targets) {
             if (!usesDelta(t.value)) continue;
             block ??= {
                 index,
-                at: `${file}:${(w.$cstNode?.range.start.line ?? 0) + 1}`,
+                at,
                 condition: w.condition,
                 slots: new Map(),
                 fields: [],
             };
             nameDeltaFields(t.value, (name) => {
                 if (block!.slots.has(name)) return;
-                const slot = symbols.inputs.get(name);
+                const slot = slotOf(view.inputs.get(name));
                 if (slot === undefined) return; // the resolve stage reports the name
                 const snap = base + nextSlot++;
                 block!.slots.set(name, snap);
@@ -551,6 +589,10 @@ interface EmitUnit {
     siblings?: Set<string>;
     /** The `let` declaration, when this unit is a function: it holds the params' own IDs. */
     decl?: FunDecl;
+    /** What each name means where this unit's body sits. */
+    view: View;
+    /** The `with` binding whose value this unit computes, and where it is written. */
+    given?: { name: string; at: string };
 }
 
 // ── resolved names ──────────────────────────────────────────────────────────────
@@ -572,24 +614,87 @@ type Resolved =
     /** A fault the resolve stage already reported; emit keeps the stack shape. */
     | { kind: 'zero' };
 
+/** What one input leaf of a view reads. */
+type Binding =
+    /** A slot of the record; `path` is the root's leaf there. */
+    | { kind: 'slot'; slot: number; path: string }
+    /** A `with` that sets a literal. */
+    | { kind: 'constant'; value: number }
+    /** A `with` that sets an expression: the unit that computes it. */
+    | { kind: 'computed'; unit: string };
+
+/** The slot a binding reads, when it reads one. */
+function slotOf(binding: Binding | undefined): number | undefined {
+    return binding?.kind === 'slot' ? binding.slot : undefined;
+}
+
+/** One function a view can call, under the name that view writes. */
+interface FuncEntry {
+    decl: FunDecl;
+    /** The unit it compiles to, unique across the program. */
+    unit: string;
+    /** The declaration's own ID, and its file, for links. */
+    span: Range | undefined;
+    file: number;
+}
+
 const ZERO: Resolved = { kind: 'zero' };
 
-/** Every top-level name, in one namespace, with its wire slot or declaration. */
-interface Symbols {
+/** One output leaf a view can read: its unit, and where it is declared. */
+interface LeafEntryOf {
+    unit: string;
+    span: Range | undefined;
+    file: number;
+}
+
+/** One named move a path can pass through: the file it names, and where its `as` is. */
+interface InstanceEntryOf {
+    moved: string;
+    span: Range | undefined;
+    file: number;
+}
+
+/** One object a view can read through: its property names, and where it is declared. */
+interface ObjectEntryOf {
+    properties: Set<string>;
+    span: Range | undefined;
+    file: number;
+}
+
+/**
+ * What each name means where an expression sits: one file's top-level namespace, with the
+ * names its `import`s bring. A name inside a file never reads a name of another file; only
+ * imported functions cross.
+ */
+interface View {
+    /** The file the reads of this view sit in: an index into the program's files. */
+    file: number;
     /**
-     * The input record's leaves, keyed by dotted path, valued by wire slot. A bare leaf's
-     * key is its name; a member of a group is keyed by the path a read writes: `camera.x`.
+     * The input leaves, keyed by dotted path. A bare leaf's key is its name; a member of a
+     * group is keyed by the path a read writes: `camera.x`.
      */
-    inputs: Map<string, number>;
+    inputs: Map<string, Binding>;
     /** The paths that name a group: they hold members, and are not values. */
     groups: Set<string>;
-    /** How many of the leading wire slots are dynamic inputs; the rest are using inputs. */
+    /** How many of the leading record slots are dynamic inputs. */
     stateWidth: number;
-    funcs: Map<string, FunDecl>;
-    /** Field-output names; each is also the name of its leaf. */
-    fields: Set<string>;
-    /** Object names, keyed to their property names. */
-    objects: Map<string, Set<string>>;
+    funcs: Map<string, FuncEntry>;
+    /**
+     * Every output the file can read by name: its own, and those of the files it moves,
+     * each under the key the file writes.
+     */
+    fields: Map<string, LeafEntryOf>;
+    objects: Map<string, ObjectEntryOf>;
+    /** Each property leaf, keyed `object.property`. */
+    properties: Map<string, LeafEntryOf>;
+    /** The names of the named moves under the file, each as the path that reaches it. */
+    instances: Map<string, InstanceEntryOf>;
+    spans: DeclSpans;
+    /**
+     * The view of a file that is only imported from. Its inputs and outputs do not exist in
+     * the program, so a read of one is recorded and the import is refused (owner, OQ1).
+     */
+    imported: boolean;
 }
 
 interface WalkScope {
@@ -625,23 +730,37 @@ interface DeclSpans {
     funcs: Map<string, Range>;
 }
 
-/** The links side-output: every declaration's ID, and the links as the walk finds them. */
+/** The links side-output: the links of the compiled file, as the walk finds them. */
 interface LinkTable {
-    spans: DeclSpans;
+    /** The uri of each file of the program. */
+    uris: string[];
     /** One entry per resolved name, in walk order. */
     links: Link[];
 }
 
-/** Record one resolved name beside its `targets.set`: the read's span, and the declaration. */
+/**
+ * Record one resolved name beside its `targets.set`: the read's span, and the declaration.
+ * Only a read in the compiled file becomes a link: the reads of another file are that
+ * file's own compile's to report.
+ */
 function record(
+    view: View,
     table: LinkTable,
     ref: Range | undefined,
     kind: LinkKind,
     path: string,
     target: Range | undefined | null,
+    targetFile: number = view.file,
 ): void {
     if (ref === undefined) return; // a synthetic node the parser did not build carries no span
-    table.links.push({ ref, kind, path, target: target ?? null });
+    if (view.file !== 0) return;
+    table.links.push({
+        ref,
+        kind,
+        path,
+        target: target ?? null,
+        ...(targetFile !== 0 ? { targetFile: table.uris[targetFile] } : {}),
+    });
 }
 
 interface ResolvedUnit {
@@ -652,6 +771,18 @@ interface ResolvedUnit {
     /** Every leaf or function this unit's body calls, directly. */
     callees: Set<string>;
     frame: number;
+    /** The first of each kind of name this unit reads directly. */
+    reads: DirectReads;
+}
+
+/** What the rules about a unit's reads need to know, each the first the body names. */
+interface DirectReads {
+    /** Any input of the unit's own file: an imported function reads none (OQ1). */
+    input?: string;
+    /** A dynamic input: a `with` value reads none. */
+    dynamic?: string;
+    /** An output, a value of the frame. */
+    output?: string;
 }
 
 /** One `WHEN` override that targets one output, in file order. */
@@ -784,18 +915,38 @@ function collectInputPaths(fields: readonly InputField[]): InputMemberPath[] {
     return members;
 }
 
-/**
- * Compile a parsed program.
- *
- * `fold` turns stage 5b off. Only the tests pass it: they compare both paths over every
- * example, bit for bit, which is the gate commitment 7 names. A host gets no option, and
- * `compileSource` does not pass it.
- */
-export function compile(ast: AstProgram, options: { fold?: boolean } = {}): CompileResult {
-    const errors: Diagnostic[] = [];
-    const fold = options.fold ?? true;
+/** What one file declares, as its own text says it. */
+interface FileFacts {
+    dynamicDecl: DynamicDecl | undefined;
+    usingDecl: UsingDecl | undefined;
+    /** Dynamic-input leaf paths, in the file's own wire order. */
+    dynamicLeaves: string[];
+    /** Using-input leaf paths, in the file's own wire order. */
+    usingLeaves: string[];
+    /** The paths that name a group. */
+    groups: Set<string>;
+    fields: FieldDecl[];
+    objects: ObjectDecl[];
+    funcs: FunDecl[];
+    /** The `let`s by name; the first of two with one name wins. */
+    byName: Map<string, FunDecl>;
+    whens: WhenDecl[];
+    imports: ImportDecl[];
+    /** The top-level names the file declares itself. */
+    names: string[];
+}
 
-    // ── 1. collect ──────────────────────────────────────────────────────────
+/**
+ * Collect one file's declarations and check what the file says about itself: duplicates,
+ * the constant and builtin names, the one namespace, kind arguments, WHEN targets. Every
+ * file of a program is checked the same way, whether it is the root or one it names.
+ */
+function collectFacts(
+    ast: AstProgram,
+    label: string,
+    moved: ReadonlyMap<string, { label: string; move: boolean }>,
+    errors: Diagnostic[],
+): FileFacts {
     // The slots follow the declaration, depth first: a group contributes one slot per leaf,
     // in walk order, and two programs with the same declaration have the same slots.
     const dynamicDecls = ast.declarations.filter(isDynamicDecl) as DynamicDecl[];
@@ -803,7 +954,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         errors.push({ message: 'more than one `dynamic` declaration' });
     }
     const dynamicPaths = collectInputPaths(dynamicDecls[0]?.fields ?? []);
-    const dynamicFields = dynamicPaths.filter((m) => !m.group).map((m) => m.path);
+    const dynamicLeaves = dynamicPaths.filter((m) => !m.group).map((m) => m.path);
     const dynamicTopNames = dynamicPaths.filter((m) => !m.path.includes('.')).map((m) => m.path);
 
     const usingDecls = ast.declarations.filter(isUsingDecl) as UsingDecl[];
@@ -811,7 +962,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         errors.push({ message: 'more than one `using` declaration' });
     }
     const usingPaths = collectInputPaths(usingDecls[0]?.fields ?? []);
-    const usingInputs = usingPaths.filter((m) => !m.group).map((m) => m.path);
+    const usingLeaves = usingPaths.filter((m) => !m.group).map((m) => m.path);
     const usingTopNames = usingPaths.filter((m) => !m.path.includes('.')).map((m) => m.path);
 
     // Two members of one declaration cannot give one path — the same name twice, or a
@@ -824,8 +975,6 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     );
     dynamicPaths.forEach((m) => rejectConstantName(errors, m.path, 'a dynamic input'));
     usingPaths.forEach((m) => rejectConstantName(errors, m.path, 'a using input'));
-    // The whole input record, in wire order: dynamic inputs first, then using inputs.
-    const inputWidth = dynamicFields.length + usingInputs.length;
 
     const fields = ast.declarations.filter(isFieldDecl) as FieldDecl[];
     duplicates(fields.map((f) => f.name)).forEach((n) =>
@@ -896,31 +1045,38 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
             const segments = arg.path;
             if (segments === undefined || segments.length === 0) continue; // a literal
             const path = segments.join('.');
-            if (usingInputs.includes(path)) continue;
+            if (usingLeaves.includes(path)) continue;
             errors.push({
-                message: dynamicFields.includes(path)
+                message: dynamicLeaves.includes(path)
                     ? `\`${path}\` is a dynamic input. A kind argument names a using leaf: ` +
                       'its value is fixed for the life of an instance, and a dynamic input ' +
                       'changes every frame.'
                     : `\`${path}\` is not a declared using leaf. ` +
                       'A kind argument names a using input by its path: ' +
                       '`using { atlas { tree } }` declares `atlas.tree`.',
-                at: `${fileOf(ast)}:${(o.$cstNode?.range.start.line ?? 0) + 1}`,
+                at: `${label}:${lineOf(o)}`,
             });
         }
-    }
-
-    if (fields.length === 0 && objects.length === 0) {
-        errors.push({
-            message:
-                'a program declares no output. Write `out field name = expression` or `object name = kind { … }` to state a result.',
-        });
     }
 
     // A WHEN target must name an output that exists: `object.property`, or a bare field name.
     // A bare name never names a sibling here: a WHEN block sits outside every object block.
     for (const w of whens) {
         for (const t of w.targets) {
+            const own = fields.some((f) => f.name === t.name) || objects.some((o) => o.name === t.name);
+            const source = moved.get(t.name);
+            if (!own && source !== undefined) {
+                // A parent reads a child's output and cannot override it (owner, OQ3).
+                const path = t.property === undefined ? t.name : `${t.name}.${t.property}`;
+                const what = source.move
+                    ? `\`${path}\` is under \`${t.name}\`, a move of \`${source.label}\`. `
+                    : `\`${path}\` is an output of \`${source.label}\`, which this file moves. `;
+                errors.push({
+                    message: `${what}A WHEN names only outputs of its own file.`,
+                    at: path,
+                });
+                continue;
+            }
             if (t.property !== undefined) {
                 const o = objects.find((d) => d.name === t.name);
                 if (!o) {
@@ -953,86 +1109,678 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     const byName = new Map<string, FunDecl>();
     for (const f of funcs) if (!byName.has(f.name)) byName.set(f.name, f);
 
-    if (errors.length > 0) return { ok: false, errors, warnings: [], links: [] };
-
-    // ── 2 + 4. resolve every unit, with its own scope ────────────────────────
-    const symbols: Symbols = {
-        inputs: new Map(),
+    return {
+        dynamicDecl: dynamicDecls[0],
+        usingDecl: usingDecls[0],
+        dynamicLeaves,
+        usingLeaves,
         groups: new Set([...dynamicPaths, ...usingPaths].filter((m) => m.group).map((m) => m.path)),
-        stateWidth: dynamicFields.length,
-        funcs: byName,
-        fields: new Set(fields.map((f) => f.name)),
-        objects: new Map(objects.map((o) => [o.name, new Set(o.properties.map((p) => p.name))])),
+        fields,
+        objects,
+        funcs,
+        byName,
+        whens,
+        imports: ast.declarations.filter(isImportDecl) as ImportDecl[],
+        names: oneNamespace,
     };
-    dynamicFields.forEach((n, i) => symbols.inputs.set(n, i));
-    usingInputs.forEach((n, j) => symbols.inputs.set(n, dynamicFields.length + j));
+}
 
-    // The links side-output: where every name is declared. The resolve walk reads it beside
-    // every `targets.set`, and one link per resolved name lands in `table.links`.
-    const table: LinkTable = {
-        spans: {
-            state: new Map(),
-            static: new Map(),
-            outputs: new Map(),
-            objects: new Map(),
-            properties: new Map(),
-            funcs: new Map(),
-        },
-        links: [],
+/** The declaration sites of one file's names, for the links. */
+function declSpans(facts: FileFacts): DeclSpans {
+    const spans: DeclSpans = {
+        state: new Map(),
+        static: new Map(),
+        outputs: new Map(),
+        objects: new Map(),
+        properties: new Map(),
+        funcs: new Map(),
     };
-    putInputSpans(dynamicDecls[0]?.fields ?? [], '', table.spans.state);
-    putInputSpans(usingDecls[0]?.fields ?? [], '', table.spans.static);
-    fields.forEach((f) => putSpan(table.spans.outputs, f.name, propertySpan(f, 'name')));
-    for (const o of objects) {
-        putSpan(table.spans.objects, o.name, propertySpan(o, 'name'));
+    putInputSpans(facts.dynamicDecl?.fields ?? [], '', spans.state);
+    putInputSpans(facts.usingDecl?.fields ?? [], '', spans.static);
+    facts.fields.forEach((f) => putSpan(spans.outputs, f.name, propertySpan(f, 'name')));
+    for (const o of facts.objects) {
+        putSpan(spans.objects, o.name, propertySpan(o, 'name'));
         o.properties.forEach((p) =>
-            putSpan(table.spans.properties, `${o.name}.${p.name}`, propertySpan(p, 'name')),
+            putSpan(spans.properties, `${o.name}.${p.name}`, propertySpan(p, 'name')),
         );
     }
-    funcs.forEach((f) => putSpan(table.spans.funcs, f.name, propertySpan(f, 'name')));
+    facts.funcs.forEach((f) => putSpan(spans.funcs, f.name, propertySpan(f, 'name')));
+    return spans;
+}
+
+/** A diagnostic of a file the program names says which file, in the message and in `at`. */
+function inFile(label: string | undefined, faults: readonly Diagnostic[]): Diagnostic[] {
+    if (label === undefined) return [...faults];
+    return faults.map((fault) => ({
+        message: `${label}: ${fault.message}`,
+        at:
+            fault.at === undefined
+                ? label
+                : fault.at.startsWith(`${label}:`)
+                  ? fault.at
+                  : `${label}:${fault.at}`,
+    }));
+}
+
+/** One function an `import` brings: the `let` it names, in the file that declares it. */
+interface Imported {
+    file: number;
+    name: string;
+    /** The import that brought it, for diagnostics and for the link on its name. */
+    from: ImportDecl;
+    node: ImportDecl['names'][number];
+}
+
+/**
+ * The names each file's `import`s bring, and the faults of those imports. A name an import
+ * brings joins the importing file's one namespace, so it clashes like any declaration.
+ */
+function importedNames(
+    facts: readonly FileFacts[],
+    labels: readonly string[],
+    targets: ReadonlyMap<Directive, number>,
+    errors: Diagnostic[],
+): Map<string, Imported>[] {
+    return facts.map((own, file) => {
+        const brought = new Map<string, Imported>();
+        const taken = new Set(own.names);
+        const faults: Diagnostic[] = [];
+        for (const from of own.imports) {
+            const target = targets.get(from);
+            if (target === undefined) continue; // the file graph reported it
+            const at = `${labels[file]}:${lineOf(from)}`;
+            for (const node of from.names) {
+                const local = node.alias ?? node.name;
+                if (!facts[target].byName.has(node.name)) {
+                    faults.push({
+                        message:
+                            `\`${node.name}\` is not a \`let\` of \`${labels[target]}\`. ` +
+                            'An import brings a function the named file declares, by its name there.',
+                        at,
+                    });
+                } else if (Object.hasOwn(CONSTANTS, local) || Object.hasOwn(BUILTINS, local)) {
+                    const what = Object.hasOwn(CONSTANTS, local) ? 'constant' : 'builtin';
+                    faults.push({
+                        message:
+                            `\`${local}\` is a ${what}, so no import can take its name. ` +
+                            'Rename the import with `as`.',
+                        at,
+                    });
+                } else if (taken.has(local)) {
+                    faults.push({
+                        message:
+                            `\`${local}\` is declared more than once: the import from \`${labels[target]}\` ` +
+                            'takes a name this file already has. moveby-lang has one top-level ' +
+                            'namespace: rename the import with `as`.',
+                        at,
+                    });
+                } else {
+                    taken.add(local);
+                    brought.set(local, { file: target, name: node.name, from, node });
+                }
+            }
+        }
+        errors.push(...inFile(file === 0 ? undefined : labels[file], faults));
+        return brought;
+    });
+}
+
+/**
+ * The faults of one file's namespace once its moves bring their names up: a moved output
+ * keeps its name, so two equal names are an error that says where both come from.
+ */
+function movedClashes(
+    file: number,
+    facts: readonly FileFacts[],
+    imports: readonly ReadonlyMap<string, Imported>[],
+    labels: readonly string[],
+    moves: readonly { move: MoveDecl; target: number }[],
+    exports: (file: number) => ReadonlyMap<string, Exported>,
+): Diagnostic[] {
+    const faults: Diagnostic[] = [];
+    const own = new Set([...facts[file].names, ...imports[file].keys()]);
+    /** The names the moves have brought so far. */
+    const brought = new Map<string, Exported>();
+    /** What a name is, in the words of a diagnostic. */
+    const what = ({ file: from, move }: Exported): string =>
+        move ? `a move of \`${labels[from]}\`` : `an output of \`${labels[from]}\``;
+    for (const { move, target } of moves) {
+        const at = `${labels[file]}:${lineOf(move)}`;
+        const names =
+            move.name === undefined
+                ? exports(target)
+                : new Map([[move.name, { file: target, move: true }]]);
+        if (move.name !== undefined) rejectConstantName(faults, move.name, 'a move');
+        for (const [name, entry] of names) {
+            const first = brought.get(name);
+            if (first !== undefined) {
+                faults.push({
+                    message:
+                        !first.move && !entry.move
+                            ? `\`${name}\` is an output of both \`${labels[first.file]}\` and \`${labels[entry.file]}\`. ` +
+                              'A moved output keeps its name, and two equal names are an error. ' +
+                              'Name a move with `as`.'
+                            : `\`${name}\` is both ${what(first)} and ${what(entry)}. ` +
+                              'The names `as` gives and the names of outputs share one namespace.',
+                    at,
+                });
+            } else if (own.has(name)) {
+                faults.push({
+                    message:
+                        `\`${name}\` is declared more than once: \`${labels[file]}\` declares it, and ` +
+                        `it is also ${what(entry)}, which \`${labels[file]}\` moves. ` +
+                        'moveby-lang has one top-level namespace.',
+                    at,
+                });
+            }
+            brought.set(name, first ?? entry);
+        }
+    }
+    return faults;
+}
+
+/** The unit of a `let` of one instance. The root's keep their names. */
+function instanceUnitName(instance: Instance, name: string): string {
+    return instance.id === 0 ? name : `$m${instance.id}$${name}`;
+}
+
+/** The unit of one `with` value: the moved instance, and the leaf it gives. */
+function givenUnitName(instance: Instance, leaf: string): string {
+    return `$with${instance.id}$${leaf}`;
+}
+
+/** The using leaves of a declaration under one path: the leaf itself, or a group's. */
+function leavesUnder(leaves: readonly string[], path: string): string[] {
+    return leaves.filter((leaf) => leaf === path || leaf.startsWith(`${path}.`));
+}
+
+/** The unit of a function of an imported file. `$` is outside `ID`, so no program names one. */
+function libUnitName(file: number, name: string): string {
+    return `$lib${file}$${name}`;
+}
+
+/**
+ * Compile a parsed program that names no other file. A program with `import` goes through
+ * `compileProgram`, with every file it names.
+ *
+ * `fold` turns stage 5b off. Only the tests pass it: they compare both paths over every
+ * example, bit for bit, which is the gate commitment 7 names. A host gets no option, and
+ * `compileSource` does not pass it.
+ */
+export function compile(ast: AstProgram, options: { fold?: boolean } = {}): CompileResult {
+    const uri = ast.$document?.uri?.toString() ?? 'file:///input.moveby';
+    return compileProgram([{ ast, uri }], options);
+}
+
+/** What `compileProgram` takes beside the files. */
+export interface CompileProgramOptions {
+    fold?: boolean;
+    /** Why a uri could not be read, as the front end found it. */
+    unread?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Compile a program of parsed files. `files[0]` is the root: its declarations are the
+ * host's contract. The other files are the ones the program names. This function reads no
+ * file: the front end loaded every one (`src/index.ts`).
+ */
+export function compileProgram(
+    files: readonly SourceFile[],
+    options: CompileProgramOptions = {},
+): CompileResult {
+    const errors: Diagnostic[] = [];
+    const fold = options.fold ?? true;
+
+    // ── 1. collect ──────────────────────────────────────────────────────────
+    // The files first: a path that names nothing, or a cycle, leaves no program to check.
+    const labels = labelsOf(files.map((f) => f.uri));
+    const graph = fileGraph(files, labels, options.unread ?? {});
+    if (graph.errors.length > 0) {
+        return { ok: false, errors: graph.errors, warnings: [], links: [] };
+    }
+
+    const exports = exportsOf(files, graph.targets);
+    /** The `move`s of one file, each with the file it names. */
+    const movesOf = files.map((file) =>
+        file.ast.declarations
+            .filter(isMoveDecl)
+            .map((move) => ({ move, target: graph.targets.get(move)! })),
+    );
+    const facts = files.map((file, i) => {
+        const faults: Diagnostic[] = [];
+        const moved = new Map(
+            movesOf[i].flatMap(({ move, target }) =>
+                (move.name === undefined
+                    ? [...exports(target)]
+                    : [[move.name, { file: target, move: true }] as const]
+                ).map(([name, e]) => [name, { label: labels[e.file], move: e.move }] as const),
+            ),
+        );
+        const collected = collectFacts(file.ast, labels[i], moved, faults);
+        errors.push(...inFile(i === 0 ? undefined : labels[i], faults));
+        return collected;
+    });
+    const imports = importedNames(facts, labels, graph.targets, errors);
+    files.forEach((_, i) => {
+        const faults = movedClashes(i, facts, imports, labels, movesOf[i], exports);
+        errors.push(...inFile(i === 0 ? undefined : labels[i], faults));
+    });
+
+    // The program as instances: the root, and one for each `move` that reaches a file.
+    const { root, all: instances } = instancesOf(files, graph.targets);
+    const programItems = [...itemsUnder(root)];
+    const outputItems = programItems.flatMap(({ owner, item }) =>
+        item.kind === 'output' ? [{ owner, decl: item.decl, key: owner.prefix + item.decl.name }] : [],
+    );
+
+    const { dynamicLeaves: dynamicFields, usingLeaves: usingInputs } = facts[0];
+    // The whole input record, in wire order: dynamic inputs first, then using inputs.
+    const inputWidth = dynamicFields.length + usingInputs.length;
+
+    // What each moved instance needs from its `move`. A dynamic input is the root's, read
+    // by name: the root's declaration is the wire order.
+    for (const instance of instances.slice(1)) {
+        const parent = instance.parent!.file;
+        const at = `${labels[parent]}:${lineOf(instance.move!)}`;
+        const moved = labels[instance.file];
+        const faults: Diagnostic[] = [];
+        for (const leaf of facts[instance.file].dynamicLeaves) {
+            if (dynamicFields.includes(leaf)) continue;
+            faults.push({
+                message:
+                    `\`${moved}\` declares \`dynamic ${leaf}\`, and \`${labels[0]}\` declares no ` +
+                    `\`dynamic ${leaf}\`. A moved file reads the root's dynamic inputs by name, ` +
+                    'so the root declares each one.',
+                at,
+            });
+        }
+        errors.push(...inFile(parent === 0 ? undefined : labels[parent], faults));
+    }
+
+    const noOutput = outputItems.length === 0;
+    if (noOutput) {
+        errors.push({
+            message:
+                'a program declares no output. Write `out field name = expression` or `object name = kind { … }` to state a result.',
+        });
+    }
+    // A file of functions has no output of its own, and an editor still navigates it: with
+    // no other fault, the resolve walk runs for its links, and the fault stays the answer.
+    const forLinksOnly = noOutput && errors.length === 1;
+    if (errors.length > 0 && !forLinksOnly) {
+        return { ok: false, errors: distinct(errors), warnings: [], links: [] };
+    }
+
+    // ── 2 + 4. resolve every unit, in its own view ──────────────────────────
+    // The `with` of each move is read first: it says what each moved input is.
+    const spans = facts.map(declSpans);
+    const table: LinkTable = { uris: files.map((f) => f.uri), links: [] };
+
+    /** The functions one file can call by name: its own `let`s, then what it imports. */
+    const funcsOf = (file: number, unitOf: (name: string) => string): Map<string, FuncEntry> => {
+        const map = new Map<string, FuncEntry>();
+        for (const [name, decl] of facts[file].byName) {
+            map.set(name, { decl, unit: unitOf(name), span: spans[file].funcs.get(name), file });
+        }
+        for (const [local, entry] of imports[file]) {
+            map.set(local, {
+                decl: facts[entry.file].byName.get(entry.name)!,
+                unit: libUnitName(entry.file, entry.name),
+                span: spans[entry.file].funcs.get(entry.name),
+                file: entry.file,
+            });
+        }
+        return map;
+    };
+
+    /** The outputs an instance can read: its own, and those of every instance under it. */
+    const outputsOf = (
+        instance: Instance,
+    ): Pick<View, 'fields' | 'objects' | 'properties' | 'instances'> => {
+        const named = new Map<string, InstanceEntryOf>();
+        const visit = (under: Instance): void => {
+            for (const item of under.items) {
+                if (item.kind !== 'move') continue;
+                const child = item.instance;
+                const move = child.move!;
+                if (move.name !== undefined) {
+                    named.set(child.prefix.slice(instance.prefix.length, -1), {
+                        moved: labels[child.file],
+                        span: propertySpan(move, 'name'),
+                        file: under.file,
+                    });
+                }
+                visit(child);
+            }
+        };
+        visit(instance);
+        const fields = new Map<string, LeafEntryOf>();
+        const objects = new Map<string, ObjectEntryOf>();
+        const properties = new Map<string, LeafEntryOf>();
+        for (const { owner, item } of itemsUnder(instance)) {
+            if (item.kind !== 'output') continue;
+            const { decl } = item;
+            const file = owner.file;
+            // The key as this instance writes it, and the unit as the program holds it.
+            const key = owner.prefix.slice(instance.prefix.length) + decl.name;
+            const unit = owner.prefix + decl.name;
+            if (isFieldDecl(decl)) {
+                fields.set(key, { unit, span: spans[file].outputs.get(decl.name), file });
+                continue;
+            }
+            objects.set(key, {
+                properties: new Set(decl.properties.map((p) => p.name)),
+                span: spans[file].objects.get(decl.name),
+                file,
+            });
+            for (const p of decl.properties) {
+                properties.set(`${key}.${p.name}`, {
+                    unit: `${unit}.${p.name}`,
+                    span: spans[file].properties.get(`${decl.name}.${p.name}`),
+                    file,
+                });
+            }
+        }
+        return { fields, objects, properties, instances: named };
+    };
+
+    // One view for each instance, each parent before its children. A moved file's names are
+    // its own: only the dynamic inputs, which it reads by name from the root, and what the
+    // `with` of its own `move` gives, cross.
+    const rootSlots = new Map(
+        [...dynamicFields, ...usingInputs].map(
+            (path, slot) => [path, { kind: 'slot', slot, path } as Binding] as const,
+        ),
+    );
+    const views: View[] = [];
+    /** The units that compute `with` values. */
+    const givenUnits: EmitUnit[] = [];
+
+    /**
+     * The `using` inputs of one moved instance, each from the `with` of its own `move` and
+     * from nothing else (owner, OQ13). The faults sit in the parent's file.
+     */
+    const givenInputs = (instance: Instance): Map<string, Binding> => {
+        const parent = instance.parent!;
+        const parentView = views[parent.id];
+        const above = facts[parent.file];
+        const child = facts[instance.file];
+        const move = instance.move!;
+        const moved = labels[instance.file];
+        const here = labels[parent.file];
+        const given = new Map<string, Binding>();
+        const faults: Diagnostic[] = [];
+
+        /** One link for each segment of an input path, to the declaration it names. */
+        const linkPath = (at: Range[], path: string, file: number): void => {
+            const parts = path.split('.');
+            parts.forEach((_, i) => {
+                const prefix = parts.slice(0, i + 1).join('.');
+                record(parentView, table, at[i], 'input', prefix, spans[file].static.get(prefix), file);
+            });
+        };
+
+        for (const binding of move.bindings) {
+            const target = binding.path.join('.');
+            const at = `${here}:${lineOf(binding)}`;
+            const fault = (message: string): void => {
+                faults.push({ message, at });
+            };
+            const leaves = leavesUnder(child.usingLeaves, target);
+            if (leaves.length === 0) {
+                fault(
+                    leavesUnder(child.dynamicLeaves, target).length > 0
+                        ? `\`${target}\` is a dynamic input of \`${moved}\`. \`with\` cannot bind a dynamic: ` +
+                              "every moved file reads the root's dynamic inputs by name."
+                        : `\`${moved}\` declares no \`using ${target}\`. A \`with\` names only inputs ` +
+                              'that the moved file declares.',
+                );
+                continue;
+            }
+            const twice = leaves.find((leaf) => given.has(leaf));
+            if (twice !== undefined) {
+                fault(`\`${twice}\` is given twice by this \`with\`. Each input has one value.`);
+                continue;
+            }
+            const group = !(leaves.length === 1 && leaves[0] === target);
+            const value = binding.value;
+            const targetAt = segmentSpans(binding).slice(0, binding.path.length);
+
+            // The path of this file's input that the binding passes: the same path for a
+            // bare name, and the named one for a value that is a bare read of a using input.
+            let source: string | undefined;
+            if (value === undefined) {
+                source = target;
+            } else if (isRef(value) && constantOf(value.name) === undefined) {
+                const path = refPath(value);
+                if (group || above.usingLeaves.includes(path)) source = path;
+            }
+            if (value !== undefined) linkPath(targetAt, target, instance.file);
+
+            if (group && source === undefined) {
+                fault(
+                    `\`${target}\` is a group, so its value is a group of using inputs: ` +
+                        `write \`${target} = other\`, or \`${target}\` to pass this file's group.`,
+                );
+                continue;
+            }
+
+            if (source !== undefined) {
+                // Pass by name: each leaf the moved file declares reads this file's leaf.
+                if (value === undefined) linkPath(targetAt, source, parent.file);
+                else if (isRef(value)) linkPath(segmentSpans(value), source, parent.file);
+                const held = leavesUnder(above.usingLeaves, source);
+                if (held.length === 0) {
+                    const isDynamic = leavesUnder(above.dynamicLeaves, source).length > 0;
+                    fault(
+                        isDynamic
+                            ? `\`${source}\` is a dynamic input of \`${here}\`. \`with\` passes \`using\` inputs only.`
+                            : value === undefined
+                              ? `\`${source}\` passes this file's value, and \`${here}\` declares no \`using ${source}\`.`
+                              : `\`${here}\` declares no \`using ${source}\`, which \`${target}\` names.`,
+                    );
+                    continue;
+                }
+                for (const leaf of leaves) {
+                    const from = source + leaf.slice(target.length);
+                    // A parent that is itself moved holds its own bindings: they travel.
+                    const held = above.usingLeaves.includes(from) ? parentView.inputs.get(from) : undefined;
+                    if (held !== undefined) {
+                        given.set(leaf, held);
+                        continue;
+                    }
+                    const key = leaf === target ? '' : leaf.slice(target.length + 1);
+                    fault(
+                        key === ''
+                            ? `\`${source}\` is a group of \`${here}\`, and \`${moved}\` declares ` +
+                                  `\`using ${target}\` as one input.`
+                            : `\`${source}\` holds no \`${key}\`, which \`${moved}\` declares as \`using ${leaf}\`.`,
+                    );
+                    // The leaf is named by this binding: it is not also left out.
+                    given.set(leaf, { kind: 'constant', value: 0 });
+                }
+                continue;
+            }
+
+            // Set: a literal is a constant, and any other expression is a hidden function.
+            if (isNumberLiteral(value!)) {
+                given.set(target, { kind: 'constant', value: value.value });
+                continue;
+            }
+            const unit = givenUnitName(instance, target);
+            given.set(target, { kind: 'computed', unit });
+            givenUnits.push({
+                name: unit,
+                params: [],
+                body: value!,
+                view: parentView,
+                given: { name: target, at },
+            });
+        }
+
+        // Every input of the moved file is named, or the move is refused. A top-level name
+        // none of whose leaves is given is reported once, as the file declares it.
+        const missing = new Set(
+            child.usingLeaves
+                .filter((leaf) => !given.has(leaf))
+                .map((leaf) => {
+                    const top = leaf.split('.')[0];
+                    return leavesUnder(child.usingLeaves, top).some((l) => given.has(l)) ? leaf : top;
+                }),
+        );
+        // A binding that is itself at fault says more than a second line about its input.
+        const bound = move.bindings.map((b) => b.path.join('.'));
+        for (const name of missing) {
+            if (bound.some((path) => path === name)) continue;
+            faults.push({
+                message:
+                    `\`${moved}\` declares \`using ${name}\`, and this move does not give it. ` +
+                    `Write \`${name} = …\` to set it, or \`${name}\` to pass this file's value.`,
+                at: `${here}:${lineOf(move)}`,
+            });
+        }
+        errors.push(...inFile(parent.file === 0 ? undefined : here, faults));
+        return given;
+    };
+
+    for (const instance of instances) {
+        const own = facts[instance.file];
+        let inputs = rootSlots;
+        if (instance.id !== 0) {
+            const given = givenInputs(instance);
+            inputs = new Map([
+                ...own.dynamicLeaves.map((path) => [path, rootSlots.get(path)!] as const),
+                // A leaf with a fault holds a stand-in: the compile stops before any read.
+                ...own.usingLeaves.map(
+                    (path) => [path, given.get(path) ?? ({ kind: 'constant', value: 0 } as Binding)] as const,
+                ),
+            ]);
+        }
+        views.push({
+            file: instance.file,
+            inputs,
+            groups: own.groups,
+            stateWidth: dynamicFields.length,
+            funcs: funcsOf(instance.file, (name) => instanceUnitName(instance, name)),
+            ...outputsOf(instance),
+            spans: spans[instance.file],
+            imported: false,
+        });
+    }
+    const rootView = views[0];
+
+    /** The view of a file as an `import` sees it: its functions, and nothing to read. */
+    const libViews = new Map<number, View>();
+    const libView = (file: number): View => {
+        let view = libViews.get(file);
+        if (view === undefined) {
+            const own = facts[file];
+            view = {
+                file,
+                // No slot stands behind them: a read is recorded, and the import refused.
+                inputs: new Map(
+                    [...own.dynamicLeaves, ...own.usingLeaves].map(
+                        (path) => [path, { kind: 'slot', slot: -1, path } as Binding] as const,
+                    ),
+                ),
+                groups: own.groups,
+                stateWidth: 0,
+                funcs: funcsOf(file, (name) => libUnitName(file, name)),
+                ...outputsOf(instancesOf(files, graph.targets, file).root),
+                spans: spans[file],
+                imported: true,
+            };
+            libViews.set(file, view);
+        }
+        return view;
+    };
+
+    // The names an import list writes link to the `let` they name, in its file.
+    for (const [local, entry] of imports[0]) {
+        const target = spans[entry.file].funcs.get(entry.name);
+        const link = (property: 'name' | 'alias', path: string): void =>
+            record(rootView, table, propertySpan(entry.node, property), 'func', path, target, entry.file);
+        link('name', entry.name);
+        if (entry.node.alias !== undefined) link('alias', local);
+    }
 
     // The blocks that use `delta`, in file order before the sort below, with their snapshot
     // slots. Slot 0 of the snapshot region sits directly after the using inputs. The units
     // resolve against the table, so this runs first.
-    let deltaBlocks = collectDeltaBlocks(
-        whens,
-        inputWidth,
-        fileOf(ast),
-        symbols,
+    const programWhens: ProgramWhen[] = programItems.flatMap(({ owner, item }) =>
+        item.kind === 'when'
+            ? [
+                  {
+                      decl: item.decl,
+                      owner,
+                      view: views[owner.id],
+                      at: `${labels[owner.file]}:${lineOf(item.decl)}`,
+                  },
+              ]
+            : [],
     );
-    const blockOfDecl = new Map<WhenDecl, DeltaBlock>();
-    whens.forEach((w, i) => {
+    let deltaBlocks = collectDeltaBlocks(programWhens, inputWidth);
+    const blockOf = new Map<ProgramWhen, DeltaBlock>();
+    programWhens.forEach((w, i) => {
         const b = deltaBlocks.find((d) => d.index === i);
-        if (b) blockOfDecl.set(w, b);
+        if (b) blockOf.set(w, b);
     });
 
-    const outputDecls = ast.declarations.filter(
-        (d) => isFieldDecl(d) || isObjectDecl(d),
-    ) as (FieldDecl | ObjectDecl)[];
     const units: EmitUnit[] = [];
-    for (const d of outputDecls) {
+    for (const { owner, decl: d, key } of outputItems) {
         if (isFieldDecl(d)) {
-            units.push({ name: d.name, params: [], body: d.value });
+            units.push({ name: key, params: [], body: d.value, view: views[owner.id] });
         } else {
             const siblings = new Set(d.properties.map((p) => p.name));
             for (const p of d.properties) {
                 units.push({
-                    name: `${d.name}.${p.name}`,
+                    name: `${key}.${p.name}`,
                     params: [],
                     body: p.value,
                     owner: d.name,
                     siblings,
+                    view: views[owner.id],
                 });
             }
         }
     }
-    for (const f of funcs) {
+    for (const instance of instances) {
+        for (const f of facts[instance.file].funcs) {
+            units.push({
+                name: instanceUnitName(instance, f.name),
+                params: f.params.map((p) => p.name),
+                body: f.body,
+                decl: f,
+                view: views[instance.id],
+            });
+        }
+    }
+
+    units.push(...givenUnits);
+
+    // The functions the `import`s bring, and the functions of their files that they call,
+    // each once. A helper of an imported function travels with it and enters no other
+    // file's namespace. An imported name inside such a file is on the list already.
+    const libQueue = imports.flatMap((brought) =>
+        [...brought.values()].map(({ file, name }) => ({ file, name })),
+    );
+    const libSeen = new Set<string>();
+    for (let i = 0; i < libQueue.length; i++) {
+        const { file, name } = libQueue[i];
+        const unit = libUnitName(file, name);
+        if (libSeen.has(unit)) continue;
+        libSeen.add(unit);
+        const decl = facts[file].byName.get(name)!;
         units.push({
-            name: f.name,
-            params: f.params.map((p) => p.name),
-            body: f.body,
-            decl: f,
+            name: unit,
+            params: decl.params.map((p) => p.name),
+            body: decl.body,
+            decl,
+            view: libView(file),
         });
+        for (const callee of calledNames(decl.body)) {
+            if (facts[file].byName.has(callee)) libQueue.push({ file, name: callee });
+        }
     }
 
     // One function for the condition of each block that uses `delta`. The instance runs it
@@ -1042,26 +1790,31 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         name: `$when_${b.index}`,
         params: [],
         body: b.condition,
+        view: programWhens[b.index].view,
     }));
 
     // Every WHEN that targets one leaf, in file order. The last block in the file is the
     // outermost, so it wins where two conditions both hold.
     const whenPieces = new Map<string, WhenPiece[]>();
-    for (const w of whens) {
-        for (const t of w.targets) {
-            const leaf = t.property !== undefined ? `${t.name}.${t.property}` : t.name;
+    for (const w of programWhens) {
+        for (const t of w.decl.targets) {
+            // A target names an output of the block's own file.
+            const leaf =
+                w.owner.prefix + (t.property !== undefined ? `${t.name}.${t.property}` : t.name);
             const list = whenPieces.get(leaf) ?? [];
-            list.push({ condition: w.condition, value: t.value, block: blockOfDecl.get(w) });
+            list.push({ condition: w.decl.condition, value: t.value, block: blockOf.get(w) });
             whenPieces.set(leaf, list);
         }
     }
 
     const resolved = new Map<string, ResolvedUnit>();
     for (const unit of [...units, ...condUnits]) {
-        resolved.set(
-            unit.name,
-            resolveUnit(unit, whenPieces.get(unit.name) ?? [], symbols, errors, table),
-        );
+        const faults: Diagnostic[] = [];
+        resolved.set(unit.name, resolveUnit(unit, whenPieces.get(unit.name) ?? [], faults, table));
+        errors.push(...inFile(unit.view.file === 0 ? undefined : labels[unit.view.file], faults));
+    }
+    if (forLinksOnly) {
+        return { ok: false, errors: [errors[0]], warnings: [], links: table.links };
     }
 
     /**
@@ -1113,7 +1866,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
             if (isRef(e)) {
                 const t = unit.targets.get(e);
                 if (!t) return;
-                if (t.kind === 'input' && t.slot < symbols.stateWidth) set.add(refPath(e));
+                if (t.kind === 'input' && t.slot < rootView.stateWidth) set.add(refPath(e));
                 if (t.kind === 'leaf' || t.kind === 'func') {
                     for (const name of readSetOf(t.name)) set.add(name);
                 }
@@ -1164,7 +1917,7 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                 });
             }
         }
-        return warnings;
+        return distinct(warnings);
     };
 
     // ── 3. acyclic, over the resolved edges ─────────────────────────────────
@@ -1180,28 +1933,114 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
             new Set([...r.callees].filter((n) => unitNames.has(n))),
         );
     }
+    const unitOf = new Map(allUnits.map((u) => [u.name, u] as const));
+    const outputUnits = new Set(
+        outputItems.flatMap(({ decl: d, key }) =>
+            isFieldDecl(d) ? [key] : d.properties.map((p) => `${key}.${p.name}`),
+        ),
+    );
+    /** The label of the file a unit's source sits in; `undefined` for the root. */
+    const labelOf = (unit: string): string | undefined => {
+        const file = unitOf.get(unit)!.view.file;
+        return file === 0 ? undefined : labels[file];
+    };
+    /** The name a unit has in its source, for a diagnostic. */
+    const written = (unit: string): string =>
+        unit.replace(/^\$with\d+\$/, 'with ').replace(/^\$(?:lib|m)\d+\$/, '');
+
     for (const unit of allUnits) {
         const cycle = findCycle(unit.name, adjacency);
         if (cycle) {
+            const names = cycle.map(written);
             return {
                 ok: false,
-                errors: [
+                errors: inFile(labelOf(cycle[0]), [
                     {
                         message:
-                            `\`${cycle[0]}\` is recursive (${cycle.join(' → ')}). ` +
+                            `\`${names[0]}\` is recursive (${names.join(' → ')}). ` +
                             'moveby-lang forbids recursion: an acyclic call graph is what makes the ' +
                             'frame bound provable at compile time.',
-                        at: cycle[0],
+                        at: names[0],
                     },
-                ],
+                ]),
                 warnings: collectWarnings(),
                 links: table.links,
             };
         }
     }
 
+    // Two rules follow the calls of a unit: the resolve walk marked each direct read.
+    /**
+     * The first unit, from `start` through its calls, whose own reads `fault` rejects. A
+     * `with` unit under `start` is checked on its own, and a leaf's reads are not the
+     * caller's: the caller's read of the leaf is already marked.
+     */
+    const reach = <T,>(start: string, fault: (reads: DirectReads) => T | undefined) => {
+        const seen = new Set<string>([start]);
+        const queue = [start];
+        for (let i = 0; i < queue.length; i++) {
+            const found = fault(resolved.get(queue[i])!.reads);
+            if (found !== undefined) return { unit: queue[i], found };
+            for (const next of adjacency.get(queue[i]) ?? []) {
+                if (!seen.has(next) && !outputUnits.has(next) && !next.startsWith('$with')) {
+                    seen.add(next);
+                    queue.push(next);
+                }
+            }
+        }
+        return undefined;
+    };
+
+    // OQ8: a `with` value is known at init, so it reads no value of the frame — no dynamic
+    // input and no output, directly or through a call.
+    for (const unit of givenUnits) {
+        const hit = reach(unit.name, (reads) =>
+            reads.dynamic !== undefined
+                ? `the dynamic input \`${reads.dynamic}\``
+                : reads.output !== undefined
+                  ? `the output \`${reads.output}\``
+                  : undefined,
+        );
+        if (!hit) continue;
+        const { name, at } = unit.given!;
+        const how =
+            hit.unit === unit.name ? 'reads' : `calls \`${written(hit.unit)}\`, which reads`;
+        const fault = {
+            message:
+                `the value of \`${name}\` ${how} ${hit.found}. A \`with\` value is fixed at init: ` +
+                'it reads literals, `using` inputs and `let` functions that read no `dynamic`.',
+            at,
+        };
+        errors.push(...inFile(labelOf(unit.name), [fault]));
+    }
+
+    // OQ1 (a): an imported function reads no input and no output, directly or through a call.
+    imports.forEach((brought, file) => {
+        for (const entry of brought.values()) {
+            const found = reach(libUnitName(entry.file, entry.name), (reads) =>
+                reads.input !== undefined
+                    ? { what: 'input', path: reads.input }
+                    : reads.output !== undefined
+                      ? { what: 'output', path: reads.output }
+                      : undefined,
+            );
+            if (!found) continue;
+            const hit = { unit: found.unit, ...found.found };
+            const source = labels[unitOf.get(hit.unit)!.view.file];
+            const fault = {
+                message:
+                    `\`${entry.name}\` reads the ${hit.what} \`${hit.path}\` of \`${source}\`, ` +
+                    'so it cannot be imported. An imported function reads no input and no output: ' +
+                    'nothing at the call could supply it. Pass the value as a parameter.',
+                at: `${labels[file]}:${lineOf(entry.from)}`,
+            };
+            errors.push(...inFile(file === 0 ? undefined : labels[file], [fault]));
+        }
+    });
+
+    // Two instances of one file share their faults.
     if (errors.length > 0) {
-        return { ok: false, errors, warnings: collectWarnings(), links: table.links };
+        return { ok: false, errors: distinct(errors), warnings: collectWarnings(), links: table.links };
     }
 
     // ── 3b. the order of the blocks ─────────────────────────────────────────
@@ -1271,10 +2110,22 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     // that no root reaches has no caller left, and leaves the layout.
     if (fold) {
         const roots = [
-            ...outputDecls.flatMap((d) =>
-                isFieldDecl(d) ? [d.name] : d.properties.map((p) => `${d.name}.${p.name}`),
+            ...outputItems.flatMap(({ decl: d, key }) =>
+                isFieldDecl(d) ? [key] : d.properties.map((p) => `${key}.${p.name}`),
             ),
             ...deltaBlocks.map((b) => `$when_${b.index}`),
+            // A computed kind argument is run by name too: nothing in the code calls it.
+            ...outputItems.flatMap(({ owner, decl: d }) =>
+                isFieldDecl(d)
+                    ? []
+                    : d.kind.args.flatMap((a) => {
+                          const binding =
+                              a.path !== undefined && a.path.length > 0
+                                  ? views[owner.id].inputs.get(a.path.join('.'))
+                                  : undefined;
+                          return binding?.kind === 'computed' ? [binding.unit] : [];
+                      }),
+            ),
         ];
         const stage = foldStage(emitted, linkOrder, roots);
         for (const [name, e] of stage.folded) emitted.set(name, e);
@@ -1318,21 +2169,28 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
 
     // The kind enum: the program's call names, in name order. A name's index is its
     // number, and `$kind` carries that number in every frame of its objects.
-    const kindNames = [...new Set(objects.map((o) => o.kind.name))].sort();
+    const kindNames = [
+        ...new Set(outputItems.flatMap(({ decl }) => (isFieldDecl(decl) ? [] : [decl.kind.name]))),
+    ].sort();
     const kindId = new Map(kindNames.map((n, i) => [n, i] as const));
     /** The kind as the manifest reports it, and as the bytecode carries it. */
-    const manifestKindOf = (d: ObjectDecl): ObjectManifestOutput['kind'] => ({
+    const manifestKindOf = (d: ObjectDecl, view: View): ObjectManifestOutput['kind'] => ({
         name: d.kind.name,
         id: kindId.get(d.kind.name)!,
         args: d.kind.args.map((a) => {
             const segments = a.path;
-            if (segments !== undefined && segments.length > 0) return { using: segments.join('.') };
+            if (segments !== undefined && segments.length > 0) {
+                const path = segments.join('.');
+                const binding = view.inputs.get(path)!;
+                if (binding.kind === 'slot') return { using: binding.path };
+                return binding.kind === 'constant' ? binding.value : { computed: path };
+            }
             // A STRING terminal's value arrives without its quotes. The grammar gives
             // every argument exactly one of the two shapes, so the value is here.
             return a.value as number | string;
         }),
     });
-    const bytecodeKindOf = (d: ObjectDecl): ObjectKind => ({
+    const bytecodeKindOf = (d: ObjectDecl, view: View): ObjectKind => ({
         type: 'call',
         name: d.kind.name,
         id: kindId.get(d.kind.name)!,
@@ -1340,7 +2198,12 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
             const segments = a.path;
             if (segments !== undefined && segments.length > 0) {
                 const path = segments.join('.');
-                return { kind: 'using', slot: symbols.inputs.get(path)!, path };
+                const binding = view.inputs.get(path)!;
+                if (binding.kind === 'slot') {
+                    return { kind: 'using', slot: binding.slot, path: binding.path };
+                }
+                if (binding.kind === 'constant') return { kind: 'literal', value: binding.value };
+                return { kind: 'computed', func: funcIndex.get(binding.unit)!, path };
             }
             // The grammar gives every argument exactly one of the two shapes.
             return { kind: 'literal', value: a.value as number | string };
@@ -1351,14 +2214,14 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         kinds: kindNames,
         dynamic: dynamicFields,
         using: usingInputs,
-        outputs: outputDecls.map((d) => {
-            const at = `${fileOf(ast)}:${(d.$cstNode?.range.start.line ?? 0) + 1}`;
+        outputs: outputItems.map(({ owner, decl: d, key }) => {
+            const at = `${labels[owner.file]}:${lineOf(d)}`;
             return isFieldDecl(d)
-                ? { name: d.name, type: 'field' as const, at }
+                ? { name: key, type: 'field' as const, at }
                 : {
-                      name: d.name,
+                      name: key,
                       type: 'object' as const,
-                      kind: manifestKindOf(d),
+                      kind: manifestKindOf(d, views[owner.id]),
                       properties: d.properties.map((p) => p.name),
                       at,
                   };
@@ -1367,7 +2230,11 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
         // fork I, and it maps the index a `snapshots()` entry reports to the block's line.
         blocks: [...deltaBlocks]
             .sort((a, b) => a.index - b.index)
-            .map((b) => ({ index: b.index, at: b.at })),
+            .map((b) => {
+                // A block of a named instance says which one; the root's prefix is empty.
+                const instance = programWhens[b.index].owner.prefix.slice(0, -1);
+                return { index: b.index, at: b.at, ...(instance === '' ? {} : { instance }) };
+            }),
     };
     const snapshotCount = deltaBlocks.reduce((n, b) => n + b.fields.length, 0);
     const warnings = collectWarnings();
@@ -1386,22 +2253,22 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
                 when: b.index,
                 fields: b.fields,
             })),
-            outputs: outputDecls.map((d) =>
+            outputs: outputItems.map(({ owner, decl: d, key }) =>
                 isFieldDecl(d)
                     ? {
-                          name: d.name,
+                          name: key,
                           type: 'field' as const,
-                          func: funcIndex.get(d.name)!,
-                          reads: reads[funcIndex.get(d.name)!],
+                          func: funcIndex.get(key)!,
+                          reads: reads[funcIndex.get(key)!],
                       }
                     : {
-                          name: d.name,
+                          name: key,
                           type: 'object' as const,
-                          kind: bytecodeKindOf(d),
+                          kind: bytecodeKindOf(d, views[owner.id]),
                           properties: d.properties.map((p) => ({
                               name: p.name,
-                              func: funcIndex.get(`${d.name}.${p.name}`)!,
-                              reads: reads[funcIndex.get(`${d.name}.${p.name}`)!],
+                              func: funcIndex.get(`${key}.${p.name}`)!,
+                              reads: reads[funcIndex.get(`${key}.${p.name}`)!],
                           })),
                       },
             ),
@@ -1412,11 +2279,34 @@ export function compile(ast: AstProgram, options: { fold?: boolean } = {}): Comp
     };
 }
 
-/** The file name a parsed program came from, for the manifest's `at` entries. */
-function fileOf(ast: AstProgram): string {
-    const path = ast.$document?.uri.path;
-    if (!path) return '?';
-    return path.split('/').pop() ?? '?';
+/** The diagnostics without repeats: two instances of one file report one fault twice. */
+function distinct(faults: readonly Diagnostic[]): Diagnostic[] {
+    return [...new Map(faults.map((f) => [`${f.at}\n${f.message}`, f])).values()];
+}
+
+/** Every name an expression calls or reads bare: the candidates for a `let` it calls. */
+function calledNames(e: Expression): string[] {
+    const names: string[] = [];
+    const visit = (node: Expression): void => {
+        if (isRef(node)) names.push(refPath(node));
+        else if (isCall(node)) {
+            names.push(node.callee);
+            node.args.forEach(visit);
+        } else if (isNegate(node) || isDelta(node)) visit(node.operand);
+        else if (isImplicitMul(node) || isBinary(node)) {
+            visit(node.left);
+            visit(node.right);
+        } else if (isLetIn(node)) {
+            visit(node.value);
+            visit(node.body);
+        } else if (isIfElse(node)) {
+            visit(node.condition);
+            visit(node.whenTrue);
+            visit(node.whenFalse);
+        } else if (isInterpolate(node)) interpolateOperands(node).forEach(visit);
+    };
+    visit(e);
+    return names;
 }
 
 /**
@@ -1435,10 +2325,11 @@ function fileOf(ast: AstProgram): string {
 function resolveUnit(
     unit: EmitUnit,
     pieces: WhenPiece[],
-    symbols: Symbols,
     errors: Diagnostic[],
     table: LinkTable,
 ): ResolvedUnit {
+    const view = unit.view;
+    const reads: DirectReads = {};
     const targets = new Map<Expression, Resolved>();
     const callees = new Set<string>();
 
@@ -1469,56 +2360,121 @@ function resolveUnit(
             const path = refPath(e);
             const dotted = e.sub !== undefined && e.sub.length > 0;
 
-            /** One link per segment of an input path: each ID to the declaration it names. */
-            const recordInputPath = (leafPath: string, slot: number): void => {
+            /**
+             * A read of one input leaf: one link per segment of its path, and the target its
+             * binding gives. A moved file's input may be its `move`'s value, and no slot.
+             */
+            const readInput = (binding: Binding, leafPath: string): void => {
+                const isDynamic = binding.kind === 'slot' && binding.slot < view.stateWidth;
+                const map = isDynamic ? view.spans.state : view.spans.static;
                 const parts = leafPath.split('.');
-                const map = slot < symbols.stateWidth ? table.spans.state : table.spans.static;
                 for (let i = 0; i < parts.length; i++) {
                     const segment = parts.slice(0, i + 1).join('.');
-                    record(table, segments[i], 'input', segment, map.get(segment));
+                    record(view, table, segments[i], 'input', segment, map.get(segment));
+                }
+                reads.input ??= leafPath;
+                if (isDynamic) reads.dynamic ??= leafPath;
+                if (binding.kind === 'slot') {
+                    targets.set(e, { kind: 'input', slot: binding.slot });
+                } else if (binding.kind === 'constant') {
+                    targets.set(e, { kind: 'constant', value: binding.value });
+                } else {
+                    targets.set(e, { kind: 'func', name: binding.unit, arity: 0 });
+                    callees.add(binding.unit);
                 }
             };
 
+            /**
+             * One link for each named move at the head of a child output's path. Returns how
+             * many segments those names take.
+             */
+            const recordMoves = (): number => {
+                const parts = path.split('.');
+                let taken = 0;
+                for (let i = 0; i < parts.length; i++) {
+                    const prefix = parts.slice(0, i + 1).join('.');
+                    const move = view.instances.get(prefix);
+                    if (move === undefined) continue;
+                    record(view, table, segments[i], 'instance', prefix, move.span, move.file);
+                    taken = i + 1;
+                }
+                return taken;
+            };
+
+            /** A read of one output leaf, wherever its name sits. */
+            const readLeaf = (leaf: LeafEntryOf, key: string, at: Range | undefined): void => {
+                record(view, table, at, 'leaf', key, leaf.span, leaf.file);
+                reads.output ??= key;
+                targets.set(e, { kind: 'leaf', name: leaf.unit });
+                callees.add(leaf.unit);
+            };
+
             if (dotted) {
-                // A dotted read names an object and one of its properties, or one leaf of
-                // an input group. It is legal everywhere, also inside that object's own
-                // block. One namespace, so the first name has one reading.
-                const props = symbols.objects.get(e.name);
-                if (props) {
-                    if (e.sub.length > 1) {
+                // A dotted read names an output by its path, or one leaf of an input group.
+                // It is legal everywhere, also inside that object's own block. One
+                // namespace, so the path has one reading. A named move puts its name before
+                // each key of its file.
+                const parts = [e.name, ...e.sub];
+                const field = view.fields.get(path);
+                if (field !== undefined) {
+                    readLeaf(field, path, segments[recordMoves()]);
+                    return;
+                }
+                // The object the path goes through: the longest head that names one.
+                let split = parts.length - 1;
+                while (split > 0 && !view.objects.has(parts.slice(0, split).join('.'))) split--;
+                if (split > 0) {
+                    const key = parts.slice(0, split).join('.');
+                    const object = view.objects.get(key)!;
+                    const at = recordMoves();
+                    // The object name resolved even where its property did not.
+                    record(view, table, segments[at], 'object', key, object.span, object.file);
+                    if (parts.length > split + 1) {
                         errors.push({
                             message:
                                 `\`${path}\` names too many levels. ` +
                                 'An object read is `object.property`: a property is a number, and it holds no members.',
                             at: path,
                         });
-                        record(table, nameAt, 'object', e.name, table.spans.objects.get(e.name));
                         targets.set(e, ZERO);
                         return;
                     }
-                    // The object name resolved even where its property did not.
-                    record(table, nameAt, 'object', e.name, table.spans.objects.get(e.name));
-                    if (!props.has(e.sub[0])) {
+                    const property = parts[split];
+                    if (!object.properties.has(property)) {
                         errors.push({
-                            message: `\`${e.name}\` has no property \`${e.sub[0]}\`.`,
+                            message: `\`${key}\` has no property \`${property}\`.`,
                             at: path,
                         });
                         targets.set(e, ZERO);
                         return;
                     }
-                    record(table, segments[1], 'leaf', path, table.spans.properties.get(path));
-                    targets.set(e, { kind: 'leaf', name: path });
-                    callees.add(path);
+                    const leaf = view.properties.get(path)!;
+                    readLeaf(leaf, path, segments[split]);
                     return;
                 }
-                const slot = symbols.inputs.get(path);
-                if (slot !== undefined) {
-                    // One leaf of the record: the slots follow the declaration, depth first.
-                    recordInputPath(path, slot);
-                    targets.set(e, { kind: 'input', slot });
+                if (view.instances.has(e.name)) {
+                    recordMoves();
+                    errors.push({
+                        message: view.objects.has(path)
+                            ? `\`${path}\` is an object, so it cannot be used as a value. ` +
+                              `Read one property: write \`${path}.property\`.`
+                            : view.instances.has(path)
+                              ? `\`${path}\` is the name of a move, so it cannot be used as a value. ` +
+                                `Read one of its outputs: write \`${path}.output\`.`
+                              : `\`${path}\` names no output under \`${e.name}\`, a move of ` +
+                                `\`${view.instances.get(e.name)!.moved}\`. Only outputs cross a file ` +
+                                'boundary: a file reads no `let` and no input of a file it moves.',
+                        at: path,
+                    });
+                    targets.set(e, ZERO);
                     return;
                 }
-                if (symbols.groups.has(path)) {
+                const binding = view.inputs.get(path);
+                if (binding !== undefined) {
+                    readInput(binding, path);
+                    return;
+                }
+                if (view.groups.has(path)) {
                     errors.push({
                         message:
                             `\`${path}\` is a group of inputs, so it cannot be used as a value. ` +
@@ -1529,7 +2485,7 @@ function resolveUnit(
                     targets.set(e, ZERO);
                     return;
                 }
-                if (symbols.groups.has(e.name)) {
+                if (view.groups.has(e.name)) {
                     errors.push({
                         message:
                             `\`${path}\` names no leaf of the group \`${e.name}\`. ` +
@@ -1539,7 +2495,7 @@ function resolveUnit(
                     targets.set(e, ZERO);
                     return;
                 }
-                if (symbols.inputs.has(e.name)) {
+                if (view.inputs.has(e.name)) {
                     errors.push({
                         message:
                             `\`${e.name}\` is one input leaf, and a leaf holds no members, ` +
@@ -1563,40 +2519,31 @@ function resolveUnit(
             const constant = constantOf(e.name);
             if (constant !== undefined) {
                 // A constant has no declaration in the file.
-                record(table, nameAt, 'constant', e.name, null);
+                record(view, table, nameAt, 'constant', e.name, null);
                 targets.set(e, { kind: 'constant', value: constant });
                 return;
             }
             const slot = s.slots.get(e.name);
             if (slot !== undefined) {
-                record(table, nameAt, 'local', e.name, s.binds.get(e.name));
+                record(view, table, nameAt, 'local', e.name, s.binds.get(e.name));
                 targets.set(e, { kind: 'local', slot });
                 return;
             }
             if (s.siblings.has(e.name) && s.owner !== undefined) {
                 const leaf = `${s.owner}.${e.name}`;
-                record(table, nameAt, 'leaf', leaf, table.spans.properties.get(leaf));
-                targets.set(e, { kind: 'leaf', name: leaf });
-                callees.add(leaf);
+                const sibling = view.properties.get(leaf)!;
+                record(view, table, nameAt, 'leaf', leaf, sibling.span, sibling.file);
+                reads.output ??= leaf;
+                targets.set(e, { kind: 'leaf', name: sibling.unit });
+                callees.add(sibling.unit);
                 return;
             }
-            const input = symbols.inputs.get(e.name);
+            const input = view.inputs.get(e.name);
             if (input !== undefined) {
-                // The wire inputs are the dynamic inputs first, then the using inputs; each
-                // read links the declaration it names.
-                record(
-                    table,
-                    nameAt,
-                    'input',
-                    e.name,
-                    input < symbols.stateWidth
-                        ? table.spans.state.get(e.name)
-                        : table.spans.static.get(e.name),
-                );
-                targets.set(e, { kind: 'input', slot: input });
+                readInput(input, e.name);
                 return;
             }
-            if (symbols.groups.has(e.name)) {
+            if (view.groups.has(e.name)) {
                 // A bare group is a compile error. The language is first-order, and a
                 // group is not a number.
                 errors.push({
@@ -1608,15 +2555,17 @@ function resolveUnit(
                 targets.set(e, ZERO);
                 return;
             }
-            if (symbols.fields.has(e.name)) {
-                record(table, nameAt, 'leaf', e.name, table.spans.outputs.get(e.name));
-                targets.set(e, { kind: 'leaf', name: e.name });
-                callees.add(e.name);
+            const field = view.fields.get(e.name);
+            if (field !== undefined) {
+                reads.output ??= e.name;
+                record(view, table, nameAt, 'leaf', e.name, field.span, field.file);
+                targets.set(e, { kind: 'leaf', name: field.unit });
+                callees.add(field.unit);
                 return;
             }
-            const fn = symbols.funcs.get(e.name);
+            const fn = view.funcs.get(e.name);
             if (fn) {
-                if (fn.params.length > 0) {
+                if (fn.decl.params.length > 0) {
                     // The first-order rule. A function has no value, so it cannot be
                     // mentioned except in a call.
                     errors.push({
@@ -1628,17 +2577,28 @@ function resolveUnit(
                     targets.set(e, ZERO);
                 } else {
                     // A zero-parameter `let` reads like a value, and costs one call.
-                    record(table, nameAt, 'func', e.name, table.spans.funcs.get(e.name));
-                    targets.set(e, { kind: 'func', name: e.name, arity: 0 });
-                    callees.add(e.name);
+                    record(view, table, nameAt, 'func', e.name, fn.span, fn.file);
+                    targets.set(e, { kind: 'func', name: fn.unit, arity: 0 });
+                    callees.add(fn.unit);
                 }
                 return;
             }
-            if (symbols.objects.has(e.name)) {
+            if (view.objects.has(e.name)) {
                 errors.push({
                     message:
                         `\`${e.name}\` is an object, so it cannot be used as a value. ` +
                         `Read one property: write \`${e.name}.property\`.`,
+                    at: e.name,
+                });
+                targets.set(e, ZERO);
+                return;
+            }
+            if (view.instances.has(e.name)) {
+                recordMoves();
+                errors.push({
+                    message:
+                        `\`${e.name}\` is the name of a move, so it cannot be used as a value. ` +
+                        `Read one of its outputs: write \`${e.name}.output\`.`,
                     at: e.name,
                 });
                 targets.set(e, ZERO);
@@ -1709,7 +2669,7 @@ function resolveUnit(
             }
             if (spring !== undefined || curve === LINEAR) {
                 // The curve resolved; a curve has no declaration in the file.
-                record(table, propertySpan(e, 'curve'), 'curve', curve, null);
+                record(view, table, propertySpan(e, 'curve'), 'curve', curve, null);
             } else {
                 const known = [LINEAR, ...Object.keys(SPRINGS)].map((c) => `\`${c}\``).join(', ');
                 errors.push({
@@ -1752,13 +2712,16 @@ function resolveUnit(
                 return;
             }
             const path = refPath(operand);
-            const slot = symbols.inputs.get(path);
-            if (slot === undefined || slot >= symbols.stateWidth) {
-                const what = symbols.objects.has(operand.name)
+            const binding = view.inputs.get(path);
+            const slot = slotOf(binding);
+            if (slot === undefined || slot >= view.stateWidth) {
+                const what = view.instances.has(operand.name)
+                    ? `\`${path}\` names an output of a moved file`
+                    : view.objects.has(operand.name)
                     ? `\`${path}\` names an object's property`
-                    : slot !== undefined
+                    : binding !== undefined
                         ? `\`${path}\` is a using input`
-                        : symbols.groups.has(path)
+                        : view.groups.has(path)
                           ? `\`${path}\` is a group of inputs`
                           : `\`${path}\` is not a declared dynamic input`;
                 errors.push({
@@ -1770,13 +2733,14 @@ function resolveUnit(
                 targets.set(e, ZERO);
                 return;
             }
+            reads.dynamic ??= path;
             targets.set(e, { kind: 'delta', slot, snap: block.slots.get(path)! });
             // The field's path resolves too: each segment links the ID it names.
             const parts = path.split('.');
             const spans = segmentSpans(operand);
             for (let i = 0; i < parts.length; i++) {
                 const segment = parts.slice(0, i + 1).join('.');
-                record(table, spans[i], 'input', segment, table.spans.state.get(segment));
+                record(view, table, spans[i], 'input', segment, view.spans.state.get(segment));
             }
             return;
         }
@@ -1806,35 +2770,36 @@ function resolveUnit(
                     });
                 }
                 // The builtin resolved; it has no declaration in the file.
-                record(table, propertySpan(e, 'callee'), 'builtin', e.callee, null);
+                record(view, table, propertySpan(e, 'callee'), 'builtin', e.callee, null);
                 e.args.forEach((a) => resolveExpr(a, s));
                 return;
             }
 
-            const callee = symbols.funcs.get(e.callee);
-            if (callee) {
-                if (e.args.length !== callee.params.length) {
+            const fn = view.funcs.get(e.callee);
+            if (fn) {
+                const arity = fn.decl.params.length;
+                if (e.args.length !== arity) {
                     errors.push({
-                        message: `\`${e.callee}\` takes ${callee.params.length} argument(s), got ${e.args.length}`,
+                        message: `\`${e.callee}\` takes ${arity} argument(s), got ${e.args.length}`,
                         at: e.callee,
                     });
                 }
                 e.args.forEach((a) => resolveExpr(a, s));
-                targets.set(e, { kind: 'func', name: e.callee, arity: callee.params.length });
-                record(table, propertySpan(e, 'callee'), 'func', e.callee, table.spans.funcs.get(e.callee));
-                callees.add(e.callee);
+                targets.set(e, { kind: 'func', name: fn.unit, arity });
+                record(view, table, propertySpan(e, 'callee'), 'func', e.callee, fn.span, fn.file);
+                callees.add(fn.unit);
                 return;
             }
 
             // A call always names a function. These names are something else, or nothing.
-            if (s.slots.has(e.callee) || symbols.inputs.has(e.callee)) {
+            if (s.slots.has(e.callee) || view.inputs.has(e.callee)) {
                 errors.push({
                     message:
                         `\`${e.callee}\` is a number, not a function. ` +
                         'moveby-lang is first-order, so only a declared function can be called.',
                     at: e.callee,
                 });
-            } else if (symbols.fields.has(e.callee)) {
+            } else if (view.fields.has(e.callee)) {
                 errors.push({
                     message:
                         `\`${e.callee}\` is an output, not a function. ` +
@@ -1848,11 +2813,18 @@ function resolveUnit(
                         `A call names a function; read the sibling by its bare name.`,
                     at: e.callee,
                 });
-            } else if (symbols.objects.has(e.callee)) {
+            } else if (view.objects.has(e.callee)) {
                 errors.push({
                     message:
                         `\`${e.callee}\` is an object, not a function. ` +
                         `A call names a function; read a property: write \`${e.callee}.property\`.`,
+                    at: e.callee,
+                });
+            } else if (view.instances.has(e.callee)) {
+                errors.push({
+                    message:
+                        `\`${e.callee}\` is the name of a move, not a function. ` +
+                        `A call names a function; read an output of the move: write \`${e.callee}.output\`.`,
                     at: e.callee,
                 });
             } else {
@@ -1897,7 +2869,7 @@ function resolveUnit(
         body = ifElse(piece.condition, piece.value, body);
     }
 
-    return { name: unit.name, body, targets, callees, frame: scope.frame.n };
+    return { name: unit.name, body, targets, callees, frame: scope.frame.n, reads };
 }
 
 /**

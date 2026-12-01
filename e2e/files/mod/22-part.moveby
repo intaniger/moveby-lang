@@ -1,0 +1,2 @@
+using { k }
+object o = text("o") { v = k * 2 }

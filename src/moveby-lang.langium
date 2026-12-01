@@ -45,7 +45,8 @@ entry Program:
     (declarations+=Declaration)*;
 
 Declaration:
-    DynamicDecl | UsingDecl | ImportDecl | FunDecl | FieldDecl | ObjectDecl | WhenDecl;
+    DynamicDecl | UsingDecl | ImportDecl | MoveDecl | FunDecl | FieldDecl | ObjectDecl
+    | WhenDecl;
 
 // An override of one or more outputs while its condition holds. The compiler folds every
 // block that targets one output into that output's leaf, as nested `if`: the last block in
@@ -104,9 +105,27 @@ UsingDecl:
     'using' '{' fields+=InputField (',' fields+=InputField)* '}';
 
 // Take named functions from another file. There is no `export`: every top-level
-// function is importable.
+// function is importable. `as` renames one name in the importing file, so two files
+// whose functions share a name can both be imported.
 ImportDecl:
-    'import' '{' names+=ID (',' names+=ID)* '}' 'from' path=STRING;
+    'import' '{' names+=ImportName (',' names+=ImportName)* '}' 'from' path=STRING;
+
+// One name an import brings: the name the exporting file declares, and the name it
+// carries in the importing file when `as` renames it.
+ImportName:
+    name=ID ('as' alias=ID)?;
+
+// Instantiate another file: its outputs become outputs of this program, in place of this
+// line. With `as`, the name and a dot stand before each of their keys, and the parent reads
+// them by that path. The compiler expands it, so the bytecode holds one flat program.
+MoveDecl:
+    'move' path=STRING ('as' name=ID)?
+    ('with' '{' bindings+=WithBinding (',' bindings+=WithBinding)* '}')?;
+
+// What a `move` gives one `using` input, or one group of them, of the file it moves. With a
+// value it sets the input. Without one it passes this file's input of the same path.
+WithBinding:
+    path+=ID ('.' path+=ID)* ('=' value=Expression)?;
 
 // A named function. Zero parameters is the normal shape for an entry point.
 //

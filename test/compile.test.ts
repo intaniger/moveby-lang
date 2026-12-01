@@ -1834,22 +1834,13 @@ describe('no recursion: the call graph stays acyclic', () => {
 });
 
 // ── imports ─────────────────────────────────────────────────────────────────────
+// The behaviour of `import` — files, renaming, the read-set rule — lives in
+// `test/modules.test.ts`, `modules: import`. One shape check stays here: the braces.
 
-describe('import: parsed, not yet followed', () => {
-    test('an import declaration parses, and the compiler passes over it', async () => {
-        const b = await build('import { f, g } from "lib.moveby"\nout field value = 1');
-        expect(run(b).value).toBe(1);
-    });
-
+describe('imports', () => {
     test('the declaration lists only names, in braces', async () => {
         const errors = await errorsOf('import f from "lib.moveby"\nout field value = 1');
         expect(errors.join(' ')).toMatch(/Expecting token of type '\{'/);
-    });
-
-    test('calling an imported function still fails, because nothing loads the file', async () => {
-        expect(await errorsOf('import { f } from "lib.moveby"\nout field value = f(1)')).toEqual([
-            'unknown function `f`',
-        ]);
     });
 });
 
@@ -2991,7 +2982,17 @@ describe('docs', () => {
     };
 
     const expectToCompile = async (block: string): Promise<void> => {
-        const result = await compileSource(block);
+        // The handbook's multi-file examples name these files; the test supplies their texts,
+        // as a host would. The part is the handbook's own block.
+        const part = (await handbookBlocks()).find((b) => b.includes('object board = image(atlas.tree)'));
+        const files: Record<string, string> = {
+            'fn.moveby': 'let spring x = x * x\nlet lerp a b = a',
+            'lib.moveby': 'let ramp a b x = clamp((x - a) / (b - a), 0, 1)',
+            'part.moveby': part!,
+        };
+        const result = await compileSource(block, 'file:///input.moveby', {
+            resolve: (path) => files[path.split('/').pop()!],
+        });
         if (!result.ok) {
             throw new Error(
                 'a docs block did not compile:\n' +

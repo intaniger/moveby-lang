@@ -49,18 +49,33 @@ function toSymbol(doc, entry) {
     return symbol;
 }
 
+/** Read one file: what an open editor holds wins over the disk. */
+function resolver() {
+    const open = vscode.workspace.textDocuments.map((d) => [d.uri.toString(), d.getText()]);
+    return core.resolverOver(open, async (uri) =>
+        new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.parse(uri))),
+    );
+}
+
 /**
- * The program's links, from either side of the compile result: a program with an unknown
- * name still links the names that resolved. Recompiled only when the document changed.
+ * One file's links, from either side of the compile result: a program with an unknown name
+ * still links the names that resolved. Compiled on each request, because a change in any
+ * file the program names can move a target.
  */
-const linkCache = new WeakMap();
-async function linksFor(doc) {
-    const hit = linkCache.get(doc);
-    if (hit && hit.version === doc.version) return hit.links;
-    const result = await compileSource(doc.getText());
-    const links = result.links;
-    linkCache.set(doc, { version: doc.version, links });
-    return links;
+async function linksOf(uri, text, resolve) {
+    return (await compileSource(text, uri, { resolve })).links;
+}
+
+/** Each `.moveby` file of the workspace, and `doc`, with its links. */
+async function programLinks(doc, resolve) {
+    const found = await vscode.workspace.findFiles('**/*.moveby', '**/node_modules/**');
+    const uris = new Map([doc.uri, ...found].map((u) => [u.toString(), u]));
+    return Promise.all(
+        [...uris.values()].map(async (u) => {
+            const text = (await vscode.workspace.openTextDocument(u)).getText();
+            return { uri: u.toString(), links: await linksOf(u.toString(), text, resolve) };
+        }),
+    );
 }
 
 /** The VS Code range of one of the links' spans. */
@@ -113,22 +128,25 @@ function activate(context) {
 
         vscode.languages.registerDefinitionProvider(selector, {
             async provideDefinition(doc, position) {
-                const links = await linksFor(doc);
-                const link = core.definitionAt(links, position.line, position.character);
-                if (!link || !link.target) return null;
-                return new vscode.Location(doc.uri, rangeOf(link.target));
+                const uri = doc.uri.toString();
+                const links = await linksOf(uri, doc.getText(), resolver());
+                const target = core.definitionTarget(links, position.line, position.character, uri);
+                if (!target) return null;
+                return new vscode.Location(vscode.Uri.parse(target.uri), rangeOf(target.span));
             },
         }),
 
         vscode.languages.registerReferenceProvider(selector, {
             async provideReferences(doc, position) {
-                const [scan, links] = await Promise.all([
-                    Promise.resolve(core.scanDeclarations(doc.getText())),
-                    linksFor(doc),
-                ]);
+                const uri = doc.uri.toString();
+                const resolve = resolver();
+                const scan = core.scanDeclarations(doc.getText());
+                const links = await linksOf(uri, doc.getText(), resolve);
+                const named = core.namedAt(scan, links, position.line, position.character, uri);
+                if (!named) return [];
                 return core
-                    .referencesAt(scan, links, position.line, position.character)
-                    .map((span) => new vscode.Location(doc.uri, rangeOf(span)));
+                    .referencesAcross(named, await programLinks(doc, resolve))
+                    .map((r) => new vscode.Location(vscode.Uri.parse(r.uri), rangeOf(r.span)));
             },
         }),
     );

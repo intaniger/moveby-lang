@@ -1,0 +1,3 @@
+dynamic { k }
+let base = k
+let f x = x + base

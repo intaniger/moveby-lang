@@ -1,0 +1,3 @@
+dynamic { s }
+out field a = 1
+WHEN s > 0 { a = 2 }

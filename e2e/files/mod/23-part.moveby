@@ -1,0 +1,1 @@
+object board = text("B") { z = 25 }

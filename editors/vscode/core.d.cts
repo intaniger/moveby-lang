@@ -61,9 +61,20 @@ export interface Span {
 /** One link of the compiler's `CompileResult.links`. */
 export interface LinkEntry {
     ref: Span;
-    kind: 'leaf' | 'input' | 'local' | 'func' | 'constant' | 'object' | 'builtin' | 'curve';
+    kind:
+        | 'leaf'
+        | 'input'
+        | 'local'
+        | 'func'
+        | 'constant'
+        | 'object'
+        | 'instance'
+        | 'builtin'
+        | 'curve';
     path: string;
     target: Span | null;
+    /** The uri of the file `target` sits in, when it is not the file compiled. */
+    targetFile?: string;
 }
 
 /** Does the span hold the position? The bounds are half-open, end-touching. */
@@ -79,6 +90,41 @@ export function referencesAt(
     line: number,
     character: number,
 ): Span[];
+
+/** A declaration or a read, with the file it sits in. */
+export interface Location {
+    uri: string;
+    span: Span;
+}
+
+/** The resolver `compileSource` takes: open documents first, then the disk. */
+export function resolverOver(
+    open: Iterable<readonly [string, string]>,
+    readDisk: (uri: string) => string | Promise<string>,
+): (path: string, importer: string) => Promise<string>;
+
+/** Where the name under the position is declared, or null. */
+export function definitionTarget(
+    links: LinkEntry[],
+    line: number,
+    character: number,
+    uri: string,
+): Location | null;
+
+/** The declaration the position names, from itself or from a read of it, or null. */
+export function namedAt(
+    scan: ScanResult,
+    links: LinkEntry[],
+    line: number,
+    character: number,
+    uri: string,
+): Location | null;
+
+/** Every position that names one declaration over many files, the declaration first. */
+export function referencesAcross(
+    named: Location,
+    files: readonly { uri: string; links: LinkEntry[] }[],
+): Location[];
 
 export const BUILTINS: { readonly [name: string]: number };
 export const CONSTANTS: { readonly [name: string]: number };

@@ -368,3 +368,103 @@ describe('editor navigation', () => {
         }
     });
 });
+
+describe('editor navigation across files', () => {
+    const at = (line: number, from: number, to: number) => ({
+        start: { line, character: from },
+        end: { line, character: to },
+    });
+
+    const LIB = 'file:///w/lib.moveby';
+    const PART = 'file:///w/part.moveby';
+    const SCENE = 'file:///w/scene.moveby';
+    /** The workspace on disk. */
+    const disk: Record<string, string> = {
+        [LIB]: 'let ramp a = a\nlet twice a = ramp(a) * 2',
+        [PART]: 'object board = text("B") { z = 25 }',
+        [SCENE]: [
+            'import { ramp as lane, twice } from "./lib.moveby"',
+            'move "./part.moveby" as a',
+            'out field y = lane(1) + twice(2) + a.board.z',
+        ].join('\n'),
+    };
+    const readDisk = (uri: string): string => {
+        if (!Object.hasOwn(disk, uri)) throw new Error(`no file ${uri}`);
+        return disk[uri];
+    };
+
+    const linksIn = async (uri: string, open: [string, string][] = []) => {
+        const resolve = core.resolverOver(open, readDisk);
+        const text = new Map(open).get(uri) ?? disk[uri];
+        return (await compileSource(text, uri, { resolve })).links;
+    };
+
+    test('go-to-definition on an imported name opens the other file at the let', async () => {
+        const links = await linksIn(SCENE);
+        // The call by its alias, the name in the import list, and the alias there.
+        for (const [line, character] of [
+            [2, 15],
+            [0, 10],
+            [0, 18],
+        ]) {
+            expect(core.definitionTarget(links, line, character, SCENE)).toEqual({
+                uri: LIB,
+                span: at(0, 4, 8),
+            });
+        }
+        // A read of the file's own name stays in the file.
+        const own = await linksIn(LIB);
+        expect(core.definitionTarget(own, 1, 15, LIB)).toEqual({ uri: LIB, span: at(0, 4, 8) });
+        // Whitespace names nothing.
+        expect(core.definitionTarget(links, 2, 3, SCENE)).toBeNull();
+    });
+
+    test('references of a let include the calls in the files that import it', async () => {
+        const files = await Promise.all(
+            Object.keys(disk).map(async (uri) => ({ uri, links: await linksIn(uri) })),
+        );
+        const expected = [
+            { uri: LIB, span: at(0, 4, 8) },
+            { uri: LIB, span: at(1, 14, 18) },
+            { uri: SCENE, span: at(0, 9, 13) },
+            { uri: SCENE, span: at(0, 17, 21) },
+            { uri: SCENE, span: at(2, 14, 18) },
+        ];
+        const scan = core.scanDeclarations(disk[LIB]);
+        // From the declaration, in a file that has no output of its own.
+        const own = files.find((f) => f.uri === LIB)!.links;
+        const declared = core.namedAt(scan, own, 0, 5, LIB)!;
+        expect(core.referencesAcross(declared, files)).toEqual(expected);
+        // From a call in the importing file: the same answer.
+        const sceneLinks = files.find((f) => f.uri === SCENE)!.links;
+        const called = core.namedAt(core.scanDeclarations(disk[SCENE]), sceneLinks, 2, 15, SCENE)!;
+        expect(core.referencesAcross(called, files)).toEqual(expected);
+        // The single-file answer never matches a span of another file.
+        expect(core.referencesAt(core.scanDeclarations(disk[SCENE]), sceneLinks, 2, 15)).toEqual([]);
+    });
+
+    test('go-to-definition on a child output path opens the moved file at the property', async () => {
+        const links = await linksIn(SCENE);
+        // line 2: `out field y = lane(1) + twice(2) + a.board.z`
+        expect(core.definitionTarget(links, 2, 35, SCENE)).toEqual({ uri: SCENE, span: at(1, 24, 25) });
+        expect(core.definitionTarget(links, 2, 38, SCENE)).toEqual({ uri: PART, span: at(0, 7, 12) });
+        expect(core.definitionTarget(links, 2, 43, SCENE)).toEqual({ uri: PART, span: at(0, 27, 28) });
+    });
+
+    test('an unsaved open document wins over the file on disk', async () => {
+        const unsaved = '// moved down a line\nlet ramp a = a\nlet twice a = a';
+        const links = await linksIn(SCENE, [[LIB, unsaved]]);
+        expect(core.definitionTarget(links, 2, 15, SCENE)).toEqual({ uri: LIB, span: at(1, 4, 8) });
+        // A file that is not open comes from the disk, and a missing one is a diagnostic.
+        const gone = await compileSource('import { f } from "./gone.moveby"', SCENE, {
+            resolve: core.resolverOver([], readDisk),
+        });
+        expect(gone.ok ? '' : gone.errors[0].message).toContain('no file file:///w/gone.moveby');
+        // The editor and the compiler may spell one uri two ways.
+        const spaced = await core.resolverOver([['file:///w/a%20b%281%29.moveby', 'let f = 1']], readDisk)(
+            './a b(1).moveby',
+            SCENE,
+        );
+        expect(spaced).toBe('let f = 1');
+    });
+});

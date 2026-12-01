@@ -1,0 +1,2 @@
+using { a, b, c }
+object o = k(a, b, c, "s") { v = a + b + c }

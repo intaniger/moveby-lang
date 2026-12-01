@@ -1,0 +1,2 @@
+dynamic { position }
+out field y = position

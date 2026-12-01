@@ -1,0 +1,2 @@
+out field y = 7
+object o = text("o") { v = 1 }

@@ -1,0 +1,2 @@
+move "./49-base.moveby" as b
+out field doubled = b.base * 2

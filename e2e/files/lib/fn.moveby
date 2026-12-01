@@ -1,0 +1,3 @@
+// Functions that read no input, so each of them can be imported.
+let spring x = x * x
+let lerp a b t = a + (b - a) * t

@@ -1,0 +1,4 @@
+// The file `from "x"` names, for the rows that need an import to succeed.
+let a = 1
+let b = 2
+let ok = 3

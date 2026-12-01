@@ -71,7 +71,7 @@ function render(steps) {
         'A table form takes `| name | value |` rows.',
         '',
         '- `{f32}`: a decimal with an optional sign and exponent, `NaN`, `Infinity`, `-Infinity`.',
-        '- `{path}`: an output name, or `object.property`, `object.$kind`, `object.$args`.',
+        '- `{path}`: an output name, or `object.property`, `object.$kind`, `object.$args`. A name holds a dot after a named `move`: `a.board.z`.',
         '- `{literal}`: an `{f32}`, a "string", or a `[list]` of numbers and strings.',
         '',
         '| sentence | does | reads | writes | defined at |',

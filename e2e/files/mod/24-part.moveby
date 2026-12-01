@@ -1,0 +1,4 @@
+using { u }
+let k = 1
+object board = text("B") { z = k + u }
+out field f = 2

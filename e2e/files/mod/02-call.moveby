@@ -1,0 +1,3 @@
+dynamic { k }
+let g x = x + k
+let f x = g(x)

@@ -9,7 +9,8 @@
 //   byte 4·W          out[0 .. L)  one f32 per leaf, in output-table order. It is also the
 //                                    cache: a skipped leaf keeps its value
 //   byte 4·(W + L)    module-private: last[] (the state slots of the frame before), on[]
-//                                    (one i32 per delta block), the memo (one i32 flag and
+//                                    (one i32 per delta block), given[] (one f32 per computed
+//                                    kind argument, written by `$init`), the memo (one i32 flag and
 //                                    one f32 value per zero-argument function), the math
 //                                    tables (data segments), and — in a debug build only —
 //                                    counts[0 .. 3L), the runs/skips/calls words, last so
@@ -29,7 +30,7 @@
 // Nothing here uses a wasm builder library: the encoder below owns LEB128 and the section
 // layout by hand, so the backend adds no dependency.
 
-import type { Bytecode, Diagnostic, KindValue, ObjectKind, Op } from './compile.js';
+import type { Bytecode, Diagnostic, ObjectKind, Op } from './compile.js';
 import {
     buildFrame,
     buildSnapshots,
@@ -257,7 +258,10 @@ const HOST_VERSION = 2;
  * `ObjectKind`. One form — every kind is a call — and an argument is tagged beside each
  * literal: the value of `using` slot `i`.
  */
-export type HostKind = ObjectKind;
+export type HostKind = Omit<ObjectKind, 'args'> & {
+    /** A computed argument of the bytecode is a `using` argument here: a word of memory. */
+    args: Exclude<ObjectKind['args'][number], { kind: 'computed' }>[];
+};
 
 /** One object of the host table: its leaves are `leaves[firstLeaf .. firstLeaf+leafCount)`. */
 export interface HostObject {
@@ -296,10 +300,30 @@ export interface HostTable {
 }
 
 /**
+ * The functions that compute a kind argument, each once, in the order the output table first
+ * names it: the order of the `given[]` words.
+ */
+function computedArguments(bytecode: Bytecode): number[] {
+    const funcs = new Set<number>();
+    for (const out of bytecode.outputs) {
+        if (out.type !== 'object') continue;
+        for (const a of out.kind.args) if (a.kind === 'computed') funcs.add(a.func);
+    }
+    return [...funcs];
+}
+
+/**
  * Build the host table of one program. The leaf paths and the object entries follow the
  * output table; the block entries follow the block table, which `$fill` also follows.
  */
 export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTable {
+    const given = computedArguments(bytecode);
+    // `given[]` starts after `in[]`, `out[]`, `last[]` and `on[]`.
+    const givenBase =
+        bytecode.recordWidth +
+        countLeaves(bytecode) +
+        bytecode.dynamicFields.length +
+        bytecode.blocks.length;
     const leaves: string[] = [];
     const objects: HostObject[] = [];
     for (const out of bytecode.outputs) {
@@ -310,7 +334,14 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
                 name: out.name,
                 firstLeaf: leaves.length,
                 leafCount: out.properties.length,
-                kind: out.kind,
+                kind: {
+                    ...out.kind,
+                    args: out.kind.args.map((a) =>
+                        a.kind === 'computed'
+                            ? { kind: 'using', slot: givenBase + given.indexOf(a.func), path: a.path }
+                            : a,
+                    ),
+                },
             });
             for (const p of out.properties) leaves.push(`${out.name}.${p.name}`);
         }
@@ -341,7 +372,9 @@ export function hostTableOf(bytecode: Bytecode, countsOffset?: number): HostTabl
  *     kind     = 0x01 name:str  id:u  args:vec(arg)    every kind is a call
  *     arg      = 0x00 f32                        a number literal
  *              | 0x01 str                        a string literal
- *              | 0x02 slot:u                     the value of using slot `slot`
+ *              | 0x02 slot:u                     the f32 in memory word `slot` (byte 4·slot):
+ *                                               a using slot of `in[]`, or a word of `given[]`
+ *                                               that `$init` computes from a `with` expression
  *     block    = when:u  fields:vec(field)
  *     field    = name:str  snap:u
  *     vec(x)   = count:u, then count × x
@@ -462,7 +495,7 @@ export function decodeHostTable(bytes: Uint8Array): HostTable {
         }
         const kindName = str();
         const id = u32();
-        const args = vec((): KindValue => {
+        const args = vec((): HostKind['args'][number] => {
             const argTag = byte();
             if (argTag === 0x00) return { kind: 'literal', value: f32v() };
             if (argTag === 0x01) return { kind: 'literal', value: str() };
@@ -983,6 +1016,9 @@ interface Layout {
     /** `on[]`: one i32 per delta block. */
     onOffset: number;
     onWidth: number;
+    /** `given[]`: one f32 per computed kind argument. */
+    givenOffset: number;
+    givenWidth: number;
     /** The memo: one i32 flag and one f32 value per zero-argument function. */
     memoOffset: number;
     memoWidth: number;
@@ -1065,6 +1101,8 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
         lastWidth: 4 * n,
         onOffset: 0,
         onWidth: 4 * blockCount,
+        givenOffset: 0,
+        givenWidth: 4 * computedArguments(bytecode).length,
         memoOffset: 0,
         memoWidth: 8 * zeroArity.length,
         tablesOffset: 0,
@@ -1152,6 +1190,21 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     initBody.w.byte(0x24); // global.set $fresh
     initBody.w.u32(G_FRESH);
     initBody.pop();
+    // Each computed kind argument, once: it reads only using slots, which are now written.
+    // Its calls may set memo flags; `$fill` clears them before it reads any.
+    const initCallees = computedArguments(bytecode);
+    initCallees.forEach((func, i) => {
+        initBody.w.byte(0x41); // i32.const
+        initBody.w.s32(layout.givenOffset + 4 * i);
+        initBody.push();
+        initBody.w.byte(0x10); // call
+        initBody.w.u32(func);
+        initBody.push();
+        initBody.w.byte(0x38); // f32.store
+        initBody.w.u32(2); // align
+        initBody.w.u32(0); // offset
+        initBody.pop(2);
+    });
     const init: Emitted = finishEmitted(initBody, 0);
 
     // ── $reset: drop every snapshot ──────────────────────────────────────────
@@ -1382,12 +1435,13 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
 
     // ── the depth bound (OQ12, OQ17) ─────────────────────────────────────────
     // The nodes are the program functions, `$init`, `$fill`, `$reset` and the math
-    // functions; a program function's edges include the math functions it calls. Only
-    // `$fill` is a root. A legal program can exceed the bound, so the refusal is a
-    // diagnostic, not a throw.
+    // functions; a program function's edges include the math functions it calls. `$fill`
+    // is a root, and so is `$init` when it computes a kind argument. A legal program can
+    // exceed the bound, so the refusal is a diagnostic, not a throw.
     {
         const bodies = [...emitted, init, fill, reset, ...mathEmitted];
         const fillNode = funcs.length + F_FILL;
+        const initNode = funcs.length + F_INIT;
         const mathCallees = funcs.map((f) => {
             const targets = new Set<number>();
             for (let pc = f.entry; pc < f.entry + f.len; pc++) {
@@ -1403,15 +1457,21 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
             );
         const edgesOf = (node: number): number[] => {
             if (node === fillNode) return fillCallees;
-            // `$init`, `$reset` and the math functions call nothing.
+            if (node === initNode) return initCallees;
+            // `$reset` and the math functions call nothing.
             return node < funcs.length ? [...callees[node], ...mathCallees[node]] : [];
         };
-        const { cost, path } = costliestPath(bodies.length, fillNode, costOf, edgesOf);
+        const roots = initCallees.length > 0 ? [fillNode, initNode] : [fillNode];
+        const { cost, path } = roots
+            .map((from) => costliestPath(bodies.length, from, costOf, edgesOf))
+            .reduce((a, b) => (b.cost > a.cost ? b : a));
         if (cost > DEPTH_BOUND_BYTES) {
             const name = (node: number): string =>
                 node === fillNode
                     ? '$fill'
-                    : node < funcs.length
+                    : node === initNode
+                      ? '$init'
+                      : node < funcs.length
                       ? `\`${funcs[node].name}\``
                       : `$${usedMath[node - funcs.length - 3].toLowerCase()}`;
             const names = path.map(name);
@@ -1563,6 +1623,8 @@ function sizeMemory(layout: Layout): void {
     cursor += layout.lastWidth;
     layout.onOffset = cursor;
     cursor += layout.onWidth;
+    layout.givenOffset = cursor;
+    cursor += layout.givenWidth;
     layout.memoOffset = cursor;
     cursor += layout.memoWidth;
     // The tables hold `i64` and `f64` words: an eight-byte boundary keeps every load aligned.

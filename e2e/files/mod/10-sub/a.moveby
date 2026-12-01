@@ -1,0 +1,2 @@
+import { g } from "./b.moveby"
+let f = g

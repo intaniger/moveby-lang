@@ -370,6 +370,48 @@ Feature: Diagnostics — a bad program is refused, and the message says why
       | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.from          |
       | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = from()                              |
       | an import         | import { ok } from "x" out field y = 1                       | import { from } from "x" out field y = 1                     |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { move } out field y = 1                               |
+      | a using input     | using { ok } out field y = 1                          | using { move } out field y = 1                        |
+      | a field           | out field ok = 1                                             | out field move = 1                                           |
+      | a function        | let ok = 1 out field y = 1                                   | let move = 1 out field y = 1                                 |
+      | a parameter       | let g ok = 1 out field y = 1                                 | let g move = 1 out field y = 1                               |
+      | a binding         | out field y = let ok = 1 in 1                                | out field y = let move = 1 in 1                              |
+      | an object         | object ok = text("o") { v = 1 }                              | object move = text("o") { v = 1 }                            |
+      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { move = 1 }                            |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(move) { v = 1 }                  |
+      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = move(1) { v = 1 }                                 |
+      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { move = 2 }                          |
+      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.move          |
+      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = move()                              |
+      | an import         | import { ok } from "x" out field y = 1                       | import { move } from "x" out field y = 1                     |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { as } out field y = 1                                 |
+      | a using input     | using { ok } out field y = 1                          | using { as } out field y = 1                          |
+      | a field           | out field ok = 1                                             | out field as = 1                                             |
+      | a function        | let ok = 1 out field y = 1                                   | let as = 1 out field y = 1                                   |
+      | a parameter       | let g ok = 1 out field y = 1                                 | let g as = 1 out field y = 1                                 |
+      | a binding         | out field y = let ok = 1 in 1                                | out field y = let as = 1 in 1                                |
+      | an object         | object ok = text("o") { v = 1 }                              | object as = text("o") { v = 1 }                              |
+      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { as = 1 }                              |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(as) { v = 1 }                    |
+      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = as(1) { v = 1 }                                   |
+      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { as = 2 }                            |
+      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.as            |
+      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = as()                                |
+      | an import         | import { ok } from "x" out field y = 1                       | import { as } from "x" out field y = 1                       |
+      | a dynamic input    | dynamic { ok } out field y = 1                                 | dynamic { with } out field y = 1                               |
+      | a using input     | using { ok } out field y = 1                          | using { with } out field y = 1                        |
+      | a field           | out field ok = 1                                             | out field with = 1                                           |
+      | a function        | let ok = 1 out field y = 1                                   | let with = 1 out field y = 1                                 |
+      | a parameter       | let g ok = 1 out field y = 1                                 | let g with = 1 out field y = 1                               |
+      | a binding         | out field y = let ok = 1 in 1                                | out field y = let with = 1 in 1                              |
+      | an object         | object ok = text("o") { v = 1 }                              | object with = text("o") { v = 1 }                            |
+      | a property        | object o = text("o") { ok = 1 }                              | object o = text("o") { with = 1 }                            |
+      | a kind argument   | using { ok } object o = image(ok) { v = 1 }                  | using { k } object o = image(with) { v = 1 }                  |
+      | a call kind       | object o = ok(1) { v = 1 }                                   | object o = with(1) { v = 1 }                                 |
+      | a WHEN target     | out field ok = 1 WHEN 1 { ok = 2 }                           | out field y = 1 WHEN 1 { with = 2 }                          |
+      | a dotted property | object o = text("o") { ok = 1 } out field y = o.ok           | object o = text("o") { v = 1 } out field y = o.with          |
+      | a call            | let ok = 1 out field y = ok()                                | let ok = 1 out field y = with()                              |
+      | an import         | import { ok } from "x" out field y = 1                       | import { with } from "x" out field y = 1                     |
 
   @DIAG-09
   Scenario Outline: a name is ASCII letters, digits and underscores, with no leading digit
@@ -549,14 +591,16 @@ Feature: Diagnostics — a bad program is refused, and the message says why
     Then compilation fails with "duplicate dynamic input `a`"
 
   @DIAG-16
-  Scenario: an imported name is unknown, because the compiler does not follow an import
+  Scenario: an imported function is callable
     Given the program:
       """
       import { spring } from "./lib/fn.moveby"
-      out field y = spring(1)
+      out field y = spring(3)
       """
     When the program is compiled
-    Then compilation fails with "unknown function `spring`"
+    And the program is initialised
+    And frame "f" is drawn
+    Then in frame "f", y is 9
 
   @DIAG-17
   Scenario: an import that nothing uses changes nothing

@@ -1,0 +1,4 @@
+dynamic { s }
+using { k }
+out field y = k + k
+WHEN s > 0 { y = k * 10 }

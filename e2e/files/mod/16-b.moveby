@@ -1,0 +1,3 @@
+let k = 20
+let f x = x + k
+out field b = f(1)

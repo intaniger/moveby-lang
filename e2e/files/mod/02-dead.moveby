@@ -1,0 +1,2 @@
+dynamic { k }
+let f x = if 0 then k else x

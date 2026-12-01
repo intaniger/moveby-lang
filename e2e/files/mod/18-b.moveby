@@ -1,0 +1,3 @@
+dynamic { position }
+out field b = 0
+WHEN position > 20 { b = delta position }

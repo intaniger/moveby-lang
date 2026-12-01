@@ -1,0 +1,3 @@
+using { hasOwnProperty }
+out field __proto__ = hasOwnProperty
+object constructor = text("c") { toString = 2 }

@@ -1,0 +1,3 @@
+object o = text("o") { v = 1 }
+let f x = x + o.v
+let plain x = x

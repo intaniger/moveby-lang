@@ -1,8 +1,9 @@
 // The deep-parse fallback: parse and compile on a thread whose stack is sized for it.
 //
 // `compileSource` catches the RangeError a too-deep program raises on the main thread and
-// hands the text here. This file is plain JavaScript on purpose: a worker thread loads it
-// before any TypeScript loader the parent registered can apply, so it sets up its own.
+// hands the loaded texts of the program here. This file is plain JavaScript on purpose: a
+// worker thread loads it before any TypeScript loader the parent registered can apply, so it
+// sets up its own.
 
 import { parentPort } from 'node:worker_threads';
 
@@ -18,11 +19,9 @@ try {
     api = await import('./index.js');
 }
 
-parentPort.on('message', async ({ text, uri }) => {
+parentPort.on('message', async (program) => {
     try {
-        const parsed = await api.parse(text, uri);
-        const result = parsed.ok ? api.compile(parsed.ast) : parsed;
-        parentPort.postMessage(result);
+        parentPort.postMessage(await api.compileLoaded(program));
     } catch (error) {
         parentPort.postMessage({
             ok: false,
@@ -34,6 +33,7 @@ parentPort.on('message', async ({ text, uri }) => {
                 },
             ],
             warnings: [],
+            links: [],
         });
     }
 });

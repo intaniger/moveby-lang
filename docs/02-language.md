@@ -23,7 +23,7 @@ describes the surface only. Part 3 describes what the compiler does with it.
 - [07 · Name resolution](#07--name-resolution)
 - [08 · Where the invariants live in the grammar](#08--where-the-invariants-live-in-the-grammar)
 - [09 · Terminals and comments](#09--terminals-and-comments)
-- [10 · What the grammar accepts and the compiler ignores](#10--what-the-grammar-accepts-and-the-compiler-ignores)
+- [10 · What the grammar accepts and what the host supplies](#10--what-the-grammar-accepts-and-what-the-host-supplies)
 
 ---
 
@@ -240,20 +240,100 @@ frame, each with its snapshot at 300, so every `delta` is `0` there. A reload re
 clock. And `delta` sits at the `Primary` level, so `1.5 * delta time` and `2delta time` are
 products, and a `let … in` inside a block value can hold one.
 
-### `import { … } from "<path>"`
+### `import` and `move` — a program of many files
+
+One program can be many files. `import` brings functions from a file. `move` puts a whole file
+into the program: its outputs become outputs of the program. Both disappear at compile time. The
+bytecode holds one flat program, and the runtime sees no file. `src/modules.ts`
+
+A library file holds functions:
 
 ```
-import { spring, lerp } from './lib/fn.moveby'
+// lib.moveby
+let ramp a b x = clamp((x - a) / (b - a), 0, 1)
 ```
 
-The grammar accepts this form. `src/moveby-lang.langium:107`
+A part declares every input it reads. `part.moveby`:
 
-**The compiler does not follow it.** See §10.
+```moveby-lang
+import { ramp } from "./lib.moveby"
+dynamic { position }
+using   { atlas { tree }, anchor }
+
+object board = image(atlas.tree) { z = anchor + 25, scale = ramp(anchor, anchor + 10, position) }
+```
+
+The root is the host's contract. It moves the part, and it says what each `using` input of the
+part is:
+
+```moveby-lang
+dynamic { position }
+using   { atlas { tree, oak }, start }
+
+let lane n = start + n * 120
+
+move "./part.moveby" as a with { atlas, anchor = lane(3) + 20 }
+
+out field a_far = a.board.z + 30
+```
+
+With `start = 0`, `atlas.tree = 8` and `position = 405` the frame is:
+
+```
+{ "a.board": { "$kind": 0, "$args": [8], "z": 405, "scale": 1 }, "a_far": 435 }
+```
+
+**`import`.**
+
+- `import { f, g as h } from "<path>"` brings `let` functions that the named file declares. `as`
+  renames one in the importing file. A name a file only imports is not one of its `let`s.
+- An imported function reads **no input and no output**, directly or through a call: nothing at
+  the call could supply them. Pass the value as a parameter.
+- An imported name joins the importing file's one namespace. It cannot take a builtin's or a
+  constant's name.
+- A function that an imported function calls comes with it, and the importing file cannot call
+  that helper.
+
+**`move`.**
+
+- `move "<path>" [as <name>] [with { … }]`. The outputs of the file take the place of the line, so
+  the order of a frame's keys follows the files as if they were written in line.
+- With `as a`, each key of the file gets `a.` before it: `a.board` is one key that holds one
+  object. The result stays two levels deep at any depth of `move`: `act.a.board`.
+- Without `as`, the keys stay. Two equal names are an error that names both files.
+- A file reads a child's output by its path (`a.board.z`). It reads no `let` and no input of the
+  child, and its `WHEN` cannot override a child's output.
+- Each file resolves its own names. A child never reads a name of its parent.
+- Every `dynamic` input of a moved file reads the root's input of the same path. The root
+  declares each one, and `with` cannot bind it.
+
+**`with`.** Each `using` input of a moved file gets its value from the `with` of its own `move`,
+and from nothing else. A `move` can leave `with` out only when the file declares no `using` input.
+
+| binding | gives |
+|---------|-------|
+| `anchor` | this file's `using anchor`, passed by name |
+| `anchor = start + 75` | the value of the expression |
+| `atlas` | each leaf of the group the moved file declares, from this file's `atlas` |
+| `atlas = forest` | the same leaves, from this file's group `forest` |
+| `atlas.tree = oak` | one leaf |
+
+- A value reads literals, this file's `using` inputs and `let` functions that read no `dynamic`.
+  It is fixed at init, so it reads no output either.
+- A group value must hold each leaf the moved file declares. It may hold more.
+- A name that the `move` leaves out is an error at the `move` line. So is a name that the moved
+  file does not declare, and an input given twice.
+- A middle file that passes a value declares it, also when it does not read it.
+
+**The host reads the files.** The compiler opens nothing: `compileSource(text, uri, { resolve })`
+calls `resolve(path, importer)` for each file the program names, and takes the text or a promise
+of it. A path is relative to the file that writes it. A cycle of files is an error.
 
 ### Reserved words
 
 `dynamic`, `using`, `out`, `field`, `object`, `WHEN`, `let`, `in`, `if`, `then`,
-`else`, `import`, `from`, `interpolate`, `delta`. No program can use one of them as a name.
+`else`, `import`, `from`, `as`, `move`, `with`, `interpolate`, `delta`. No program can use one of
+them as a name.
 `WHEN` keeps the owner's
 capital spelling; the other keywords are lowercase.
 
@@ -285,6 +365,12 @@ program against its own rules: `kinds`, `dynamic`, `using`, one entry per output
 type, kind, property names and `file:line`, and one entry per `delta` block as
 `{ index, at }` in file order — the map from a `snapshots()` entry's `index` to the
 block's line. `src/compile.ts:623`
+
+A program of many files gives the same shape. A key behind a named move holds dots (`a.board`),
+`file:line` names the file that declares the output, and a block of a named instance also says
+which (`{ index, at, instance }`). A kind argument that names a `using` leaf of a moved file is
+listed as what it is bound to: the root's leaf (`{ using }`), a literal, or `{ computed }` when
+its `with` sets an expression, whose value only `$args` holds.
 
 ---
 
@@ -646,6 +732,11 @@ A **dotted** name `tree_1.z` always names the object's property, in every scope.
 A **`WHEN`** condition and value sit outside every object block, so step 2 never applies there.
 A sibling is written dotted.
 
+The outputs a `move` brings are in the top-level namespace too. Without `as`, each keeps its
+name. With `as`, the move's name is the top-level name, and a path through it names one output
+(`act.a.board.z`). The names of moves and the names of outputs share the one namespace, so a path
+has one reading.
+
 ---
 
 ## 08 · Where the invariants live in the grammar
@@ -690,7 +781,7 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:182
 |----------|-----------------|-------------------------------------|
 | `NUMBER` | `0`, `1`, `3.14`, `220.788` | No sign, no exponent. `-5` is unary minus applied to `5`. `1e6` does not parse — write `1000000`. |
 | `ID` | `s`, `_clock`, `phase2` | No leading digit, and no `$` — which is why no property can collide with `$kind` or `$args`. A leading underscore is allowed and carries no special meaning. |
-| `STRING` | Either quote style | Used by `import`, which the compiler ignores (§10), and by a call kind's arguments. |
+| `STRING` | Either quote style | Used by an `import`'s path, and by a call kind's arguments. |
 
 > ### `1e6` parses, and it does not mean a million
 >
@@ -716,26 +807,20 @@ terminal STRING:            /"[^"]*"|'[^']*'/    src/moveby-lang.langium:182
 > in full: `1000000` parses and gives the expected value. Part 9 lists an exponent form as a
 > to-do item.
 
-## 10 · What the grammar accepts and the compiler ignores
+## 10 · What the grammar accepts and what the host supplies
 
-One form parses and then does nothing.
+A program that names a file asks the host for it.
 
 ```moveby-lang
 import { spring, lerp } from './lib/fn.moveby'
 out field value = 1
 ```
 
-`src/moveby-lang.langium:107` defines `ImportDecl`. The compiler's collect stage never reads it,
-and the imported names are then **unknown names**:
-
-```
-unknown function `spring`
-```
-
-**For a new joiner:** this is the first trap you will hit. The message does not say the import was
-ignored. It says the name is unknown, which is true but not the cause.
-
-Part 9 lists multi-file resolution as a to-do item with its design question attached.
+The compiler follows each `import` and `move` (§02), and each file comes from the host:
+`compileSource(text, uri, { resolve })`. A compile with no resolver, or a resolver that returns
+nothing, is a diagnostic that names the path. A file the program names is checked like the root:
+a duplicate in it, or an unknown name in it, is a diagnostic of the program, with the file's name
+in it.
 
 ---
 

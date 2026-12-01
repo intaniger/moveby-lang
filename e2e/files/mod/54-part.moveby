@@ -1,0 +1,6 @@
+import { ramp } from "./54-lib.moveby"
+dynamic { s }
+using { from_here }
+let half = ramp(0, 10, s) / 2
+object o = text("o") { v = half + from_here, w = v * 2 }
+WHEN s > 5 { o.w = 0 }

@@ -1,0 +1,4 @@
+import { ramp } from "./53-lib.moveby"
+dynamic { position }
+using { atlas { tree, oak }, anchor }
+object board = image(atlas.tree) { x = 0, y = 0, z = anchor + 25, scale = ramp(anchor, anchor + 10, position) }

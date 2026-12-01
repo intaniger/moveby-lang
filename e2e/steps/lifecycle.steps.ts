@@ -11,14 +11,17 @@ import { readInputs, toStateRecord, toUsingValues } from '../support/inputs.js';
 import type { MovebyWorld } from '../support/world.js';
 
 const EXAMPLES = new URL('../../examples/', import.meta.url);
+// A program of a scenario is read as `input.moveby` in this directory, so the files it
+// names are the ones here.
+const PROGRAM = new URL('../files/input.moveby', import.meta.url);
 
 /**
- * @does Takes the doc string as the program text.
+ * @does Takes the doc string as the program text. A path in it names a file of `e2e/files/`.
  * @reads -
  * @writes source
  */
 Given('the program:', function (this: MovebyWorld, text: string) {
-    this.setSource(text);
+    this.setSource(text, PROGRAM);
 });
 
 /**
@@ -27,7 +30,8 @@ Given('the program:', function (this: MovebyWorld, text: string) {
  * @writes source
  */
 Given('the example {string}', async function (this: MovebyWorld, name: string) {
-    this.setSource(await readFile(new URL(`${name}.moveby`, EXAMPLES), 'utf8'));
+    const base = new URL(`${name}.moveby`, EXAMPLES);
+    this.setSource(await readFile(base, 'utf8'), base);
 });
 
 /**
@@ -37,7 +41,12 @@ Given('the example {string}', async function (this: MovebyWorld, name: string) {
  */
 // No `catch`: the compiler returns diagnostics, so a throw is a compiler bug and fails here.
 When('the program is compiled', async function (this: MovebyWorld) {
-    const result = await compileSource(this.requireSource());
+    const { text, base } = this.requireSource();
+    // The host's resolver, over the disk. A file that is not there throws, and the compiler
+    // turns that into a diagnostic.
+    const result = await compileSource(text, base.href, {
+        resolve: (path, importer) => readFile(new URL(path, importer), 'utf8'),
+    });
     if (result.ok) {
         this.setCompiled({ bytecode: result.bytecode, manifest: result.manifest });
     } else {

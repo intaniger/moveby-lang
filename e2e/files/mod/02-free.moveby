@@ -1,0 +1,3 @@
+dynamic { k }
+let f k = k + 1
+let g x = let k = x in k * 2

@@ -21,20 +21,26 @@ export interface Compiled {
     manifest: Manifest;
 }
 
+/** A program text, and the file it is read as: its paths are relative to `base`. */
+export interface Source {
+    text: string;
+    base: URL;
+}
+
 export type Failure =
     | { stage: 'compilation'; diagnostics: Diagnostic[]; asserted: boolean }
     | { stage: 'initialisation'; error: InitError; asserted: boolean };
 
 export class MovebyWorld extends World {
-    private source: string | undefined;
+    private source: Source | undefined;
     private compiled: Compiled | undefined;
     private instance: Instance | undefined;
     private failure: Failure | undefined;
     private readonly frames = new Map<string, DrawResult>();
 
     /** A new program text. Whatever came from the old text is gone. */
-    setSource(text: string): void {
-        this.source = text;
+    setSource(text: string, base: URL): void {
+        this.source = { text, base };
         this.compiled = undefined;
         this.instance = undefined;
     }
@@ -64,7 +70,7 @@ export class MovebyWorld extends World {
         this.frames.set(name, frame);
     }
 
-    requireSource(): string {
+    requireSource(): Source {
         if (this.source === undefined) {
             throw new Error('no program: add `Given the program:` or `Given the example "<name>"`');
         }

@@ -1,0 +1,2 @@
+import { f } from "./08-a.moveby"
+let g = f

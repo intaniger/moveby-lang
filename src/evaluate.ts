@@ -425,6 +425,7 @@ export function buildFrame(
     outputs: readonly FrameOutput[],
     input: ArrayLike<number>,
     leaf: (index: number) => number,
+    computed?: (func: number) => number,
 ): DrawResult {
     const result: DrawResult = {};
     let i = 0;
@@ -439,9 +440,13 @@ export function buildFrame(
             // instruction produce these — the language cannot read them, because no
             // identifier can spell a `$`.
             record.$kind = out.kind.id;
-            record.$args = out.kind.args.map((a) =>
-                a.kind === 'literal' ? (typeof a.value === 'number' ? f32(a.value) : a.value) : f32(input[a.slot]),
-            );
+            record.$args = out.kind.args.map((a) => {
+                if (a.kind === 'literal') return typeof a.value === 'number' ? f32(a.value) : a.value;
+                if (a.kind === 'using') return f32(input[a.slot]);
+                // A `with` expression a kind names. `loadWasm` never passes one: its module
+                // holds the value in memory, as a `using` argument.
+                return computed!(a.func);
+            });
             for (const p of out.properties) {
                 setKey(record, p.name, leaf(i++));
             }
@@ -469,11 +474,18 @@ function runFrame(
         else for (const p of out.properties) funcOf.push(p.func);
     }
     let leaf = 0;
-    return buildFrame(bytecode.outputs, input, () => {
-        const func = funcOf[leaf];
-        const i = leaf++;
-        return take(i, () => runLeaf(bytecode, bytecode.funcs[func].entry, input, memo, counts));
-    });
+    return buildFrame(
+        bytecode.outputs,
+        input,
+        () => {
+            const func = funcOf[leaf];
+            const i = leaf++;
+            return take(i, () => runLeaf(bytecode, bytecode.funcs[func].entry, input, memo, counts));
+        },
+        // A computed kind argument reads only using slots and constants, so it shares no
+        // memo with the frame and counts nothing.
+        (func) => runLeaf(bytecode, bytecode.funcs[func].entry, input, new Map(), undefined),
+    );
 }
 
 /**

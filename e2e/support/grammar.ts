@@ -61,9 +61,11 @@ defineParameterType({
     transformer: (text: string) => parseF32(text),
 });
 
+// A key of a named `move` holds dots, so a path is any chain of names, and may end in
+// `$kind` or `$args`.
 defineParameterType({
     name: 'path',
-    regexp: new RegExp(`${NAME}(?:\\.(?:\\$kind|\\$args|${NAME}))?`),
+    regexp: new RegExp(`${NAME}(?:\\.${NAME})*(?:\\.(?:\\$kind|\\$args))?`),
     transformer: (text: string) => text,
 });
 

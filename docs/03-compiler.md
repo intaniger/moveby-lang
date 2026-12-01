@@ -92,6 +92,25 @@ needs only names, and a cycle makes every later diagnostic noise.
 
 Gather what the later stages index by. `src/compile.ts:123`
 
+**A program of many files** is joined here, before any name resolves. The front end loads every
+file first (`src/index.ts`, `loadProgram`): it finds the paths in each text's tokens, so no
+parse can overflow before the texts are in hand. The compiler then reads no file.
+
+```
+texts ─► parse ─► file graph ─► facts, per file ─► instances ─► one view per instance
+                  missing path,  the checks of      the root, one   dynamic by name,
+                  file cycle     this section       per move        using from `with`
+```
+
+- `src/modules.ts` holds the file graph and the expansion of `move` into instances. Outputs and
+  `WHEN` blocks expand in place of the `move` line, so output order and the `delta` block index
+  are those of one flat file.
+- Each instance resolves its own names in its own view. A moved file's `let` becomes a function
+  per instance. An imported function reads nothing, so one copy serves every importer.
+- A `with` value that is a literal is a constant, one that names a `using` input is that input,
+  and any other is a hidden function with no parameter. No instruction is new.
+- Stages 3 to 6 run once over the combined program.
+
 ```
 dynamicFields  : string[]              declaration order = wire order
 byName       : Map<string, FunDecl>  every top-level function

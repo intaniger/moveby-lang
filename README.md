@@ -13,6 +13,11 @@ collections, and no effects. A
 frame depend on the frames drawn before it — the instance holds that one snapshot table, and
 everything else stays a pure function of its inputs.
 
+One program can be many files. `import` brings functions from a file, and `move` puts a file's
+outputs into the program, under a name with `as` and with its `using` inputs given by `with`.
+Both disappear at compile time, and the host reads the files
+(`compileSource(text, uri, { resolve })`). Part 2 §02 states the rules.
+
 ```moveby-lang
 dynamic { position }
 using { tree, road_width }
@@ -196,10 +201,13 @@ this contract, which the module cannot enforce because it never traps:
 
 - Call `$init` once, with the using inputs in the table's order, before the first `$fill`.
   If not, every using input reads as `0`.
+- A kind argument tagged `0x02` names a memory word: the `f32` at byte `4·slot`. Read it after
+  `$init`. It is a using slot, or a word that `$init` computed for a `with` expression, so do not
+  look it up in your own list of using values.
 - Call `$fill` once per frame, with the dynamic inputs in the table's order, as `f32`. Then read
   each value from `out[]`.
-- Do not write into `out[]`, the memo or the math tables. A write there changes later values
-  with no error. Read `out[]` only.
+- Do not write into `out[]`, the computed kind arguments, the memo or the math tables. A write
+  there changes later values with no error. Read `out[]` and the words a kind argument names.
 - Give the module enough stack. `toWasm` refuses a program whose costliest call path is over
   half the stack Node gives a module. That bound is measured on Node only: an engine with a
   smaller stack, often JavaScriptCore, can still trap during a frame.
@@ -236,6 +244,4 @@ Three things follow from that, in order:
    record written into linear memory once per call.
 3. **A CLI** to compile a `.moveby` file to that format.
 
-Not started, and not needed to evaluate the design: no language server, no editor extension,
-no `import` resolution across files (the grammar parses `import`, the compiler does not yet
-follow it).
+Not started, and not needed to evaluate the design: no language server.

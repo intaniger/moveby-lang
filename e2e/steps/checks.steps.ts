@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
 import { isAbout, isExactly, isSame, show } from '../support/compare.js';
 import type { Literal, Written } from '../support/grammar.js';
-import { read } from '../support/path.js';
+import { read, splitPath } from '../support/path.js';
 import type { MovebyWorld } from '../support/world.js';
 
 /** The value at `path`. A path that the frame does not hold fails the step. */
@@ -84,11 +84,11 @@ Then(
     'in frame {string}, {path} is absent',
     function (this: MovebyWorld, frame: string, path: string) {
         const record = this.requireFrame(frame);
-        const [head, key] = path.split('.');
-        if (key !== undefined) {
+        const found = read(record, path);
+        const { head, key } = splitPath(path);
+        if (!found.found && key !== undefined) {
             assert.ok(read(record, head).found, `no object \`${head}\` in frame "${frame}"`);
         }
-        const found = read(record, path);
         assert.ok(!found.found, `${path} is present: ${found.found ? show(found.value) : ''}`);
     },
 );
