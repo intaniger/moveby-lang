@@ -82,6 +82,53 @@ reviewer first read it as an open fork (T10). `$args`'s value is settled by the 
 value bound at init") and `nested-inputs`, so the build went on; the manifest shape and the host
 table's `0x02` reach are CASES owner questions 14 and 15, reported to the owner in the thread.
 | [retire-runtime](retire-runtime.md) | `implemented` | 13 | 10 of 10 | nested-inputs (met: `7ae59ae`); wasm-backend (rewrites its §10 text) | ph1–3 `P` (new `src/verify.ts`; id added to §10 at ph9) `T`, ph1 also `package.json`; ph4 `W` `T` `A` (new step + scenarios); ph5 `P` `W` `F` (`src/evaluate.ts`, `src/index.ts`) `T`; ph6 `F` `A` `T`; ph7 `A` `T`; ph8 deletes `R` `V` `E` `D` + `package.json` `.gitignore` + comments in `F` `C` `W` `T` `A`; ph9 `CLAUDE.md` §10 + `wasm-backend.md` `fold.md` `modules.md` `nested-inputs.md` `instance-memory.md` + their board write-sets + memory; ph10 `docs/**` + `README.md` | ph1: in `branch()` of `test/verify.test.ts`, the scan meets `Push 2` at index 4 right after `Jump 5` — where does the height it continues with come from, and what would one running total carry into index 5? · ph2: block 0's condition calls a helper that reads the snapshot slot of block 1 — which functions does the order check read for block 0, and which line of `checkBlocks` refuses? · ph3: in `dynamic { a, b }`, `y = a + b` states `reads: [1]` and leaves out slot 0 (`a`) — in a run of `draw` where only `a` changes, which frame shows the stale `y`, and which rule of the verifier now refuses it? · ph4: a program has `dynamic { a0 … a1000 }` — which function of the module takes those 1,001 values as parameters, which diagnostic does `toWasm` give, and what does `init` of `src/evaluate.ts` give for the same bytecode? · ph5: a host calls `init` on a program whose function 0 ends `Push 1; Jump 0; Ret` — what did the call give before this phase, what does it give now, and which line of `src/evaluate.ts` decides? · ph6: after this phase, which public call can still meet a flat record that is too short, and what does `draw` give when the host leaves one dynamic value out? · ph7: the map drops `rejects_a_stack_overflow` — which error did Rust give for 33 live values, and which scenario of the suite would the same limit refuse today? · ph8: after this phase, a new instruction is added to `Op` in `src/compile.ts` and to no other file — which command of `npm run check` fails first, and on which line? · ph9: a new instruction `Floor` arrives — name the four surfaces it touches, and the check of `npm run check` that tells you first when `src/verify.ts` misses it. · ph10: a reader asks why a `.wasm` file from an unknown source is not safe to run, although the repository has a verifier — name the section of the handbook that answers, and the one sentence of it that does. |
+| [math-stackify](math-stackify.md) | `implemented` | 15 | 1 of 1 | — | `W` (`src/wasm.ts`: new `stackify`, the `encodeMath` call + its comment) `T` (`test/wasm.test.ts` `wasm: stackify`; `test/fixtures/example-module-digests.json` re-recorded, 5 of 6 change; the comments at `test/compile.test.ts:533`, `:624`; `test/proofs/math-exhaustive.mts` sample mode + its result file replaced) `A` (`e2e/CASES.md` MATH-04 amended, MATH-10 new, MATH-08 states the sample) · `CLAUDE.md` §10 Numbers. `src/math.ts` does not change | ph1: a list writes `t` from an expression that reads `v`, then writes `v` a second time, then reads `t` once — which condition keeps `t` in a local, and what does the module return for `t` if the pass moves it anyway? |
+
+`math-stackify`: **Executive order 2026-12-06 (R8):** "build math-stackify.md. Do EVERY phase in
+one continuous run. Then do the VERIFICATION STAGE." T3+T4 compressed, standing deferral over
+the one phase, then the verification stage. Pre-flight: OQ = ∅ passes (OQ1 answered and folded
+2026-12-06, option (c), the sample). No live collision: the only colliding plans
+(`publish-package`, `instance-memory`) are `proposed`, and no plan is mid-phase. Baseline
+`npm run check` green on Node 22.18.0 (mise shim) before any edit: 512 TS + 1734 scenarios ×2
+backends + 539 rows (412 covered) + 43 expected failures + 16 vocabulary. Measured before the
+rewrite: `mathModule` of sinf 12,190, cosf 12,190, expf 1,472, powf 5,114, modf 1,512 bytes.
+`proposed → in-progress:1`. No commit ordered. `src/math.ts` does not change.
+Phase 1 built: `stackify` in `src/wasm.ts` (the six-condition rule, the pre-order place scan
+for condition 4, the forward walk with a pending-expression map and per-arm write scopes, the
+dead-local deletion and renumbering), `encodeMath` calls it first and its comment states the
+rule; `wasm: stackify` in `test/wasm.test.ts` (10 tests: the move, one hand-built list per
+condition, 20,000 seeded patterns per function, the size ceilings); the digests re-recorded
+(`delta.moveby` identical, the other five changed) with a math-stackify line in both digest
+tests' comments; `math-exhaustive.mts` sample mode (stride argument, specials always) with the
+Node requirement in its header; CASES MATH-04 reworded, MATH-08 the sample, MATH-10 new;
+`CLAUDE.md` §10 Numbers amended. Measured: mathModule sinf/cosf 12,190 → 6,135, expf
+1,472 → 1,204, powf 5,114 → 2,668, modf 1,512 → 1,512. Negative controls: the old digests
+red (2 tests); conditions 2 to 6 removed in turn, each matching test red (condition 6 by
+three mutants), condition 3 also red on the real lists' bits; wrong values in the locals
+check, the bits oracle and the size ceiling, each red; the proof driver's comparison
+sabotaged, differences reported with the offending patterns, then clean. Gate:
+`npx vitest run test/wasm.test.ts -t "wasm: stackify"` 10/10, then `npm run check` green on
+Node 22.18.0 (522 TS + 1734 scenarios ×2 + 540 rows (412 covered) + 43 expected failures +
+16 vocabulary). `verified:1` on the test gate alone (deferral), the question booked in `D`.
+One test-design finding, folded in: the first condition-5 list was also refused by condition
+6, so the arm now leaves a value that does not read the written local. The sample run
+follows, with `src/wasm.ts` final, on Node 22.23.5 (the 2026-12-01 full run's node: the
+driver's workers cannot resolve TypeScript on 22.18.0 — D24, filed). The verification stage
+follows.
+The sample ran on the final `src/wasm.ts` (the first launch was killed by a 10-minute shell
+timeout one slice short, and restarted whole): every special pattern and every 64th of the
+rest, 100,139,008 inputs per function, **0 differences**, 0.16 h — the result file replaced,
+and nothing in `src/wasm.ts` or `src/math.ts` changed after it.
+**Verification stage, 2026-12-06 (T7):** the METHODOLOGY §1→§7 walk, rows first. MATH-04
+reworded ("the same operations on the same operands"), MATH-08 the sample with its measured
+coverage, MATH-10 new (`n/a`, naming `wasm: stackify`); no new scenario — all three rows are
+`n/a`, the vocabulary holds at 16; the §3 matrix walk per surface (`W`, `T`, `A`, §10) found
+no missing case; the traceability table maps each plan Requirement to its rows; no new gap;
+defect D24 filed (the proof driver's Node requirement, no scenario can reach it); owner
+question 17 (four stale doc lines outside the write-set: `README.md`, `docs/07`, `docs/06`,
+`docs/04`'s `Pow` row); negative controls as above, recorded in the derivation note.
+`implemented` (T7). **T8, then T9, wait on the owner: one question in `D`.** No commit
+ordered.
 
 `retire-runtime`: **Executive order 2026-12-01 (R8):** T3+T4 compressed, standing deferral over
 every phase, then the verification stage. Pre-flight: OQ = ∅ passes; no live collision (no other
@@ -645,6 +692,15 @@ rows in `e2e/CASES.md` + scenarios (surface `A`); `e2e/features/examples.feature
 `not @bug` back (dropped in `ecca4c7`). No `src/` change.
 
 ### Known defects, no plan written yet
+
+**D24, found 2026-12-06 by the `math-stackify` sample run; a fault of the `wasm-backend` proof
+driver.** The worker threads of `test/proofs/math-exhaustive.mts` cannot resolve
+`'../../src/math.js'` on Node 22.18.0 (the mise pin): tsx's TypeScript resolution does not reach
+`node:worker_threads` workers there, so every slice errors with `Cannot find module
+'…/src/math.js'`. Measured: 22.18.0 fails, 22.23.5 and 24.11.1 work (the 2026-12-01 full 2^32
+run used 22.23.5). The script's header states the requirement. No `@bug` scenario: no step or
+vitest test runs the proof driver. A repair is a driver change (workers that resolve under any
+Node ≥ 22, or bytes passed in), not a language change.
 
 **D21, found 2026-12-01 by the user-guide work; the package layout.** `import('moveby-lang')`
 fails with `ERR_MODULE_NOT_FOUND`: `package.json` `main` and `exports` name `out/index.js`, and
