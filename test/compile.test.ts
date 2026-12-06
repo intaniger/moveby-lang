@@ -535,6 +535,8 @@ describe('rename: keywords', () => {
         // nested-inputs phase-2 boundary: the kind entry became a call with a number, and
         // the host table's format version moved to 2 (the plan's breaking change). From
         // here the bytes are a regression pin, not the rename's identity claim.
+        // Re-recorded for math-stackify: the module's math functions are now encoded in
+        // stack form (`stackify`), so the five modules that hold math changed.
         const digests = JSON.parse(
             await readFile(new URL('./fixtures/example-module-digests.json', import.meta.url), 'utf8'),
         ) as Record<string, string>;
@@ -621,7 +623,8 @@ describe('rename: api', () => {
 
     test('every example gives the same module bytes as at the kinds-as-calls boundary', async () => {
         // The digests were re-recorded at the nested-inputs phase-2 boundary (the host
-        // table's format moved to 2). They pin the bytes from here on.
+        // table's format moved to 2). They pin the bytes from here on. Re-recorded for
+        // math-stackify: the module's math is encoded in stack form.
         const digests = JSON.parse(
             await readFile(new URL('./fixtures/example-module-digests.json', import.meta.url), 'utf8'),
         ) as Record<string, string>;

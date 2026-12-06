@@ -1400,12 +1400,13 @@ found and stated; NC4, the manifest's `main` pointed back at the unbundled entry
 | MATH-01 | `sin` and `cos` of a huge argument: `1e30`, the largest `f32`, the first input of the large path (`421657440`), an input that recomputes with one more term of 2/π, one of the 28 that recompute with two | the sine and cosine of the `f32` input. The definition is musl's (`CLAUDE.md` §10, Numbers), whose reduction is exact; oracle `Math.sin`, `Math.cos` in f64, rounded once; `is about` (a transcendental) | math.feature |
 | MATH-02 | `exp` at the edges of the `f32` range: a large finite result, the overflow, a small normal, the smallest subnormal, the underflow | `e^x` rounded once to `f32`; oracle `Math.exp` in f64. Infinity and `0` are settled by the range alone, so `is`. `exp(-103)` is the oracle's correctly rounded `2^-149`, 0.32 units from the true value, also `is`: `is about` cannot state a subnormal tolerance | math.feature |
 | MATH-03 | `^` off its exact cells, near the top of the `f32` range, at the overflow and the underflow | `a^b` rounded once to `f32`; oracle `Math.pow` in f64. The exact cells are OP-01 and OP-07 | math.feature |
-| MATH-04 | `sin`, `cos`, `exp` and `^` give the same bits in `evaluate` and in the module | the same bits, or both NaN: one list of exact steps on both sides (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `sin, cos, exp and pow agree with evaluate bit for bit` |
+| MATH-04 | `sin`, `cos`, `exp` and `^` give the same bits in `evaluate` and in the module | the same bits, or both NaN: the same operations on the same operands on both sides — the module runs the list in stack form (`stackify` in `src/wasm.ts`, math-stackify) | n/a: no sentence runs the module. `test/wasm.test.ts`, `sin, cos, exp and pow agree with evaluate bit for bit` |
 | MATH-05 | each operation of the list gives the IEEE 754 bits, in the interpreter and in the module; the list calls no `Math` function but `fround`, `floor`, `trunc` and `sqrt` | the bits IEEE 754 defines for each operation; a source scan finds no other `Math` call (plan Requirements) | n/a: no sentence reads the list. `test/compile.test.ts`, `math: the definition`; `test/wasm.test.ts`, `each operation of the list gives the same bits in wasm as in the interpreter` |
 | MATH-06 | each function stays under one unit in the last place, over 100,000 seeded samples in every binade | at most one ulp against `Math.*` in f64 (plan, phase 7) | n/a: a measurement, not a value. `test/compile.test.ts`, `math: the definition`. Measured 2026-12-01: sin 0.5009, cos 0.5008, exp 0.5007, pow 0.5019 ulps |
 | MATH-07 | the reduction equals musl's `__rem_pio2_large` on every input of the large path, 834,072,613 of them, the 167,772,586 that recompute included | the same quadrant and the same remainder bits (plan, phase 7) | n/a: outside the gate, about 12 minutes. `test/proofs/rem-pio2-list.mts`: 0 differences, 2026-12-01 |
-| MATH-08 | every `f32` input of `sin`, `cos` and `exp`, 2^32 each, through the interpreter and the module | 0 differences (plan, phase 8) | n/a: outside the gate, about 50 core-hours. `test/proofs/math-exhaustive.mts`: 0 differences, 2026-12-01 |
+| MATH-08 | the `f32` inputs of `sin`, `cos` and `exp`, through the interpreter and through the module on the list in stack form: every pattern with an exponent field of 0 or 255 — the zeros, the subnormals, the infinities, the NaNs — and every 64th pattern of the rest | 0 differences (math-stackify, Decision 5, the owner's pick of OQ1 (c)). The sample is a check, not a proof: a fault on a pattern between its samples can ship. The full 2^32 run on the plain encoding, 2026-12-01, gave 0 differences; the full mode of the script stays, so a later run can close the gap | n/a: outside the gate, about 12 minutes on 6 workers. `test/proofs/math-exhaustive.mts` with its stride argument: 0 differences, 2026-12-06, on Node 22.23.5 — 100,139,008 inputs per function (33,554,432 specials + 66,584,576 strided), 0.16 h; the workers need a Node whose tsx resolution reaches them (22.18.0 fails, D24) |
 | MATH-09 | `%` gives the bits of `evaluate` in the module, over the pair classes of OP-10 and seeded pairs in every binade | the same bits: the truncated remainder is exact (plan, Why the tests may use exact equality) | n/a: no sentence runs the module. `test/wasm.test.ts`, `% agrees with evaluate bit for bit`. The value itself is OP-10 |
+| MATH-10 | the module's math in stack form: a value the list writes once with `local.set` and reads once moves to its read when the six conditions hold, and each local that no op names leaves the declarations; `sinf`, `cosf` and `powf` shrink, no math function grows | the same operations on the same operands, so the same bits as the unchanged list (math-stackify, Architecture, "Why the bits do not change"); the size ceilings are the plan's Requirements | n/a: no sentence reads a module's bytes or its locals. `test/wasm.test.ts`, `wasm: stackify`: one hand-built list per condition of the rule, 20,000 seeded patterns per function, and the size ceilings |
 | WASM-01 | every example over 400 samples, and every scenario program of `delta.feature` and `memo.feature` over its own frames, through the module | the oracle's frames, bit for bit: `evaluate`, or a fresh `init().draw` for `delta` (plan Requirements) | n/a: no sentence compares the module with its oracle. The wasm run checks each scenario's own values on the module. `test/wasm.test.ts`, `every example agrees with its oracle on 400 samples`, `wasm: delta`, `wasm: skip unchanged leaves` |
 | WASM-02 | an output named `fill`, `init`, `reset` or `memory`; no output name among the exports | compiles, validates and draws (plan Requirements) | n/a: no sentence runs the module. `test/wasm.test.ts`, `wasm: fields and arithmetic` |
 | WASM-03 | a short record; a missing using input | the `evaluate` message; `InitError` with code `using_missing` (commitment 8) | n/a: the steps always send every dynamic input, so no sentence draws a short record. On the wasm run, IN-05 and IN-06 reach the module's `using_missing`. `test/wasm.test.ts`, `wasm: dynamic inputs and branches`, `wasm: using inputs and objects` |
@@ -1523,6 +1524,91 @@ below `engines` (`>=22`): `Object.groupBy` is missing and Langium fails to const
 tests went red before Node 22 was selected. A `parse` that overflows leaves the shared parser
 broken for the next compile in the same process (D10, GAP-02), seen again here. The `README.md`
 Status section still says that nothing delivers bytecode to a host.
+
+**The math-stackify walk (2026-12-06).** By `METHODOLOGY.md` §1→§7, for
+`.claude/tasks/math-stackify.md`, after its one phase. The plan rewrites the math lists into
+stack form inside the encoder (`stackify` in `src/wasm.ts`); `src/math.ts` does not change.
+
+**Sources (§1).** MATH-04's rule is `CLAUDE.md` §10, Numbers, which this plan amended to "the
+same operations on the same operands" — the owner approved that text with the plan. MATH-08's
+coverage is the owner's OQ1 (c) ruling of 2026-12-06: every special pattern and every 64th
+pattern of the rest. MATH-10's expectation is the plan's Architecture, "Why the bits do not
+change", and its Requirements. No expected value comes from a run of the code under test: the
+module's bits are compared with the interpreter's, never pinned from the module.
+
+**The four tables (§2).** No form card: the plan adds no language form and no grammar rule; the
+surface it touches is the encoder. The stage order, the lifecycle table and the name-resolution
+tables do not change: no stage, state or name is added or moved.
+
+**The matrix (§3), per surface the plan touched.** `W`, the encoder: no sentence runs the
+module, so every case is an `n/a` row that names its vitest test — MATH-10 is new, and MATH-04
+now says "the same operations on the same operands" where it said "one list of exact steps".
+§3.1 numbers: the specials and every binade through the rewrite are MATH-04's vitest test
+(4,000 binade values, 14 specials, every special pair for `^`), and MATH-09's for `%`; the range
+edges are MATH-02 and MATH-03, unchanged and green on the rewritten module; the huge arguments
+are MATH-01. §3.5 size: the module's own limits (WASM-12..16) do not move, and the shrink the
+plan buys is MATH-10's size ceiling. §3.11 applies: the module and `evaluate` are two evaluators
+of one result, and `test/wasm.test.ts` owns their comparison (MATH-04, MATH-09, MATH-10). `T`,
+the tests: no scenario reaches them; MATH-10 names the `wasm: stackify` block. `A` and
+`CLAUDE.md` §10: the amended Numbers sentence is the source MATH-04 cites.
+
+**Traceability (§7).** Each Requirement of the plan, and the rows that prove it:
+
+| Requirement | rows |
+|-------------|------|
+| `encodeMath` encodes `stackify(fn)`; `mathModule` and `toWasm` both go through it | MATH-10; `test/compile.test.ts`, the re-recorded digests |
+| a value written once with `local.set` and read once moves when the six conditions hold; in every other case it stays a local | MATH-10 (one hand-built list per condition) |
+| each local that no op names leaves the declarations | MATH-10 |
+| `sin`, `cos`, `exp`, `^` and `%` give the bits of `evaluate` in the module, with no test edit | MATH-04, MATH-09; MATH-05, MATH-07 hold on the unchanged list |
+| each hand-built list of Phase 1 gives the bits of `runMath` | MATH-10 |
+| every example gives the same values on both paths | WASM-01 |
+| the sample run gives 0 differences, and the result file and MATH-08 state the coverage | MATH-08 |
+| `src/math.ts` does not change | MATH-05, MATH-07 (the interpreter's side is the unchanged list) |
+| no module holds a `loop`, an import or a `memory.grow` | WASM-05 |
+| `mathModule(SINF)` and `mathModule(COSF)` at most 7,000 bytes, `POWF` at most 3,200, no math module grows | MATH-10 |
+| the depth bound changes no line | WASM-04; the RFC's Constraints state why the bound describes the emitted code |
+| `src/wasm.ts` adds no package | WASM-05 |
+
+No new scenario: all three rows are `n/a`, and the vocabulary holds at 16 sentences. The suite
+ran unchanged at 1734 scenarios on both backends — the rewritten module moved no pinned value.
+
+**Gaps.** None new. The patterns between the sample's strides are MATH-08's stated cost, the
+owner's pick (OQ1 (c)); the full mode of the script stays, so a later run can close the gap.
+
+**Defects.** None found by the new rows. **D24** was found by running the sample itself: the
+worker threads of `test/proofs/math-exhaustive.mts` cannot resolve the TypeScript imports on
+Node 22.18.0 (tsx's resolution does not reach them), while 22.23.5 and 24.11.1 work. The
+script's header states this; the sample and the smoke ran on 22.23.5, the node of the 2026-12-01
+full run. No `@bug` scenario: no step or vitest test runs the proof driver.
+
+**Disagreements.** Four doc lines still state the mechanism this plan amended in `CLAUDE.md` §10
+only: `README.md` ("run one list of exact operations from `src/math.ts` on both"),
+`docs/07-testing.md` ("run one list of exact steps … on both"), `docs/06-runtime.md` ("`evaluate`
+runs that list, and `toWasm` encodes it into the module"), and `docs/04-bytecode.md`'s `Pow` row
+(the same). The bits claim is true; the mechanism claim is stale: the module now runs the list in
+stack form. The docs are outside this plan's write-set, so the rewording is owner question 17.
+
+**Negative controls, each run and reverted.** The digest re-pin: the old digests against the new
+modules, 2 tests red at `interpolate.moveby`. The rule's conditions, each removed in turn:
+condition 2 (`local.tee` movable) → the `tee` test red; condition 3 (a second read allowed) →
+the read-twice test red and the real lists' bits test red; condition 4 (the read-after-write
+check off) → the arm test red; condition 5 (an expression that writes may move) → the
+writes-a-local test red; condition 6, three mutants (`written twice` allowed, `a written
+parameter` allowed, `written after` allowed) → each condition-6 test red. Wrong values: the
+move test's locals expectation, the bits test's oracle (`x + 1`), the size ceiling (100 bytes) —
+each red with a message that names the value. The proof driver: its comparison sabotaged
+(`wasm(x) + 1`) reported 1024 differences of 1024 inputs per slice with the offending bit
+patterns named, then clean.
+
+**Test-design findings.** The first form of the condition-5 test was blind: its expression read
+the arm's written local, so condition 6 refused the same move and removing condition 5 alone
+kept the test green. The arm now leaves a value that does not read `w`, so condition 5 is the
+only refusal. A second finding, recorded on D24: the proof driver needs the worker threads to
+inherit tsx's resolution, which the Node version decides.
+
+**Faults seen in the tree that this change did not cause.** The four stale doc lines above
+(they predate the plan; the plan amended `CLAUDE.md` §10 only). The `README.md` Status section
+still says that nothing delivers bytecode to a host, as at the last walk.
 
 ## The harness itself
 
@@ -1898,6 +1984,14 @@ Each of these is a **pinned** row, or a place where two sources disagree.
     the version?
 16. Two unnamed moves whose files each hold `move … as p` are refused, also when no key is
     equal: one namespace holds every move name. Confirm.
+17. math-stackify amended `CLAUDE.md` §10, Numbers, to "the same operations on the same
+    operands", and the module now runs the list in stack form (`stackify` in `src/wasm.ts`).
+    Four doc lines still state the old mechanism — `README.md` ("run one list of exact
+    operations from `src/math.ts` on both"), `docs/07-testing.md` ("run one list of exact
+    steps … on both"), `docs/06-runtime.md` ("`evaluate` runs that list, and `toWasm` encodes
+    it into the module"), and `docs/04-bytecode.md`'s `Pow` row (the same). The bits claim
+    holds; the mechanism claim is stale. The docs were outside the plan's write-set. Reword
+    them to match §10?
 17. MOD-19: a moved file with no output is accepted in silence. Should it be a diagnostic?
 18. MOD-25 and GAP-09: should a `WHEN` target of three names parse, so that the compiler can
     state the rule?

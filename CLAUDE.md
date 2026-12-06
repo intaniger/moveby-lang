@@ -842,7 +842,8 @@ Before presenting any change, run `npm run check`.
 
 * `sin`, `cos`, `exp` and `pow` are **defined** by `src/math.ts`: musl's `f32` algorithms as one
   list of exact operations. `evaluate` runs that list, so it is the oracle for every other
-  backend that runs the same list, and a comparison with such a backend is exact.
+  backend that runs the same operations on the same operands, and a comparison with such a
+  backend is exact. The module runs the list in stack form (`stackify` in `src/wasm.ts`).
 * The arithmetic, comparison, branch and call instructions **are** bit-exact. A difference there
   is a fault, not rounding.
 * When asserting a numeric result in a test, state the measured value and why the tolerance is
