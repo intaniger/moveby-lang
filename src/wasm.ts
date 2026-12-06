@@ -810,17 +810,218 @@ const LOAD: Record<'i32' | 'i64' | 'f64', [number, number]> = {
 };
 
 /**
- * Encode one list as a module function. The ops map one to one onto wasm instructions —
- * the list holds no operation wasm lacks — so the module runs the steps `evaluate` runs.
- * The locals are regrouped by type, which keeps the declaration short; the remap renames
- * them and changes no step. `regionBase[i]` is the byte address of table `i`.
+ * Rewrite one math list into stack form, so the module stops paying for SSA local traffic.
+ * The `Builder` writes every value to a fresh local, so the body is mostly `local.set` and
+ * `local.get`: in `cosf`, 1,002 of the 1,205 locals are written once and read once. This
+ * pass moves such a value's expression to its read, and the value stays on the operand
+ * stack instead of passing through a local.
+ *
+ * The value of `t` moves when all six conditions hold:
+ *
+ * 1. `t` is not a parameter: a caller passes each parameter by position, so it stays
+ *    declared.
+ * 2. the list writes `t` exactly once, with `local.set`. A `local.tee` leaves its value on
+ *    the stack, so a write by `tee` cannot move.
+ * 3. the list reads `t` exactly once.
+ * 4. the read comes after the write: later in the write's own list, or anywhere inside an
+ *    arm of a later `if` of that list.
+ * 5. the expression writes no local.
+ * 6. each local the expression reads is a parameter the list never writes, or a local the
+ *    list writes exactly once, before the expression, in the same list or a list that
+ *    encloses it.
+ *
+ * The **expression** of a write is the shortest run of ops just before it, in the same list,
+ * that leaves one value on the stack. Its operand counts come from `PURE`, the table the
+ * encoder uses. The pass walks each list forward, so an expression can hold moved
+ * expressions; after the walk, every local that no op names leaves the declarations.
+ *
+ * Why the bits do not change. Each op is a function of its operands, and a math list holds
+ * no state but its locals and the read-only tables. Condition 6 gives a moved expression
+ * the same operand values: nothing it reads changes between its old place and its new one.
+ * Conditions 3 and 4 put it at the one read, at the same depth or deeper, so it runs once
+ * where the read runs and not at all where the read does not: no load runs that did not
+ * run before, so no new trap can occur, and an op that runs nowhere has no result to
+ * change. Condition 5 keeps every other op's operands unchanged. The expression leaves one
+ * value, and so does the `local.get t` it replaces, so the stack stays balanced. The pass
+ * adds no branch and moves nothing backward.
+ *
+ * `src/math.ts` does not change: `evaluate` still runs the list as `define` built it, so
+ * the tests compare the module's bits with the interpreter's on the unchanged list.
+ */
+export function stackify(fn: MathFunction): MathFunction {
+    const p = fn.params.length;
+
+    /** One op's place in the original list: its pre-order number, and its list chain. */
+    interface Place {
+        seq: number;
+        list: readonly MathOp[];
+        chain: readonly (readonly MathOp[])[];
+    }
+
+    // Conditions 1 to 4 are decided on the original list, before any move.
+    const reads = new Map<number, number>();
+    const writes = new Map<number, number>();
+    const writeAt = new Map<number, Place>();
+    const readAt = new Map<number, Place>();
+    let seq = 0;
+    const scan = (ops: readonly MathOp[], chain: readonly (readonly MathOp[])[]): void => {
+        for (const op of ops) {
+            const place: Place = { seq: seq++, list: ops, chain };
+            if (op.op === 'local.get') {
+                reads.set(op.index, (reads.get(op.index) ?? 0) + 1);
+                readAt.set(op.index, place);
+            } else if (op.op === 'local.set' || op.op === 'local.tee') {
+                // A `tee` counts as a write that cannot move (condition 2).
+                writes.set(op.index, (writes.get(op.index) ?? 0) + (op.op === 'local.tee' ? 99 : 1));
+                if (op.op === 'local.set') writeAt.set(op.index, place);
+            } else if (op.op === 'if') {
+                scan(op.then, [...chain, op.then]);
+                scan(op.else, [...chain, op.else]);
+            }
+        }
+    };
+    scan(fn.ops, [fn.ops]);
+
+    /** Condition 4: the read sits in the write's list, after the write. */
+    const readAfterWrite = (t: number): boolean => {
+        const w = writeAt.get(t);
+        const r = readAt.get(t);
+        return w !== undefined && r !== undefined && r.chain.includes(w.list) && r.seq > w.seq;
+    };
+    const candidate = (t: number): boolean =>
+        t >= p && writes.get(t) === 1 && reads.get(t) === 1 && readAfterWrite(t);
+
+    /** [values an op pops, values it pushes], as the encoder sees them. */
+    const eff = (op: MathOp): [number, number] => {
+        switch (op.op) {
+            case 'const':
+            case 'local.get':
+                return [0, 1];
+            case 'local.set':
+                return [1, 0];
+            case 'local.tee':
+                return [1, 1];
+            case 'select':
+                return [3, 1];
+            case 'load':
+                return [1, 1];
+            case 'if':
+                return [1, op.type === 'void' ? 0 : 1];
+            case 'pure':
+                return [PURE[op.name][1], 1];
+        }
+    };
+    const visit = (ops: readonly MathOp[], f: (op: MathOp) => void): void => {
+        for (const op of ops) {
+            f(op);
+            if (op.op === 'if') {
+                visit(op.then, f);
+                visit(op.else, f);
+            }
+        }
+    };
+    const writesIn = (ops: readonly MathOp[]): boolean => {
+        let any = false;
+        visit(ops, (o) => {
+            if (o.op === 'local.set' || o.op === 'local.tee') any = true;
+        });
+        return any;
+    };
+    const readsIn = (ops: readonly MathOp[]): Set<number> => {
+        const out = new Set<number>();
+        visit(ops, (o) => {
+            if (o.op === 'local.get') out.add(o.index);
+        });
+        return out;
+    };
+
+    // The forward walk. `pending` holds each moved value's expression, waiting for its one
+    // read. `written` is the set of locals written so far, in this list and the lists that
+    // enclose it; each arm gets its own copy, and an arm's writes do not reach out.
+    const pending = new Map<number, MathOp[]>();
+    const run = (ops: readonly MathOp[], outer: ReadonlySet<number>): MathOp[] => {
+        const written = new Set(outer);
+        const stable = (v: number): boolean =>
+            (v < p && !writes.has(v)) || (writes.get(v) === 1 && written.has(v));
+        const out: MathOp[] = [];
+        for (const op of ops) {
+            if (op.op === 'local.get' && pending.has(op.index)) {
+                out.push(...pending.get(op.index)!);
+                pending.delete(op.index);
+                continue;
+            }
+            if (op.op === 'if') {
+                out.push({ ...op, then: run(op.then, written), else: run(op.else, written) });
+                continue;
+            }
+            if (op.op === 'local.set' && candidate(op.index)) {
+                // The shortest suffix of `out` that leaves one value: the expression of `t`.
+                let need = 1;
+                let at = out.length;
+                while (need > 0 && at > 0) {
+                    at--;
+                    const [pop, push] = eff(out[at]);
+                    need = need - push + pop;
+                }
+                const expr = out.slice(at);
+                if (need === 0 && !writesIn(expr) && [...readsIn(expr)].every(stable)) {
+                    out.length = at;
+                    pending.set(op.index, expr);
+                    continue;
+                }
+            }
+            if (op.op === 'local.set' || op.op === 'local.tee') written.add(op.index);
+            out.push(op);
+        }
+        return out;
+    };
+    const moved = run(fn.ops, new Set<number>());
+
+    // Delete every local that no op names, and number the rest again.
+    const used = new Set<number>();
+    visit(moved, (o) => {
+        if (o.op === 'local.get' || o.op === 'local.set' || o.op === 'local.tee') used.add(o.index);
+    });
+    const renumber = new Map<number, number>();
+    const locals = fn.locals.slice(0, p);
+    for (let i = 0; i < p; i++) renumber.set(i, i);
+    fn.locals.forEach((type, i) => {
+        if (i >= p && used.has(i)) {
+            renumber.set(i, locals.length);
+            locals.push(type);
+        }
+    });
+    const rename = (list: readonly MathOp[]): MathOp[] =>
+        list.map((o) => {
+            if (o.op === 'local.get' || o.op === 'local.set' || o.op === 'local.tee') {
+                const index = renumber.get(o.index);
+                if (index === undefined) throw new WasmError(`a math list names local ${o.index}`);
+                return { ...o, index };
+            }
+            return o.op === 'if'
+                ? { ...o, then: rename(o.then), else: rename(o.else) }
+                : o;
+        });
+    return { ...fn, locals, ops: rename(moved) };
+}
+
+/**
+ * Encode one list as a module function, first in stack form: `stackify` moves a value that
+ * the list writes once and reads once to its read, so the module runs the same operations
+ * on the same operand values, not the list's own `local.set`/`local.get` steps — some
+ * later than the list runs them, and some not at all, where the read sits in an arm that
+ * does not run. Each op is a function of its operands, so the bits are the list's bits
+ * (the rule and its proof are on `stackify`). The locals are regrouped by type, which
+ * keeps the declaration short; the remap renames them and changes no step.
+ * `regionBase[i]` is the byte address of table `i`.
  *
  * The cost facts are in four-byte units, an `f64` or `i64` counting two, so the depth
  * bound stays conservative for the wide locals of these functions.
  */
 function encodeMath(fn: MathFunction, regionBase: readonly number[]): Emitted {
-    const params = fn.params.length;
-    const order = fn.locals
+    const list = stackify(fn);
+    const params = list.params.length;
+    const order = list.locals
         .map((type, index) => ({ type, index }))
         .slice(params)
         .sort((a, b) => VALTYPE[b.type] - VALTYPE[a.type] || a.index - b.index);
@@ -923,7 +1124,7 @@ function encodeMath(fn: MathFunction, regionBase: readonly number[]): Emitted {
             }
         }
     };
-    emit(fn.ops);
+    emit(list.ops);
     if (depth !== 1) throw new WasmError(`a math list leaves ${depth} values, not 1`);
 
     // The locals in runs of one type, in the regrouped order.
@@ -946,7 +1147,7 @@ function encodeMath(fn: MathFunction, regionBase: readonly number[]): Emitted {
         body: out.finish(),
         params,
         returns: true,
-        locals: fn.locals.reduce((n, type) => n + units(type), 0) - params,
+        locals: list.locals.reduce((n, type) => n + units(type), 0) - params,
         maxDepth: 2 * maxDepth,
     };
 }

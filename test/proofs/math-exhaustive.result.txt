@@ -1,772 +1,774 @@
-sin slice 2: 0 differences
-sin slice 3: 0 differences
-sin slice 1: 0 differences
-sin slice 0: 0 differences
-sin slice 4: 0 differences
-sin slice 5: 0 differences
-sin slice 8: 0 differences
-sin slice 9: 0 differences
-sin slice 7: 0 differences
-sin slice 6: 0 differences
-sin slice 11: 0 differences
-sin slice 10: 0 differences
-sin slice 13: 0 differences
-sin slice 12: 0 differences
-sin slice 14: 0 differences
-sin slice 15: 0 differences
-sin slice 16: 0 differences
-sin slice 17: 0 differences
-sin slice 18: 0 differences
-sin slice 19: 0 differences
-sin slice 21: 0 differences
-sin slice 20: 0 differences
-sin slice 23: 0 differences
-sin slice 22: 0 differences
-sin slice 24: 0 differences
-sin slice 25: 0 differences
-sin slice 26: 0 differences
-sin slice 27: 0 differences
-sin slice 28: 0 differences
-sin slice 29: 0 differences
-sin slice 30: 0 differences
-sin slice 31: 0 differences
-sin slice 33: 0 differences
-sin slice 32: 0 differences
-sin slice 35: 0 differences
-sin slice 34: 0 differences
-sin slice 36: 0 differences
-sin slice 37: 0 differences
-sin slice 39: 0 differences
-sin slice 38: 0 differences
-sin slice 40: 0 differences
-sin slice 41: 0 differences
-sin slice 42: 0 differences
-sin slice 43: 0 differences
-sin slice 45: 0 differences
-sin slice 44: 0 differences
-sin slice 46: 0 differences
-sin slice 47: 0 differences
-sin slice 51: 0 differences
-sin slice 48: 0 differences
-sin slice 49: 0 differences
-sin slice 50: 0 differences
-sin slice 52: 0 differences
-sin slice 53: 0 differences
-sin slice 55: 0 differences
-sin slice 54: 0 differences
-sin slice 56: 0 differences
-sin slice 57: 0 differences
-sin slice 58: 0 differences
-sin slice 59: 0 differences
-sin slice 61: 0 differences
-sin slice 60: 0 differences
-sin slice 62: 0 differences
-sin slice 63: 0 differences
-sin slice 64: 0 differences
-sin slice 65: 0 differences
-sin slice 67: 0 differences
-sin slice 66: 0 differences
-sin slice 68: 0 differences
-sin slice 69: 0 differences
-sin slice 70: 0 differences
-sin slice 71: 0 differences
-sin slice 73: 0 differences
-sin slice 72: 0 differences
-sin slice 74: 0 differences
-sin slice 75: 0 differences
-sin slice 76: 0 differences
-sin slice 77: 0 differences
-sin slice 79: 0 differences
-sin slice 78: 0 differences
-sin slice 80: 0 differences
-sin slice 81: 0 differences
-sin slice 82: 0 differences
-sin slice 83: 0 differences
-sin slice 85: 0 differences
-sin slice 84: 0 differences
-sin slice 86: 0 differences
-sin slice 88: 0 differences
-sin slice 89: 0 differences
-sin slice 87: 0 differences
-sin slice 91: 0 differences
-sin slice 90: 0 differences
-sin slice 92: 0 differences
-sin slice 93: 0 differences
-sin slice 94: 0 differences
-sin slice 95: 0 differences
-sin slice 96: 0 differences
-sin slice 97: 0 differences
-sin slice 101: 0 differences
-sin slice 102: 0 differences
-sin slice 98: 0 differences
-sin slice 103: 0 differences
-sin slice 100: 0 differences
-sin slice 99: 0 differences
-sin slice 104: 0 differences
-sin slice 105: 0 differences
-sin slice 106: 0 differences
-sin slice 107: 0 differences
-sin slice 108: 0 differences
-sin slice 109: 0 differences
-sin slice 110: 0 differences
-sin slice 111: 0 differences
-sin slice 113: 0 differences
-sin slice 114: 0 differences
-sin slice 112: 0 differences
-sin slice 115: 0 differences
-sin slice 118: 0 differences
-sin slice 116: 0 differences
-sin slice 117: 0 differences
-sin slice 119: 0 differences
-sin slice 120: 0 differences
-sin slice 121: 0 differences
-sin slice 127: 0 differences
-sin slice 123: 0 differences
-sin slice 128: 0 differences
-sin slice 125: 0 differences
-sin slice 122: 0 differences
-sin slice 129: 0 differences
-sin slice 130: 0 differences
-sin slice 131: 0 differences
-sin slice 132: 0 differences
-sin slice 133: 0 differences
-sin slice 124: 0 differences
-sin slice 126: 0 differences
-sin slice 134: 0 differences
-sin slice 135: 0 differences
-sin slice 136: 0 differences
-sin slice 137: 0 differences
-sin slice 138: 0 differences
-sin slice 139: 0 differences
-sin slice 140: 0 differences
-sin slice 141: 0 differences
-sin slice 142: 0 differences
-sin slice 143: 0 differences
-sin slice 144: 0 differences
-sin slice 145: 0 differences
-sin slice 146: 0 differences
-sin slice 147: 0 differences
-sin slice 148: 0 differences
-sin slice 149: 0 differences
-sin slice 150: 0 differences
-sin slice 151: 0 differences
-sin slice 152: 0 differences
-sin slice 153: 0 differences
-sin slice 154: 0 differences
-sin slice 155: 0 differences
-sin slice 156: 0 differences
-sin slice 157: 0 differences
-sin slice 158: 0 differences
-sin slice 159: 0 differences
-sin slice 160: 0 differences
-sin slice 161: 0 differences
-sin slice 162: 0 differences
-sin slice 163: 0 differences
-sin slice 164: 0 differences
-sin slice 165: 0 differences
-sin slice 166: 0 differences
-sin slice 167: 0 differences
-sin slice 168: 0 differences
-sin slice 169: 0 differences
-sin slice 170: 0 differences
-sin slice 171: 0 differences
-sin slice 172: 0 differences
-sin slice 173: 0 differences
-sin slice 174: 0 differences
-sin slice 175: 0 differences
-sin slice 176: 0 differences
-sin slice 177: 0 differences
-sin slice 178: 0 differences
-sin slice 179: 0 differences
-sin slice 180: 0 differences
-sin slice 181: 0 differences
-sin slice 182: 0 differences
-sin slice 183: 0 differences
-sin slice 184: 0 differences
-sin slice 185: 0 differences
-sin slice 186: 0 differences
-sin slice 187: 0 differences
-sin slice 188: 0 differences
-sin slice 189: 0 differences
-sin slice 190: 0 differences
-sin slice 191: 0 differences
-sin slice 192: 0 differences
-sin slice 193: 0 differences
-sin slice 194: 0 differences
-sin slice 195: 0 differences
-sin slice 196: 0 differences
-sin slice 197: 0 differences
-sin slice 198: 0 differences
-sin slice 199: 0 differences
-sin slice 200: 0 differences
-sin slice 201: 0 differences
-sin slice 202: 0 differences
-sin slice 203: 0 differences
-sin slice 204: 0 differences
-sin slice 205: 0 differences
-sin slice 206: 0 differences
-sin slice 207: 0 differences
-sin slice 208: 0 differences
-sin slice 209: 0 differences
-sin slice 210: 0 differences
-sin slice 211: 0 differences
-sin slice 212: 0 differences
-sin slice 213: 0 differences
-sin slice 214: 0 differences
-sin slice 215: 0 differences
-sin slice 216: 0 differences
-sin slice 217: 0 differences
-sin slice 218: 0 differences
-sin slice 219: 0 differences
-sin slice 220: 0 differences
-sin slice 222: 0 differences
-sin slice 221: 0 differences
-sin slice 223: 0 differences
-sin slice 224: 0 differences
-sin slice 225: 0 differences
-sin slice 226: 0 differences
-sin slice 227: 0 differences
-sin slice 228: 0 differences
-sin slice 229: 0 differences
-sin slice 230: 0 differences
-sin slice 231: 0 differences
-sin slice 232: 0 differences
-sin slice 233: 0 differences
-sin slice 234: 0 differences
-sin slice 235: 0 differences
-sin slice 236: 0 differences
-sin slice 237: 0 differences
-sin slice 238: 0 differences
-sin slice 239: 0 differences
-sin slice 240: 0 differences
-sin slice 241: 0 differences
-sin slice 242: 0 differences
-sin slice 244: 0 differences
-sin slice 243: 0 differences
-sin slice 245: 0 differences
-sin slice 246: 0 differences
-sin slice 247: 0 differences
-sin slice 248: 0 differences
-sin slice 249: 0 differences
-sin slice 250: 0 differences
-sin slice 251: 0 differences
-cos slice 0: 0 differences
-sin slice 252: 0 differences
-cos slice 1: 0 differences
-cos slice 2: 0 differences
-cos slice 3: 0 differences
-sin slice 253: 0 differences
-cos slice 4: 0 differences
-cos slice 5: 0 differences
-cos slice 6: 0 differences
-cos slice 7: 0 differences
-cos slice 8: 0 differences
-cos slice 9: 0 differences
-cos slice 10: 0 differences
-cos slice 11: 0 differences
-cos slice 12: 0 differences
-cos slice 13: 0 differences
-cos slice 14: 0 differences
-cos slice 15: 0 differences
-sin slice 255: 0 differences
-cos slice 16: 0 differences
-cos slice 17: 0 differences
-cos slice 18: 0 differences
-cos slice 19: 0 differences
-cos slice 20: 0 differences
-cos slice 21: 0 differences
-cos slice 22: 0 differences
-cos slice 23: 0 differences
-sin slice 254: 0 differences
-cos slice 24: 0 differences
-cos slice 25: 0 differences
-cos slice 26: 0 differences
-cos slice 27: 0 differences
-cos slice 28: 0 differences
-cos slice 30: 0 differences
-cos slice 29: 0 differences
-cos slice 31: 0 differences
-cos slice 32: 0 differences
-cos slice 33: 0 differences
-cos slice 34: 0 differences
-cos slice 36: 0 differences
-cos slice 35: 0 differences
-cos slice 37: 0 differences
-cos slice 38: 0 differences
-cos slice 39: 0 differences
-cos slice 40: 0 differences
-cos slice 42: 0 differences
-cos slice 41: 0 differences
-cos slice 44: 0 differences
-cos slice 43: 0 differences
-cos slice 45: 0 differences
-cos slice 46: 0 differences
-cos slice 48: 0 differences
-cos slice 47: 0 differences
-cos slice 49: 0 differences
-cos slice 50: 0 differences
-cos slice 51: 0 differences
-cos slice 52: 0 differences
-cos slice 54: 0 differences
-cos slice 53: 0 differences
-cos slice 55: 0 differences
-cos slice 56: 0 differences
-cos slice 57: 0 differences
-cos slice 58: 0 differences
-cos slice 60: 0 differences
-cos slice 59: 0 differences
-cos slice 61: 0 differences
-cos slice 62: 0 differences
-cos slice 63: 0 differences
-cos slice 64: 0 differences
-cos slice 66: 0 differences
-cos slice 65: 0 differences
-cos slice 67: 0 differences
-cos slice 68: 0 differences
-cos slice 69: 0 differences
-cos slice 70: 0 differences
-cos slice 72: 0 differences
-cos slice 71: 0 differences
-cos slice 73: 0 differences
-cos slice 74: 0 differences
-cos slice 75: 0 differences
-cos slice 76: 0 differences
-cos slice 77: 0 differences
-cos slice 78: 0 differences
-cos slice 79: 0 differences
-cos slice 80: 0 differences
-cos slice 81: 0 differences
-cos slice 82: 0 differences
-cos slice 83: 0 differences
-cos slice 84: 0 differences
-cos slice 85: 0 differences
-cos slice 86: 0 differences
-cos slice 89: 0 differences
-cos slice 88: 0 differences
-cos slice 87: 0 differences
-cos slice 90: 0 differences
-cos slice 91: 0 differences
-cos slice 92: 0 differences
-cos slice 93: 0 differences
-cos slice 94: 0 differences
-cos slice 95: 0 differences
-cos slice 96: 0 differences
-cos slice 97: 0 differences
-cos slice 98: 0 differences
-cos slice 99: 0 differences
-cos slice 101: 0 differences
-cos slice 100: 0 differences
-cos slice 102: 0 differences
-cos slice 103: 0 differences
-cos slice 106: 0 differences
-cos slice 104: 0 differences
-cos slice 105: 0 differences
-cos slice 107: 0 differences
-cos slice 108: 0 differences
-cos slice 109: 0 differences
-cos slice 111: 0 differences
-cos slice 110: 0 differences
-cos slice 112: 0 differences
-cos slice 113: 0 differences
-cos slice 114: 0 differences
-cos slice 115: 0 differences
-cos slice 117: 0 differences
-cos slice 116: 0 differences
-cos slice 118: 0 differences
-cos slice 119: 0 differences
-cos slice 120: 0 differences
-cos slice 121: 0 differences
-cos slice 123: 0 differences
-cos slice 128: 0 differences
-cos slice 122: 0 differences
-cos slice 125: 0 differences
-cos slice 129: 0 differences
-cos slice 127: 0 differences
-cos slice 130: 0 differences
-cos slice 131: 0 differences
-cos slice 132: 0 differences
-cos slice 133: 0 differences
-cos slice 126: 0 differences
-cos slice 124: 0 differences
-cos slice 134: 0 differences
-cos slice 135: 0 differences
-cos slice 136: 0 differences
-cos slice 138: 0 differences
-cos slice 137: 0 differences
-cos slice 139: 0 differences
-cos slice 140: 0 differences
-cos slice 141: 0 differences
-cos slice 142: 0 differences
-cos slice 144: 0 differences
-cos slice 143: 0 differences
-cos slice 146: 0 differences
-cos slice 145: 0 differences
-cos slice 147: 0 differences
-cos slice 148: 0 differences
-cos slice 150: 0 differences
-cos slice 149: 0 differences
-cos slice 152: 0 differences
-cos slice 151: 0 differences
-cos slice 153: 0 differences
-cos slice 154: 0 differences
-cos slice 156: 0 differences
-cos slice 155: 0 differences
-cos slice 158: 0 differences
-cos slice 157: 0 differences
-cos slice 159: 0 differences
-cos slice 162: 0 differences
-cos slice 160: 0 differences
-cos slice 161: 0 differences
-cos slice 163: 0 differences
-cos slice 164: 0 differences
-cos slice 167: 0 differences
-cos slice 165: 0 differences
-cos slice 166: 0 differences
-cos slice 168: 0 differences
-cos slice 170: 0 differences
-cos slice 169: 0 differences
-cos slice 172: 0 differences
-cos slice 171: 0 differences
-cos slice 173: 0 differences
-cos slice 174: 0 differences
-cos slice 175: 0 differences
-cos slice 176: 0 differences
-cos slice 178: 0 differences
-cos slice 177: 0 differences
-cos slice 179: 0 differences
-cos slice 180: 0 differences
-cos slice 181: 0 differences
-cos slice 182: 0 differences
-cos slice 184: 0 differences
-cos slice 183: 0 differences
-cos slice 185: 0 differences
-cos slice 186: 0 differences
-cos slice 187: 0 differences
-cos slice 188: 0 differences
-cos slice 190: 0 differences
-cos slice 189: 0 differences
-cos slice 191: 0 differences
-cos slice 192: 0 differences
-cos slice 193: 0 differences
-cos slice 194: 0 differences
-cos slice 196: 0 differences
-cos slice 195: 0 differences
-cos slice 197: 0 differences
-cos slice 198: 0 differences
-cos slice 202: 0 differences
-cos slice 199: 0 differences
-cos slice 200: 0 differences
-cos slice 201: 0 differences
-cos slice 203: 0 differences
-cos slice 204: 0 differences
-cos slice 205: 0 differences
-cos slice 206: 0 differences
-cos slice 207: 0 differences
-cos slice 208: 0 differences
-cos slice 209: 0 differences
-cos slice 210: 0 differences
-cos slice 211: 0 differences
-cos slice 213: 0 differences
-cos slice 212: 0 differences
-cos slice 214: 0 differences
-cos slice 215: 0 differences
-cos slice 216: 0 differences
-cos slice 217: 0 differences
-cos slice 219: 0 differences
-cos slice 218: 0 differences
-cos slice 220: 0 differences
-cos slice 221: 0 differences
-cos slice 222: 0 differences
-cos slice 223: 0 differences
-cos slice 224: 0 differences
-cos slice 225: 0 differences
-cos slice 226: 0 differences
-cos slice 227: 0 differences
-cos slice 228: 0 differences
-cos slice 229: 0 differences
-cos slice 230: 0 differences
-cos slice 231: 0 differences
-cos slice 232: 0 differences
-cos slice 233: 0 differences
-cos slice 234: 0 differences
-cos slice 235: 0 differences
-cos slice 236: 0 differences
-cos slice 237: 0 differences
-cos slice 238: 0 differences
-cos slice 239: 0 differences
-cos slice 240: 0 differences
-cos slice 241: 0 differences
-cos slice 242: 0 differences
-cos slice 243: 0 differences
-cos slice 244: 0 differences
-cos slice 245: 0 differences
-cos slice 246: 0 differences
-cos slice 247: 0 differences
-cos slice 248: 0 differences
-cos slice 249: 0 differences
-cos slice 250: 0 differences
-exp slice 0: 0 differences
-cos slice 251: 0 differences
-cos slice 252: 0 differences
-exp slice 1: 0 differences
-exp slice 2: 0 differences
-exp slice 3: 0 differences
-exp slice 4: 0 differences
-exp slice 5: 0 differences
-exp slice 6: 0 differences
-cos slice 255: 0 differences
-exp slice 7: 0 differences
-exp slice 8: 0 differences
-cos slice 253: 0 differences
-exp slice 9: 0 differences
-exp slice 10: 0 differences
-exp slice 11: 0 differences
-exp slice 14: 0 differences
-exp slice 12: 0 differences
-exp slice 13: 0 differences
-exp slice 15: 0 differences
-exp slice 18: 0 differences
-exp slice 16: 0 differences
-exp slice 17: 0 differences
-exp slice 19: 0 differences
-exp slice 20: 0 differences
-exp slice 22: 0 differences
-exp slice 21: 0 differences
-exp slice 23: 0 differences
-exp slice 24: 0 differences
-exp slice 27: 0 differences
-exp slice 25: 0 differences
-exp slice 26: 0 differences
-exp slice 28: 0 differences
-exp slice 29: 0 differences
-cos slice 254: 0 differences
-exp slice 31: 0 differences
-exp slice 30: 0 differences
-exp slice 32: 0 differences
-exp slice 33: 0 differences
-exp slice 34: 0 differences
-exp slice 35: 0 differences
-exp slice 37: 0 differences
-exp slice 36: 0 differences
-exp slice 38: 0 differences
-exp slice 39: 0 differences
-exp slice 40: 0 differences
-exp slice 43: 0 differences
-exp slice 41: 0 differences
-exp slice 42: 0 differences
-exp slice 44: 0 differences
-exp slice 48: 0 differences
-exp slice 45: 0 differences
-exp slice 46: 0 differences
-exp slice 47: 0 differences
-exp slice 49: 0 differences
-exp slice 50: 0 differences
-exp slice 52: 0 differences
-exp slice 51: 0 differences
-exp slice 53: 0 differences
-exp slice 54: 0 differences
-exp slice 55: 0 differences
-exp slice 58: 0 differences
-exp slice 56: 0 differences
-exp slice 57: 0 differences
-exp slice 59: 0 differences
-exp slice 60: 0 differences
-exp slice 61: 0 differences
-exp slice 63: 0 differences
-exp slice 62: 0 differences
-exp slice 67: 0 differences
-exp slice 64: 0 differences
-exp slice 68: 0 differences
-exp slice 66: 0 differences
-exp slice 69: 0 differences
-exp slice 65: 0 differences
-exp slice 70: 0 differences
-exp slice 71: 0 differences
-exp slice 72: 0 differences
-exp slice 75: 0 differences
-exp slice 73: 0 differences
-exp slice 74: 0 differences
-exp slice 76: 0 differences
-exp slice 77: 0 differences
-exp slice 80: 0 differences
-exp slice 78: 0 differences
-exp slice 79: 0 differences
-exp slice 81: 0 differences
-exp slice 82: 0 differences
-exp slice 83: 0 differences
-exp slice 85: 0 differences
-exp slice 84: 0 differences
-exp slice 86: 0 differences
-exp slice 87: 0 differences
-exp slice 91: 0 differences
-exp slice 88: 0 differences
-exp slice 89: 0 differences
-exp slice 90: 0 differences
-exp slice 92: 0 differences
-exp slice 93: 0 differences
-exp slice 95: 0 differences
-exp slice 94: 0 differences
-exp slice 96: 0 differences
-exp slice 97: 0 differences
-exp slice 98: 0 differences
-exp slice 101: 0 differences
-exp slice 99: 0 differences
-exp slice 100: 0 differences
-exp slice 102: 0 differences
-exp slice 103: 0 differences
-exp slice 106: 0 differences
-exp slice 104: 0 differences
-exp slice 105: 0 differences
-exp slice 107: 0 differences
-exp slice 109: 0 differences
-exp slice 108: 0 differences
-exp slice 111: 0 differences
-exp slice 110: 0 differences
-exp slice 112: 0 differences
-exp slice 113: 0 differences
-exp slice 117: 0 differences
-exp slice 114: 0 differences
-exp slice 115: 0 differences
-exp slice 116: 0 differences
-exp slice 118: 0 differences
-exp slice 119: 0 differences
-exp slice 121: 0 differences
-exp slice 120: 0 differences
-exp slice 123: 0 differences
-exp slice 122: 0 differences
-exp slice 124: 0 differences
-exp slice 125: 0 differences
-exp slice 126: 0 differences
-exp slice 127: 0 differences
-exp slice 128: 0 differences
-exp slice 129: 0 differences
-exp slice 130: 0 differences
-exp slice 131: 0 differences
-exp slice 133: 0 differences
-exp slice 132: 0 differences
-exp slice 134: 0 differences
-exp slice 135: 0 differences
-exp slice 136: 0 differences
-exp slice 137: 0 differences
-exp slice 139: 0 differences
-exp slice 138: 0 differences
-exp slice 140: 0 differences
-exp slice 141: 0 differences
-exp slice 142: 0 differences
-exp slice 143: 0 differences
-exp slice 145: 0 differences
-exp slice 144: 0 differences
-exp slice 146: 0 differences
-exp slice 147: 0 differences
-exp slice 148: 0 differences
-exp slice 149: 0 differences
-exp slice 151: 0 differences
-exp slice 150: 0 differences
-exp slice 152: 0 differences
-exp slice 153: 0 differences
-exp slice 154: 0 differences
-exp slice 155: 0 differences
-exp slice 157: 0 differences
-exp slice 156: 0 differences
-exp slice 158: 0 differences
-exp slice 159: 0 differences
-exp slice 160: 0 differences
-exp slice 161: 0 differences
-exp slice 162: 0 differences
-exp slice 163: 0 differences
-exp slice 164: 0 differences
-exp slice 165: 0 differences
-exp slice 166: 0 differences
-exp slice 167: 0 differences
-exp slice 169: 0 differences
-exp slice 168: 0 differences
-exp slice 170: 0 differences
-exp slice 171: 0 differences
-exp slice 175: 0 differences
-exp slice 172: 0 differences
-exp slice 173: 0 differences
-exp slice 174: 0 differences
-exp slice 179: 0 differences
-exp slice 176: 0 differences
-exp slice 177: 0 differences
-exp slice 178: 0 differences
-exp slice 180: 0 differences
-exp slice 181: 0 differences
-exp slice 183: 0 differences
-exp slice 182: 0 differences
-exp slice 184: 0 differences
-exp slice 185: 0 differences
-exp slice 186: 0 differences
-exp slice 187: 0 differences
-exp slice 189: 0 differences
-exp slice 188: 0 differences
-exp slice 190: 0 differences
-exp slice 191: 0 differences
-exp slice 195: 0 differences
-exp slice 192: 0 differences
-exp slice 193: 0 differences
-exp slice 196: 0 differences
-exp slice 197: 0 differences
-exp slice 198: 0 differences
-exp slice 194: 0 differences
-exp slice 199: 0 differences
-exp slice 200: 0 differences
-exp slice 201: 0 differences
-exp slice 202: 0 differences
-exp slice 203: 0 differences
-exp slice 204: 0 differences
-exp slice 205: 0 differences
-exp slice 206: 0 differences
-exp slice 207: 0 differences
-exp slice 208: 0 differences
-exp slice 209: 0 differences
-exp slice 210: 0 differences
-exp slice 211: 0 differences
-exp slice 212: 0 differences
-exp slice 213: 0 differences
-exp slice 214: 0 differences
-exp slice 215: 0 differences
-exp slice 216: 0 differences
-exp slice 217: 0 differences
-exp slice 218: 0 differences
-exp slice 219: 0 differences
-exp slice 220: 0 differences
-exp slice 221: 0 differences
-exp slice 222: 0 differences
-exp slice 223: 0 differences
-exp slice 224: 0 differences
-exp slice 225: 0 differences
-exp slice 226: 0 differences
-exp slice 227: 0 differences
-exp slice 228: 0 differences
-exp slice 229: 0 differences
-exp slice 230: 0 differences
-exp slice 231: 0 differences
-exp slice 232: 0 differences
-exp slice 233: 0 differences
-exp slice 234: 0 differences
-exp slice 235: 0 differences
-exp slice 236: 0 differences
-exp slice 237: 0 differences
-exp slice 238: 0 differences
-exp slice 239: 0 differences
-exp slice 240: 0 differences
-exp slice 241: 0 differences
-exp slice 242: 0 differences
-exp slice 243: 0 differences
-exp slice 244: 0 differences
-exp slice 245: 0 differences
-exp slice 246: 0 differences
-exp slice 247: 0 differences
-exp slice 248: 0 differences
-exp slice 249: 0 differences
-exp slice 250: 0 differences
-exp slice 251: 0 differences
-exp slice 252: 0 differences
-exp slice 253: 0 differences
-exp slice 254: 0 differences
-exp slice 255: 0 differences
-sin: 4294967296 inputs, 0 differences
-cos: 4294967296 inputs, 0 differences
-exp: 4294967296 inputs, 0 differences
-done in 8.54 h
+mode: sample, stride 64: every pattern with exponent field 0 or 255 (the zeros, the subnormals, the infinities, the NaNs), and every 64th pattern of the rest
+run: 2026-12-06T12:58:33.626Z
+sin slice 1: 262144 inputs, 0 differences
+sin slice 3: 262144 inputs, 0 differences
+sin slice 2: 262144 inputs, 0 differences
+sin slice 5: 262144 inputs, 0 differences
+sin slice 4: 262144 inputs, 0 differences
+sin slice 6: 262144 inputs, 0 differences
+sin slice 7: 262144 inputs, 0 differences
+sin slice 8: 262144 inputs, 0 differences
+sin slice 9: 262144 inputs, 0 differences
+sin slice 10: 262144 inputs, 0 differences
+sin slice 11: 262144 inputs, 0 differences
+sin slice 12: 262144 inputs, 0 differences
+sin slice 14: 262144 inputs, 0 differences
+sin slice 13: 262144 inputs, 0 differences
+sin slice 15: 262144 inputs, 0 differences
+sin slice 17: 262144 inputs, 0 differences
+sin slice 16: 262144 inputs, 0 differences
+sin slice 18: 262144 inputs, 0 differences
+sin slice 19: 262144 inputs, 0 differences
+sin slice 20: 262144 inputs, 0 differences
+sin slice 22: 262144 inputs, 0 differences
+sin slice 21: 262144 inputs, 0 differences
+sin slice 24: 262144 inputs, 0 differences
+sin slice 23: 262144 inputs, 0 differences
+sin slice 25: 262144 inputs, 0 differences
+sin slice 27: 262144 inputs, 0 differences
+sin slice 26: 262144 inputs, 0 differences
+sin slice 28: 262144 inputs, 0 differences
+sin slice 29: 262144 inputs, 0 differences
+sin slice 30: 262144 inputs, 0 differences
+sin slice 32: 262144 inputs, 0 differences
+sin slice 31: 262144 inputs, 0 differences
+sin slice 33: 262144 inputs, 0 differences
+sin slice 35: 262144 inputs, 0 differences
+sin slice 34: 262144 inputs, 0 differences
+sin slice 37: 262144 inputs, 0 differences
+sin slice 36: 262144 inputs, 0 differences
+sin slice 38: 262144 inputs, 0 differences
+sin slice 39: 262144 inputs, 0 differences
+sin slice 40: 262144 inputs, 0 differences
+sin slice 41: 262144 inputs, 0 differences
+sin slice 42: 262144 inputs, 0 differences
+sin slice 43: 262144 inputs, 0 differences
+sin slice 44: 262144 inputs, 0 differences
+sin slice 45: 262144 inputs, 0 differences
+sin slice 46: 262144 inputs, 0 differences
+sin slice 47: 262144 inputs, 0 differences
+sin slice 48: 262144 inputs, 0 differences
+sin slice 50: 262144 inputs, 0 differences
+sin slice 49: 262144 inputs, 0 differences
+sin slice 51: 262144 inputs, 0 differences
+sin slice 52: 262144 inputs, 0 differences
+sin slice 54: 262144 inputs, 0 differences
+sin slice 53: 262144 inputs, 0 differences
+sin slice 55: 262144 inputs, 0 differences
+sin slice 56: 262144 inputs, 0 differences
+sin slice 57: 262144 inputs, 0 differences
+sin slice 59: 262144 inputs, 0 differences
+sin slice 58: 262144 inputs, 0 differences
+sin slice 60: 262144 inputs, 0 differences
+sin slice 61: 262144 inputs, 0 differences
+sin slice 62: 262144 inputs, 0 differences
+sin slice 63: 262144 inputs, 0 differences
+sin slice 64: 262144 inputs, 0 differences
+sin slice 65: 262144 inputs, 0 differences
+sin slice 66: 262144 inputs, 0 differences
+sin slice 67: 262144 inputs, 0 differences
+sin slice 68: 262144 inputs, 0 differences
+sin slice 69: 262144 inputs, 0 differences
+sin slice 70: 262144 inputs, 0 differences
+sin slice 71: 262144 inputs, 0 differences
+sin slice 72: 262144 inputs, 0 differences
+sin slice 73: 262144 inputs, 0 differences
+sin slice 74: 262144 inputs, 0 differences
+sin slice 75: 262144 inputs, 0 differences
+sin slice 76: 262144 inputs, 0 differences
+sin slice 77: 262144 inputs, 0 differences
+sin slice 78: 262144 inputs, 0 differences
+sin slice 79: 262144 inputs, 0 differences
+sin slice 80: 262144 inputs, 0 differences
+sin slice 81: 262144 inputs, 0 differences
+sin slice 82: 262144 inputs, 0 differences
+sin slice 0: 8519680 inputs, 0 differences
+sin slice 83: 262144 inputs, 0 differences
+sin slice 84: 262144 inputs, 0 differences
+sin slice 88: 262144 inputs, 0 differences
+sin slice 85: 262144 inputs, 0 differences
+sin slice 86: 262144 inputs, 0 differences
+sin slice 87: 262144 inputs, 0 differences
+sin slice 89: 262144 inputs, 0 differences
+sin slice 92: 262144 inputs, 0 differences
+sin slice 90: 262144 inputs, 0 differences
+sin slice 91: 262144 inputs, 0 differences
+sin slice 93: 262144 inputs, 0 differences
+sin slice 94: 262144 inputs, 0 differences
+sin slice 96: 262144 inputs, 0 differences
+sin slice 95: 262144 inputs, 0 differences
+sin slice 97: 262144 inputs, 0 differences
+sin slice 98: 262144 inputs, 0 differences
+sin slice 102: 262144 inputs, 0 differences
+sin slice 101: 262144 inputs, 0 differences
+sin slice 100: 262144 inputs, 0 differences
+sin slice 99: 262144 inputs, 0 differences
+sin slice 103: 262144 inputs, 0 differences
+sin slice 104: 262144 inputs, 0 differences
+sin slice 106: 262144 inputs, 0 differences
+sin slice 105: 262144 inputs, 0 differences
+sin slice 107: 262144 inputs, 0 differences
+sin slice 108: 262144 inputs, 0 differences
+sin slice 109: 262144 inputs, 0 differences
+sin slice 112: 262144 inputs, 0 differences
+sin slice 110: 262144 inputs, 0 differences
+sin slice 111: 262144 inputs, 0 differences
+sin slice 113: 262144 inputs, 0 differences
+sin slice 114: 262144 inputs, 0 differences
+sin slice 115: 262144 inputs, 0 differences
+sin slice 117: 262144 inputs, 0 differences
+sin slice 116: 262144 inputs, 0 differences
+sin slice 118: 262144 inputs, 0 differences
+sin slice 119: 262144 inputs, 0 differences
+sin slice 120: 262144 inputs, 0 differences
+sin slice 121: 262144 inputs, 0 differences
+sin slice 123: 262144 inputs, 0 differences
+sin slice 122: 262144 inputs, 0 differences
+sin slice 125: 262144 inputs, 0 differences
+sin slice 129: 262144 inputs, 0 differences
+sin slice 126: 262144 inputs, 0 differences
+sin slice 124: 262144 inputs, 0 differences
+sin slice 130: 262144 inputs, 0 differences
+sin slice 131: 262144 inputs, 0 differences
+sin slice 132: 262144 inputs, 0 differences
+sin slice 133: 262144 inputs, 0 differences
+sin slice 134: 262144 inputs, 0 differences
+sin slice 135: 262144 inputs, 0 differences
+sin slice 136: 262144 inputs, 0 differences
+sin slice 137: 262144 inputs, 0 differences
+sin slice 138: 262144 inputs, 0 differences
+sin slice 139: 262144 inputs, 0 differences
+sin slice 140: 262144 inputs, 0 differences
+sin slice 141: 262144 inputs, 0 differences
+sin slice 142: 262144 inputs, 0 differences
+sin slice 143: 262144 inputs, 0 differences
+sin slice 144: 262144 inputs, 0 differences
+sin slice 145: 262144 inputs, 0 differences
+sin slice 146: 262144 inputs, 0 differences
+sin slice 147: 262144 inputs, 0 differences
+sin slice 148: 262144 inputs, 0 differences
+sin slice 149: 262144 inputs, 0 differences
+sin slice 150: 262144 inputs, 0 differences
+sin slice 151: 262144 inputs, 0 differences
+sin slice 152: 262144 inputs, 0 differences
+sin slice 153: 262144 inputs, 0 differences
+sin slice 154: 262144 inputs, 0 differences
+sin slice 156: 262144 inputs, 0 differences
+sin slice 155: 262144 inputs, 0 differences
+sin slice 157: 262144 inputs, 0 differences
+sin slice 158: 262144 inputs, 0 differences
+sin slice 160: 262144 inputs, 0 differences
+sin slice 159: 262144 inputs, 0 differences
+sin slice 161: 262144 inputs, 0 differences
+sin slice 162: 262144 inputs, 0 differences
+sin slice 163: 262144 inputs, 0 differences
+sin slice 164: 262144 inputs, 0 differences
+sin slice 165: 262144 inputs, 0 differences
+sin slice 166: 262144 inputs, 0 differences
+sin slice 167: 262144 inputs, 0 differences
+sin slice 168: 262144 inputs, 0 differences
+sin slice 169: 262144 inputs, 0 differences
+sin slice 170: 262144 inputs, 0 differences
+sin slice 172: 262144 inputs, 0 differences
+sin slice 171: 262144 inputs, 0 differences
+sin slice 173: 262144 inputs, 0 differences
+sin slice 174: 262144 inputs, 0 differences
+sin slice 176: 262144 inputs, 0 differences
+sin slice 175: 262144 inputs, 0 differences
+sin slice 177: 262144 inputs, 0 differences
+sin slice 178: 262144 inputs, 0 differences
+sin slice 179: 262144 inputs, 0 differences
+sin slice 180: 262144 inputs, 0 differences
+sin slice 181: 262144 inputs, 0 differences
+sin slice 182: 262144 inputs, 0 differences
+sin slice 183: 262144 inputs, 0 differences
+sin slice 184: 262144 inputs, 0 differences
+sin slice 185: 262144 inputs, 0 differences
+sin slice 186: 262144 inputs, 0 differences
+sin slice 188: 262144 inputs, 0 differences
+sin slice 187: 262144 inputs, 0 differences
+sin slice 189: 262144 inputs, 0 differences
+sin slice 190: 262144 inputs, 0 differences
+sin slice 192: 262144 inputs, 0 differences
+sin slice 191: 262144 inputs, 0 differences
+sin slice 193: 262144 inputs, 0 differences
+sin slice 194: 262144 inputs, 0 differences
+sin slice 195: 262144 inputs, 0 differences
+sin slice 196: 262144 inputs, 0 differences
+sin slice 197: 262144 inputs, 0 differences
+sin slice 200: 262144 inputs, 0 differences
+sin slice 198: 262144 inputs, 0 differences
+sin slice 199: 262144 inputs, 0 differences
+sin slice 201: 262144 inputs, 0 differences
+sin slice 128: 8519680 inputs, 0 differences
+sin slice 203: 262144 inputs, 0 differences
+sin slice 202: 262144 inputs, 0 differences
+sin slice 204: 262144 inputs, 0 differences
+sin slice 205: 262144 inputs, 0 differences
+sin slice 127: 8519680 inputs, 0 differences
+sin slice 206: 262144 inputs, 0 differences
+sin slice 208: 262144 inputs, 0 differences
+sin slice 207: 262144 inputs, 0 differences
+sin slice 209: 262144 inputs, 0 differences
+sin slice 210: 262144 inputs, 0 differences
+sin slice 211: 262144 inputs, 0 differences
+sin slice 213: 262144 inputs, 0 differences
+sin slice 212: 262144 inputs, 0 differences
+sin slice 214: 262144 inputs, 0 differences
+sin slice 215: 262144 inputs, 0 differences
+sin slice 216: 262144 inputs, 0 differences
+sin slice 217: 262144 inputs, 0 differences
+sin slice 218: 262144 inputs, 0 differences
+sin slice 219: 262144 inputs, 0 differences
+sin slice 220: 262144 inputs, 0 differences
+sin slice 221: 262144 inputs, 0 differences
+sin slice 222: 262144 inputs, 0 differences
+sin slice 223: 262144 inputs, 0 differences
+sin slice 224: 262144 inputs, 0 differences
+sin slice 225: 262144 inputs, 0 differences
+sin slice 226: 262144 inputs, 0 differences
+sin slice 227: 262144 inputs, 0 differences
+sin slice 228: 262144 inputs, 0 differences
+sin slice 229: 262144 inputs, 0 differences
+sin slice 230: 262144 inputs, 0 differences
+sin slice 231: 262144 inputs, 0 differences
+sin slice 232: 262144 inputs, 0 differences
+sin slice 233: 262144 inputs, 0 differences
+sin slice 234: 262144 inputs, 0 differences
+sin slice 235: 262144 inputs, 0 differences
+sin slice 236: 262144 inputs, 0 differences
+sin slice 237: 262144 inputs, 0 differences
+sin slice 238: 262144 inputs, 0 differences
+sin slice 239: 262144 inputs, 0 differences
+sin slice 240: 262144 inputs, 0 differences
+sin slice 241: 262144 inputs, 0 differences
+sin slice 242: 262144 inputs, 0 differences
+sin slice 244: 262144 inputs, 0 differences
+sin slice 243: 262144 inputs, 0 differences
+sin slice 245: 262144 inputs, 0 differences
+sin slice 246: 262144 inputs, 0 differences
+sin slice 247: 262144 inputs, 0 differences
+sin slice 248: 262144 inputs, 0 differences
+sin slice 249: 262144 inputs, 0 differences
+sin slice 250: 262144 inputs, 0 differences
+sin slice 251: 262144 inputs, 0 differences
+cos slice 1: 262144 inputs, 0 differences
+cos slice 2: 262144 inputs, 0 differences
+sin slice 252: 262144 inputs, 0 differences
+cos slice 3: 262144 inputs, 0 differences
+cos slice 4: 262144 inputs, 0 differences
+sin slice 253: 262144 inputs, 0 differences
+cos slice 5: 262144 inputs, 0 differences
+sin slice 254: 262144 inputs, 0 differences
+cos slice 6: 262144 inputs, 0 differences
+cos slice 7: 262144 inputs, 0 differences
+cos slice 8: 262144 inputs, 0 differences
+cos slice 9: 262144 inputs, 0 differences
+cos slice 10: 262144 inputs, 0 differences
+cos slice 11: 262144 inputs, 0 differences
+cos slice 12: 262144 inputs, 0 differences
+cos slice 13: 262144 inputs, 0 differences
+cos slice 14: 262144 inputs, 0 differences
+cos slice 15: 262144 inputs, 0 differences
+cos slice 16: 262144 inputs, 0 differences
+cos slice 17: 262144 inputs, 0 differences
+cos slice 18: 262144 inputs, 0 differences
+cos slice 19: 262144 inputs, 0 differences
+cos slice 20: 262144 inputs, 0 differences
+cos slice 21: 262144 inputs, 0 differences
+cos slice 22: 262144 inputs, 0 differences
+cos slice 23: 262144 inputs, 0 differences
+cos slice 24: 262144 inputs, 0 differences
+cos slice 25: 262144 inputs, 0 differences
+cos slice 26: 262144 inputs, 0 differences
+cos slice 27: 262144 inputs, 0 differences
+cos slice 28: 262144 inputs, 0 differences
+cos slice 29: 262144 inputs, 0 differences
+cos slice 30: 262144 inputs, 0 differences
+cos slice 31: 262144 inputs, 0 differences
+cos slice 32: 262144 inputs, 0 differences
+cos slice 33: 262144 inputs, 0 differences
+cos slice 34: 262144 inputs, 0 differences
+cos slice 35: 262144 inputs, 0 differences
+cos slice 36: 262144 inputs, 0 differences
+cos slice 37: 262144 inputs, 0 differences
+cos slice 38: 262144 inputs, 0 differences
+cos slice 39: 262144 inputs, 0 differences
+cos slice 40: 262144 inputs, 0 differences
+cos slice 41: 262144 inputs, 0 differences
+cos slice 42: 262144 inputs, 0 differences
+cos slice 43: 262144 inputs, 0 differences
+cos slice 44: 262144 inputs, 0 differences
+cos slice 45: 262144 inputs, 0 differences
+cos slice 46: 262144 inputs, 0 differences
+cos slice 47: 262144 inputs, 0 differences
+cos slice 48: 262144 inputs, 0 differences
+cos slice 49: 262144 inputs, 0 differences
+cos slice 50: 262144 inputs, 0 differences
+cos slice 51: 262144 inputs, 0 differences
+cos slice 52: 262144 inputs, 0 differences
+cos slice 53: 262144 inputs, 0 differences
+cos slice 54: 262144 inputs, 0 differences
+cos slice 55: 262144 inputs, 0 differences
+cos slice 56: 262144 inputs, 0 differences
+cos slice 57: 262144 inputs, 0 differences
+cos slice 58: 262144 inputs, 0 differences
+cos slice 59: 262144 inputs, 0 differences
+cos slice 60: 262144 inputs, 0 differences
+cos slice 61: 262144 inputs, 0 differences
+cos slice 62: 262144 inputs, 0 differences
+cos slice 63: 262144 inputs, 0 differences
+cos slice 64: 262144 inputs, 0 differences
+cos slice 65: 262144 inputs, 0 differences
+cos slice 66: 262144 inputs, 0 differences
+cos slice 67: 262144 inputs, 0 differences
+cos slice 68: 262144 inputs, 0 differences
+cos slice 69: 262144 inputs, 0 differences
+cos slice 70: 262144 inputs, 0 differences
+cos slice 71: 262144 inputs, 0 differences
+cos slice 72: 262144 inputs, 0 differences
+cos slice 73: 262144 inputs, 0 differences
+cos slice 74: 262144 inputs, 0 differences
+cos slice 75: 262144 inputs, 0 differences
+cos slice 0: 8519680 inputs, 0 differences
+cos slice 76: 262144 inputs, 0 differences
+cos slice 77: 262144 inputs, 0 differences
+cos slice 80: 262144 inputs, 0 differences
+cos slice 81: 262144 inputs, 0 differences
+cos slice 78: 262144 inputs, 0 differences
+cos slice 79: 262144 inputs, 0 differences
+sin slice 255: 8519680 inputs, 0 differences
+cos slice 82: 262144 inputs, 0 differences
+cos slice 84: 262144 inputs, 0 differences
+cos slice 85: 262144 inputs, 0 differences
+cos slice 83: 262144 inputs, 0 differences
+cos slice 86: 262144 inputs, 0 differences
+cos slice 90: 262144 inputs, 0 differences
+cos slice 88: 262144 inputs, 0 differences
+cos slice 91: 262144 inputs, 0 differences
+cos slice 87: 262144 inputs, 0 differences
+cos slice 89: 262144 inputs, 0 differences
+cos slice 92: 262144 inputs, 0 differences
+cos slice 94: 262144 inputs, 0 differences
+cos slice 96: 262144 inputs, 0 differences
+cos slice 93: 262144 inputs, 0 differences
+cos slice 95: 262144 inputs, 0 differences
+cos slice 97: 262144 inputs, 0 differences
+cos slice 101: 262144 inputs, 0 differences
+cos slice 100: 262144 inputs, 0 differences
+cos slice 98: 262144 inputs, 0 differences
+cos slice 102: 262144 inputs, 0 differences
+cos slice 99: 262144 inputs, 0 differences
+cos slice 103: 262144 inputs, 0 differences
+cos slice 105: 262144 inputs, 0 differences
+cos slice 106: 262144 inputs, 0 differences
+cos slice 104: 262144 inputs, 0 differences
+cos slice 107: 262144 inputs, 0 differences
+cos slice 108: 262144 inputs, 0 differences
+cos slice 109: 262144 inputs, 0 differences
+cos slice 112: 262144 inputs, 0 differences
+cos slice 111: 262144 inputs, 0 differences
+cos slice 110: 262144 inputs, 0 differences
+cos slice 113: 262144 inputs, 0 differences
+cos slice 114: 262144 inputs, 0 differences
+cos slice 115: 262144 inputs, 0 differences
+cos slice 117: 262144 inputs, 0 differences
+cos slice 118: 262144 inputs, 0 differences
+cos slice 116: 262144 inputs, 0 differences
+cos slice 119: 262144 inputs, 0 differences
+cos slice 120: 262144 inputs, 0 differences
+cos slice 121: 262144 inputs, 0 differences
+cos slice 124: 262144 inputs, 0 differences
+cos slice 123: 262144 inputs, 0 differences
+cos slice 122: 262144 inputs, 0 differences
+cos slice 129: 262144 inputs, 0 differences
+cos slice 130: 262144 inputs, 0 differences
+cos slice 131: 262144 inputs, 0 differences
+cos slice 132: 262144 inputs, 0 differences
+cos slice 125: 262144 inputs, 0 differences
+cos slice 133: 262144 inputs, 0 differences
+cos slice 126: 262144 inputs, 0 differences
+cos slice 134: 262144 inputs, 0 differences
+cos slice 135: 262144 inputs, 0 differences
+cos slice 136: 262144 inputs, 0 differences
+cos slice 137: 262144 inputs, 0 differences
+cos slice 138: 262144 inputs, 0 differences
+cos slice 139: 262144 inputs, 0 differences
+cos slice 140: 262144 inputs, 0 differences
+cos slice 141: 262144 inputs, 0 differences
+cos slice 142: 262144 inputs, 0 differences
+cos slice 144: 262144 inputs, 0 differences
+cos slice 143: 262144 inputs, 0 differences
+cos slice 145: 262144 inputs, 0 differences
+cos slice 146: 262144 inputs, 0 differences
+cos slice 147: 262144 inputs, 0 differences
+cos slice 148: 262144 inputs, 0 differences
+cos slice 149: 262144 inputs, 0 differences
+cos slice 150: 262144 inputs, 0 differences
+cos slice 152: 262144 inputs, 0 differences
+cos slice 151: 262144 inputs, 0 differences
+cos slice 153: 262144 inputs, 0 differences
+cos slice 154: 262144 inputs, 0 differences
+cos slice 155: 262144 inputs, 0 differences
+cos slice 156: 262144 inputs, 0 differences
+cos slice 157: 262144 inputs, 0 differences
+cos slice 158: 262144 inputs, 0 differences
+cos slice 160: 262144 inputs, 0 differences
+cos slice 159: 262144 inputs, 0 differences
+cos slice 161: 262144 inputs, 0 differences
+cos slice 162: 262144 inputs, 0 differences
+cos slice 163: 262144 inputs, 0 differences
+cos slice 164: 262144 inputs, 0 differences
+cos slice 165: 262144 inputs, 0 differences
+cos slice 166: 262144 inputs, 0 differences
+cos slice 167: 262144 inputs, 0 differences
+cos slice 168: 262144 inputs, 0 differences
+cos slice 169: 262144 inputs, 0 differences
+cos slice 170: 262144 inputs, 0 differences
+cos slice 171: 262144 inputs, 0 differences
+cos slice 172: 262144 inputs, 0 differences
+cos slice 173: 262144 inputs, 0 differences
+cos slice 174: 262144 inputs, 0 differences
+cos slice 176: 262144 inputs, 0 differences
+cos slice 175: 262144 inputs, 0 differences
+cos slice 177: 262144 inputs, 0 differences
+cos slice 178: 262144 inputs, 0 differences
+cos slice 179: 262144 inputs, 0 differences
+cos slice 180: 262144 inputs, 0 differences
+cos slice 181: 262144 inputs, 0 differences
+cos slice 182: 262144 inputs, 0 differences
+cos slice 184: 262144 inputs, 0 differences
+cos slice 183: 262144 inputs, 0 differences
+cos slice 185: 262144 inputs, 0 differences
+cos slice 186: 262144 inputs, 0 differences
+cos slice 188: 262144 inputs, 0 differences
+cos slice 187: 262144 inputs, 0 differences
+cos slice 189: 262144 inputs, 0 differences
+cos slice 190: 262144 inputs, 0 differences
+cos slice 192: 262144 inputs, 0 differences
+cos slice 191: 262144 inputs, 0 differences
+cos slice 193: 262144 inputs, 0 differences
+cos slice 195: 262144 inputs, 0 differences
+cos slice 194: 262144 inputs, 0 differences
+cos slice 196: 262144 inputs, 0 differences
+cos slice 197: 262144 inputs, 0 differences
+cos slice 199: 262144 inputs, 0 differences
+cos slice 198: 262144 inputs, 0 differences
+cos slice 200: 262144 inputs, 0 differences
+cos slice 128: 8519680 inputs, 0 differences
+cos slice 201: 262144 inputs, 0 differences
+cos slice 203: 262144 inputs, 0 differences
+cos slice 202: 262144 inputs, 0 differences
+cos slice 204: 262144 inputs, 0 differences
+cos slice 205: 262144 inputs, 0 differences
+cos slice 127: 8519680 inputs, 0 differences
+cos slice 208: 262144 inputs, 0 differences
+cos slice 207: 262144 inputs, 0 differences
+cos slice 206: 262144 inputs, 0 differences
+cos slice 209: 262144 inputs, 0 differences
+cos slice 210: 262144 inputs, 0 differences
+cos slice 211: 262144 inputs, 0 differences
+cos slice 213: 262144 inputs, 0 differences
+cos slice 214: 262144 inputs, 0 differences
+cos slice 212: 262144 inputs, 0 differences
+cos slice 215: 262144 inputs, 0 differences
+cos slice 216: 262144 inputs, 0 differences
+cos slice 217: 262144 inputs, 0 differences
+cos slice 219: 262144 inputs, 0 differences
+cos slice 220: 262144 inputs, 0 differences
+cos slice 218: 262144 inputs, 0 differences
+cos slice 221: 262144 inputs, 0 differences
+cos slice 222: 262144 inputs, 0 differences
+cos slice 225: 262144 inputs, 0 differences
+cos slice 226: 262144 inputs, 0 differences
+cos slice 223: 262144 inputs, 0 differences
+cos slice 224: 262144 inputs, 0 differences
+cos slice 230: 262144 inputs, 0 differences
+cos slice 227: 262144 inputs, 0 differences
+cos slice 231: 262144 inputs, 0 differences
+cos slice 228: 262144 inputs, 0 differences
+cos slice 229: 262144 inputs, 0 differences
+cos slice 232: 262144 inputs, 0 differences
+cos slice 234: 262144 inputs, 0 differences
+cos slice 236: 262144 inputs, 0 differences
+cos slice 233: 262144 inputs, 0 differences
+cos slice 235: 262144 inputs, 0 differences
+cos slice 237: 262144 inputs, 0 differences
+cos slice 238: 262144 inputs, 0 differences
+cos slice 240: 262144 inputs, 0 differences
+cos slice 239: 262144 inputs, 0 differences
+cos slice 241: 262144 inputs, 0 differences
+cos slice 242: 262144 inputs, 0 differences
+cos slice 243: 262144 inputs, 0 differences
+cos slice 244: 262144 inputs, 0 differences
+cos slice 246: 262144 inputs, 0 differences
+cos slice 245: 262144 inputs, 0 differences
+cos slice 247: 262144 inputs, 0 differences
+cos slice 248: 262144 inputs, 0 differences
+cos slice 249: 262144 inputs, 0 differences
+cos slice 250: 262144 inputs, 0 differences
+cos slice 252: 262144 inputs, 0 differences
+cos slice 251: 262144 inputs, 0 differences
+exp slice 1: 262144 inputs, 0 differences
+exp slice 2: 262144 inputs, 0 differences
+exp slice 3: 262144 inputs, 0 differences
+exp slice 4: 262144 inputs, 0 differences
+exp slice 5: 262144 inputs, 0 differences
+cos slice 253: 262144 inputs, 0 differences
+exp slice 6: 262144 inputs, 0 differences
+cos slice 254: 262144 inputs, 0 differences
+exp slice 7: 262144 inputs, 0 differences
+exp slice 8: 262144 inputs, 0 differences
+exp slice 9: 262144 inputs, 0 differences
+exp slice 10: 262144 inputs, 0 differences
+exp slice 11: 262144 inputs, 0 differences
+exp slice 12: 262144 inputs, 0 differences
+exp slice 13: 262144 inputs, 0 differences
+exp slice 14: 262144 inputs, 0 differences
+exp slice 15: 262144 inputs, 0 differences
+exp slice 16: 262144 inputs, 0 differences
+exp slice 17: 262144 inputs, 0 differences
+exp slice 18: 262144 inputs, 0 differences
+exp slice 19: 262144 inputs, 0 differences
+exp slice 20: 262144 inputs, 0 differences
+exp slice 21: 262144 inputs, 0 differences
+exp slice 22: 262144 inputs, 0 differences
+exp slice 23: 262144 inputs, 0 differences
+exp slice 24: 262144 inputs, 0 differences
+exp slice 25: 262144 inputs, 0 differences
+exp slice 26: 262144 inputs, 0 differences
+exp slice 27: 262144 inputs, 0 differences
+exp slice 28: 262144 inputs, 0 differences
+exp slice 29: 262144 inputs, 0 differences
+exp slice 30: 262144 inputs, 0 differences
+exp slice 31: 262144 inputs, 0 differences
+exp slice 32: 262144 inputs, 0 differences
+exp slice 33: 262144 inputs, 0 differences
+exp slice 34: 262144 inputs, 0 differences
+exp slice 35: 262144 inputs, 0 differences
+exp slice 36: 262144 inputs, 0 differences
+exp slice 37: 262144 inputs, 0 differences
+exp slice 38: 262144 inputs, 0 differences
+exp slice 39: 262144 inputs, 0 differences
+exp slice 40: 262144 inputs, 0 differences
+exp slice 41: 262144 inputs, 0 differences
+exp slice 42: 262144 inputs, 0 differences
+exp slice 43: 262144 inputs, 0 differences
+exp slice 44: 262144 inputs, 0 differences
+exp slice 45: 262144 inputs, 0 differences
+exp slice 46: 262144 inputs, 0 differences
+exp slice 47: 262144 inputs, 0 differences
+exp slice 48: 262144 inputs, 0 differences
+exp slice 49: 262144 inputs, 0 differences
+exp slice 50: 262144 inputs, 0 differences
+exp slice 51: 262144 inputs, 0 differences
+exp slice 52: 262144 inputs, 0 differences
+exp slice 53: 262144 inputs, 0 differences
+exp slice 54: 262144 inputs, 0 differences
+exp slice 55: 262144 inputs, 0 differences
+exp slice 56: 262144 inputs, 0 differences
+exp slice 57: 262144 inputs, 0 differences
+exp slice 58: 262144 inputs, 0 differences
+exp slice 59: 262144 inputs, 0 differences
+exp slice 60: 262144 inputs, 0 differences
+exp slice 61: 262144 inputs, 0 differences
+exp slice 62: 262144 inputs, 0 differences
+exp slice 63: 262144 inputs, 0 differences
+exp slice 64: 262144 inputs, 0 differences
+exp slice 66: 262144 inputs, 0 differences
+exp slice 67: 262144 inputs, 0 differences
+exp slice 65: 262144 inputs, 0 differences
+exp slice 68: 262144 inputs, 0 differences
+exp slice 69: 262144 inputs, 0 differences
+exp slice 70: 262144 inputs, 0 differences
+exp slice 71: 262144 inputs, 0 differences
+exp slice 72: 262144 inputs, 0 differences
+exp slice 73: 262144 inputs, 0 differences
+exp slice 74: 262144 inputs, 0 differences
+exp slice 75: 262144 inputs, 0 differences
+exp slice 76: 262144 inputs, 0 differences
+exp slice 77: 262144 inputs, 0 differences
+exp slice 78: 262144 inputs, 0 differences
+exp slice 79: 262144 inputs, 0 differences
+exp slice 80: 262144 inputs, 0 differences
+exp slice 81: 262144 inputs, 0 differences
+exp slice 82: 262144 inputs, 0 differences
+exp slice 83: 262144 inputs, 0 differences
+exp slice 84: 262144 inputs, 0 differences
+exp slice 85: 262144 inputs, 0 differences
+exp slice 86: 262144 inputs, 0 differences
+exp slice 87: 262144 inputs, 0 differences
+exp slice 88: 262144 inputs, 0 differences
+exp slice 89: 262144 inputs, 0 differences
+exp slice 90: 262144 inputs, 0 differences
+exp slice 91: 262144 inputs, 0 differences
+exp slice 92: 262144 inputs, 0 differences
+exp slice 93: 262144 inputs, 0 differences
+exp slice 94: 262144 inputs, 0 differences
+exp slice 95: 262144 inputs, 0 differences
+exp slice 96: 262144 inputs, 0 differences
+exp slice 97: 262144 inputs, 0 differences
+exp slice 98: 262144 inputs, 0 differences
+exp slice 99: 262144 inputs, 0 differences
+exp slice 100: 262144 inputs, 0 differences
+exp slice 101: 262144 inputs, 0 differences
+exp slice 102: 262144 inputs, 0 differences
+exp slice 103: 262144 inputs, 0 differences
+exp slice 104: 262144 inputs, 0 differences
+exp slice 105: 262144 inputs, 0 differences
+exp slice 106: 262144 inputs, 0 differences
+exp slice 107: 262144 inputs, 0 differences
+exp slice 108: 262144 inputs, 0 differences
+exp slice 109: 262144 inputs, 0 differences
+exp slice 110: 262144 inputs, 0 differences
+exp slice 111: 262144 inputs, 0 differences
+exp slice 112: 262144 inputs, 0 differences
+exp slice 113: 262144 inputs, 0 differences
+exp slice 114: 262144 inputs, 0 differences
+exp slice 115: 262144 inputs, 0 differences
+exp slice 116: 262144 inputs, 0 differences
+exp slice 117: 262144 inputs, 0 differences
+exp slice 118: 262144 inputs, 0 differences
+exp slice 119: 262144 inputs, 0 differences
+exp slice 120: 262144 inputs, 0 differences
+exp slice 121: 262144 inputs, 0 differences
+exp slice 122: 262144 inputs, 0 differences
+exp slice 123: 262144 inputs, 0 differences
+exp slice 124: 262144 inputs, 0 differences
+exp slice 125: 262144 inputs, 0 differences
+exp slice 126: 262144 inputs, 0 differences
+exp slice 129: 262144 inputs, 0 differences
+exp slice 130: 262144 inputs, 0 differences
+exp slice 131: 262144 inputs, 0 differences
+exp slice 132: 262144 inputs, 0 differences
+exp slice 0: 8519680 inputs, 0 differences
+exp slice 133: 262144 inputs, 0 differences
+exp slice 134: 262144 inputs, 0 differences
+exp slice 135: 262144 inputs, 0 differences
+exp slice 136: 262144 inputs, 0 differences
+exp slice 137: 262144 inputs, 0 differences
+exp slice 138: 262144 inputs, 0 differences
+cos slice 255: 8519680 inputs, 0 differences
+exp slice 139: 262144 inputs, 0 differences
+exp slice 140: 262144 inputs, 0 differences
+exp slice 141: 262144 inputs, 0 differences
+exp slice 142: 262144 inputs, 0 differences
+exp slice 143: 262144 inputs, 0 differences
+exp slice 144: 262144 inputs, 0 differences
+exp slice 145: 262144 inputs, 0 differences
+exp slice 146: 262144 inputs, 0 differences
+exp slice 148: 262144 inputs, 0 differences
+exp slice 147: 262144 inputs, 0 differences
+exp slice 149: 262144 inputs, 0 differences
+exp slice 150: 262144 inputs, 0 differences
+exp slice 152: 262144 inputs, 0 differences
+exp slice 151: 262144 inputs, 0 differences
+exp slice 153: 262144 inputs, 0 differences
+exp slice 154: 262144 inputs, 0 differences
+exp slice 156: 262144 inputs, 0 differences
+exp slice 155: 262144 inputs, 0 differences
+exp slice 157: 262144 inputs, 0 differences
+exp slice 160: 262144 inputs, 0 differences
+exp slice 158: 262144 inputs, 0 differences
+exp slice 159: 262144 inputs, 0 differences
+exp slice 161: 262144 inputs, 0 differences
+exp slice 163: 262144 inputs, 0 differences
+exp slice 162: 262144 inputs, 0 differences
+exp slice 127: 8519680 inputs, 0 differences
+exp slice 164: 262144 inputs, 0 differences
+exp slice 165: 262144 inputs, 0 differences
+exp slice 167: 262144 inputs, 0 differences
+exp slice 166: 262144 inputs, 0 differences
+exp slice 168: 262144 inputs, 0 differences
+exp slice 169: 262144 inputs, 0 differences
+exp slice 170: 262144 inputs, 0 differences
+exp slice 172: 262144 inputs, 0 differences
+exp slice 171: 262144 inputs, 0 differences
+exp slice 173: 262144 inputs, 0 differences
+exp slice 174: 262144 inputs, 0 differences
+exp slice 175: 262144 inputs, 0 differences
+exp slice 177: 262144 inputs, 0 differences
+exp slice 176: 262144 inputs, 0 differences
+exp slice 178: 262144 inputs, 0 differences
+exp slice 179: 262144 inputs, 0 differences
+exp slice 182: 262144 inputs, 0 differences
+exp slice 180: 262144 inputs, 0 differences
+exp slice 181: 262144 inputs, 0 differences
+exp slice 183: 262144 inputs, 0 differences
+exp slice 184: 262144 inputs, 0 differences
+exp slice 186: 262144 inputs, 0 differences
+exp slice 185: 262144 inputs, 0 differences
+exp slice 187: 262144 inputs, 0 differences
+exp slice 128: 8519680 inputs, 0 differences
+exp slice 188: 262144 inputs, 0 differences
+exp slice 189: 262144 inputs, 0 differences
+exp slice 191: 262144 inputs, 0 differences
+exp slice 190: 262144 inputs, 0 differences
+exp slice 192: 262144 inputs, 0 differences
+exp slice 194: 262144 inputs, 0 differences
+exp slice 195: 262144 inputs, 0 differences
+exp slice 193: 262144 inputs, 0 differences
+exp slice 197: 262144 inputs, 0 differences
+exp slice 196: 262144 inputs, 0 differences
+exp slice 198: 262144 inputs, 0 differences
+exp slice 200: 262144 inputs, 0 differences
+exp slice 199: 262144 inputs, 0 differences
+exp slice 201: 262144 inputs, 0 differences
+exp slice 203: 262144 inputs, 0 differences
+exp slice 202: 262144 inputs, 0 differences
+exp slice 204: 262144 inputs, 0 differences
+exp slice 206: 262144 inputs, 0 differences
+exp slice 205: 262144 inputs, 0 differences
+exp slice 209: 262144 inputs, 0 differences
+exp slice 208: 262144 inputs, 0 differences
+exp slice 207: 262144 inputs, 0 differences
+exp slice 210: 262144 inputs, 0 differences
+exp slice 212: 262144 inputs, 0 differences
+exp slice 211: 262144 inputs, 0 differences
+exp slice 214: 262144 inputs, 0 differences
+exp slice 213: 262144 inputs, 0 differences
+exp slice 215: 262144 inputs, 0 differences
+exp slice 216: 262144 inputs, 0 differences
+exp slice 218: 262144 inputs, 0 differences
+exp slice 217: 262144 inputs, 0 differences
+exp slice 220: 262144 inputs, 0 differences
+exp slice 219: 262144 inputs, 0 differences
+exp slice 221: 262144 inputs, 0 differences
+exp slice 224: 262144 inputs, 0 differences
+exp slice 222: 262144 inputs, 0 differences
+exp slice 223: 262144 inputs, 0 differences
+exp slice 226: 262144 inputs, 0 differences
+exp slice 225: 262144 inputs, 0 differences
+exp slice 227: 262144 inputs, 0 differences
+exp slice 229: 262144 inputs, 0 differences
+exp slice 228: 262144 inputs, 0 differences
+exp slice 232: 262144 inputs, 0 differences
+exp slice 230: 262144 inputs, 0 differences
+exp slice 231: 262144 inputs, 0 differences
+exp slice 233: 262144 inputs, 0 differences
+exp slice 235: 262144 inputs, 0 differences
+exp slice 234: 262144 inputs, 0 differences
+exp slice 237: 262144 inputs, 0 differences
+exp slice 236: 262144 inputs, 0 differences
+exp slice 238: 262144 inputs, 0 differences
+exp slice 241: 262144 inputs, 0 differences
+exp slice 240: 262144 inputs, 0 differences
+exp slice 239: 262144 inputs, 0 differences
+exp slice 243: 262144 inputs, 0 differences
+exp slice 242: 262144 inputs, 0 differences
+exp slice 244: 262144 inputs, 0 differences
+exp slice 247: 262144 inputs, 0 differences
+exp slice 245: 262144 inputs, 0 differences
+exp slice 246: 262144 inputs, 0 differences
+exp slice 249: 262144 inputs, 0 differences
+exp slice 248: 262144 inputs, 0 differences
+exp slice 250: 262144 inputs, 0 differences
+exp slice 252: 262144 inputs, 0 differences
+exp slice 251: 262144 inputs, 0 differences
+exp slice 253: 262144 inputs, 0 differences
+exp slice 254: 262144 inputs, 0 differences
+exp slice 255: 8519680 inputs, 0 differences
+sin: 100139008 inputs, 0 differences
+cos: 100139008 inputs, 0 differences
+exp: 100139008 inputs, 0 differences
+done in 0.16 h

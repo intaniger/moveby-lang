@@ -34,10 +34,14 @@ import {
     type Op,
     type UsingValues,
 } from '../src/index.js';
-import { mathModule, MODF } from '../src/wasm.js';
+import { mathModule, MODF, stackify } from '../src/wasm.js';
 import {
+    COSF,
+    EXPF,
     MATH_REGIONS,
+    POWF,
     runMath,
+    SINF,
     type MathFunction,
     type MathOpName,
     type MathType,
@@ -1373,6 +1377,309 @@ const PURE_NAMES: Record<MathOpName, true> = {
     'i32.reinterpret_f32': true, 'f32.reinterpret_i32': true,
     'i64.reinterpret_f64': true, 'f64.reinterpret_i64': true,
 };
+
+// ── stackify: the module's math runs the list in stack form (math-stackify.md) ──────
+
+describe('wasm: stackify', () => {
+    /** The module's `f` export of one list, as a callable. */
+    const callable = (fn: MathFunction): ((...args: (number | bigint)[]) => number | bigint) =>
+        new WebAssembly.Instance(new WebAssembly.Module(mathModule(fn)), {}).exports.f as (
+            ...args: (number | bigint)[]
+        ) => number | bigint;
+
+    /** Two results are the interpreter's bits: the same value, or both NaN. */
+    const same = (a: number | bigint, b: number | bigint): boolean => {
+        const x = a as number;
+        const y = b as number;
+        return Object.is(x, y) || (Number.isNaN(x) && Number.isNaN(y));
+    };
+
+    /** The values each hand-built list runs on: both signs, a subnormal-scale value, the
+     *  f32 top, and the non-numbers. */
+    const inputs = [0, -0, 1, -2.5, 0.1, 1e30, -1e30, NaN, Infinity, -Infinity];
+
+    /** One hand-built list against `runMath` on the unchanged list, bit for bit. */
+    const agrees = (fn: MathFunction, args: number[][]): void => {
+        const run = callable(fn);
+        for (const row of args) {
+            expect(same(run(...row), runMath(fn, row)), `${fn.params} ${row}`).toBe(true);
+        }
+    };
+
+    test('a value written once and read once moves to its read', () => {
+        // The plan's own example: c and z each move, so the module declares only the
+        // parameter, and the product is the interpreter's.
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64', 'f64'], // x, c, z
+            ops: [
+                { op: 'const', type: 'f64', value: 0.5 },
+                { op: 'local.set', index: 1 },
+                { op: 'local.get', index: 0 },
+                { op: 'local.get', index: 0 },
+                { op: 'pure', name: 'f64.mul' },
+                { op: 'local.set', index: 2 },
+                { op: 'local.get', index: 2 },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.mul' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        // The move leaves no local behind: the encoded function declares the parameter only.
+        expect(stackify(fn).locals).toEqual(['f64']);
+        expect(fn.locals).toEqual(['f64', 'f64', 'f64']);
+    });
+
+    test('a value read twice stays a local', () => {
+        // Condition 3: the second read must find the written value. A value that moved
+        // would leave the second read the default 0: (x+1)·0 instead of (x+1)².
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64'], // x, t
+            ops: [
+                { op: 'local.get', index: 0 },
+                { op: 'const', type: 'f64', value: 1 },
+                { op: 'pure', name: 'f64.add' },
+                { op: 'local.set', index: 1 },
+                { op: 'local.get', index: 1 },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.mul' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        expect((callable(fn)(2) as number)).toBe(9);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64']);
+    });
+
+    test('a value written by local.tee stays', () => {
+        // Condition 2: a `tee` leaves its value on the stack, so deleting it would take
+        // the value with it and the body would not balance.
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64'], // x, t
+            ops: [
+                { op: 'local.get', index: 0 },
+                { op: 'local.get', index: 0 },
+                { op: 'pure', name: 'f64.mul' },
+                { op: 'local.tee', index: 1 },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.add' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        expect((callable(fn)(3) as number)).toBe(18);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64']);
+    });
+
+    test('a value written in an arm and read after the if stays', () => {
+        // Condition 4, on the path where the arm does not run: the read after the `if`
+        // finds the default 0, so the result is 1. A moved expression would give -x+1.
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64'], // x, t
+            ops: [
+                { op: 'local.get', index: 0 },
+                { op: 'const', type: 'f64', value: 0 },
+                { op: 'pure', name: 'f64.lt' },
+                {
+                    op: 'if',
+                    type: 'void',
+                    then: [
+                        { op: 'local.get', index: 0 },
+                        { op: 'pure', name: 'f64.neg' },
+                        { op: 'local.set', index: 1 },
+                    ],
+                    else: [],
+                },
+                { op: 'local.get', index: 1 },
+                { op: 'const', type: 'f64', value: 1 },
+                { op: 'pure', name: 'f64.add' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        expect((callable(fn)(5) as number)).toBe(1);
+        expect((callable(fn)(-5) as number)).toBe(6);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64']);
+    });
+
+    test('an expression that writes a local stays', () => {
+        // Condition 5: t's expression holds an `if` whose arm writes w, and w is read
+        // between the expression and t's read — but the expression never reads w, so
+        // condition 6 does not refuse the move. Only condition 5 does. Moving the
+        // expression would move w's write past w's read: w would read 0, and the result
+        // would be t alone.
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64', 'f64'], // x, t, w
+            ops: [
+                { op: 'local.get', index: 0 },
+                { op: 'const', type: 'f64', value: 0 },
+                { op: 'pure', name: 'f64.lt' },
+                {
+                    op: 'if',
+                    type: 'f64',
+                    then: [
+                        { op: 'local.get', index: 0 },
+                        { op: 'const', type: 'f64', value: 1 },
+                        { op: 'pure', name: 'f64.add' },
+                        { op: 'local.set', index: 2 }, // w = x + 1, only on this path
+                        { op: 'local.get', index: 0 },
+                        { op: 'pure', name: 'f64.neg' }, // the arm leaves -x
+                    ],
+                    else: [{ op: 'local.get', index: 0 }],
+                },
+                { op: 'local.set', index: 1 }, // t = x < 0 ? -x : x
+                { op: 'local.get', index: 2 },
+                { op: 'const', type: 'f64', value: 10 },
+                { op: 'pure', name: 'f64.mul' },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.add' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        // x < 0: t = -x and w = x+1, so the result is -x + 10(x+1); x ≥ 0: w keeps its
+        // default 0, so the result is x.
+        expect((callable(fn)(-3) as number)).toBe(-17);
+        expect((callable(fn)(4) as number)).toBe(4);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64', 'f64']);
+    });
+
+    test('an operand written twice keeps the expression in place', () => {
+        // Condition 6: t's expression reads v, and the list writes v a second time before
+        // t's read. A moved expression would read the later v: (x+1)² + (x+1), not
+        // x² + (x+1).
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64', 'f64'], // x, v, t
+            ops: [
+                { op: 'local.get', index: 0 },
+                { op: 'local.set', index: 1 },
+                { op: 'local.get', index: 1 },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.mul' },
+                { op: 'local.set', index: 2 },
+                { op: 'local.get', index: 0 },
+                { op: 'const', type: 'f64', value: 1 },
+                { op: 'pure', name: 'f64.add' },
+                { op: 'local.set', index: 1 },
+                { op: 'local.get', index: 2 },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.add' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        expect((callable(fn)(2) as number)).toBe(7);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64', 'f64']);
+    });
+
+    test('a parameter the list writes keeps the expression in place', () => {
+        // Condition 6, the parameter arm: t's expression reads x, and the list writes x.
+        // A moved expression would read x after its write: (x+1)² + (x+1), not x² + (x+1).
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64'], // x (written), t
+            ops: [
+                { op: 'local.get', index: 0 },
+                { op: 'local.get', index: 0 },
+                { op: 'pure', name: 'f64.mul' },
+                { op: 'local.set', index: 1 },
+                { op: 'local.get', index: 0 },
+                { op: 'const', type: 'f64', value: 1 },
+                { op: 'pure', name: 'f64.add' },
+                { op: 'local.set', index: 0 },
+                { op: 'local.get', index: 1 },
+                { op: 'local.get', index: 0 },
+                { op: 'pure', name: 'f64.add' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        expect((callable(fn)(2) as number)).toBe(7);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64']);
+    });
+
+    test('an operand written after the expression keeps it in place', () => {
+        // Condition 6: v is written after t's expression reads it, so the expression read
+        // the default 0. A moved expression would read the written v: 2x instead of x.
+        const fn: MathFunction = {
+            params: ['f64'],
+            result: 'f64',
+            locals: ['f64', 'f64', 'f64'], // x, v, t
+            ops: [
+                { op: 'local.get', index: 1 },
+                { op: 'local.set', index: 2 },
+                { op: 'local.get', index: 0 },
+                { op: 'local.set', index: 1 },
+                { op: 'local.get', index: 2 },
+                { op: 'local.get', index: 1 },
+                { op: 'pure', name: 'f64.add' },
+            ],
+        };
+        agrees(fn, inputs.map((x) => [x]));
+        expect((callable(fn)(5) as number)).toBe(5);
+        expect(stackify(fn).locals).toEqual(['f64', 'f64', 'f64']);
+    });
+
+    test("sin, cos, exp, pow and % give the interpreter's bits after the rewrite", () => {
+        // 20,000 seeded 32-bit patterns per argument, through the stack-form module,
+        // against `runMath` on the unchanged list. The exhaustive sample run (MATH-08)
+        // adds every special pattern and every 64th pattern of the rest, outside the gate.
+        const view = new DataView(new ArrayBuffer(4));
+        let seed = 0x5eed_cafe;
+        const pattern = (): number => {
+            seed = (seed + 0x6d2b79f5) | 0;
+            let t = seed;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const at = (): number => {
+            view.setUint32(0, Math.floor(pattern() * 4294967296));
+            return view.getFloat32(0);
+        };
+        const singles: [string, MathFunction][] = [
+            ['sin', SINF],
+            ['cos', COSF],
+            ['exp', EXPF],
+        ];
+        for (const [name, fn] of singles) {
+            const run = callable(fn);
+            for (let i = 0; i < 20_000; i++) {
+                const x = at();
+                expect(same(run(x), runMath(fn, [x])), `${name} of ${x}`).toBe(true);
+            }
+        }
+        for (const [name, fn] of [
+            ['^', POWF],
+            ['%', MODF],
+        ] as [string, MathFunction][]) {
+            const run = callable(fn);
+            for (let i = 0; i < 20_000; i++) {
+                const a = at();
+                const b = at();
+                expect(same(run(a, b), runMath(fn, [a, b])), `${name} of ${a} ${b}`).toBe(true);
+            }
+        }
+    });
+
+    test('the rewrite shrinks sin, cos and pow, and grows no math function', () => {
+        // Before the rewrite (measured 2026-12-06, Node 22.18): sinf 12,190, cosf 12,190,
+        // powf 5,114, expf 1,472, modf 1,512. The prototype measured sinf/cosf 6,135 and
+        // powf 2,668 after; the margins (14% and 20%) allow for differences between the
+        // prototype and this code. expf and modf may not grow.
+        expect(mathModule(SINF).length).toBeLessThanOrEqual(7_000);
+        expect(mathModule(COSF).length).toBeLessThanOrEqual(7_000);
+        expect(mathModule(POWF).length).toBeLessThanOrEqual(3_200);
+        expect(mathModule(EXPF).length).toBeLessThanOrEqual(1_472);
+        expect(mathModule(MODF).length).toBeLessThanOrEqual(1_512);
+    });
+});
 
 // ── phase 9: `$fill` skips a leaf whose reads did not change, and the debug build ──
 
