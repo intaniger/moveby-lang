@@ -288,7 +288,8 @@ what stops the publish.
    the dot) and that `@i7r.tech/moveby-lang` is free. Run `npm whoami`. Keep two-factor on.
 2. Remove `"private": true`. Commit.
 3. Run `npm publish --dry-run` (add `--access public` for a scoped name). Read the file list.
-4. Run `npm publish`. Tag the commit `v0.1.0`.
+4. Run `npm publish`. Tag the commit `v0.21.0-ywc` (the owner named the version 2026-12-07,
+   superseding this plan's `v0.1.0`; a `-ywc` prerelease may want `--tag` on the first publish).
 5. Update `guide/installation.md` from "build from a checkout" to `npm install`.
 6. Tell moveby: its `moveby-build` plan switches the dependency from the git URL to the version.
 

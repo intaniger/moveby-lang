@@ -1,6 +1,6 @@
 {
     "name": "@i7r.tech/moveby-lang",
-    "version": "0.1.0",
+    "version": "0.21.0-ywc",
     "description": "A small pure functional language over numbers: dynamic inputs in, named outputs out, one record per frame",
     "type": "module",
     "private": true,
