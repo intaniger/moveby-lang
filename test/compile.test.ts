@@ -465,7 +465,24 @@ describe('using inputs', () => {
         } catch (e) {
             const initError = e as InitError;
             expect(initError.code).toBe('using_missing');
-            expect(initError.name).toBe('road_width');
+            expect(initError.path).toBe('road_width');
+        }
+    });
+
+    test('init: a missing using value gives an InitError with path', async () => {
+        // D22, fixed before the first publish (decision 95): the declared path lands in
+        // `path`, beside `DrawError`'s shape, and `name` keeps the error class's name.
+        const b = await build('using { atlas { tree } }\nout field value = atlas.tree');
+        try {
+            init(b, {});
+            expect.unreachable('init must throw');
+        } catch (e) {
+            expect(e).toBeInstanceOf(InitError);
+            const initError = e as InitError;
+            expect(initError.code).toBe('using_missing');
+            expect(initError.path).toBe('atlas.tree');
+            expect(initError.name).toBe('Error');
+            expect(initError.message).toBe('no value for the declared using input `atlas.tree`');
         }
     });
 
@@ -563,7 +580,7 @@ describe('rename: api', () => {
         } catch (e) {
             const initError = e as InitError;
             expect(initError.code).toBe('using_missing');
-            expect(initError.name).toBe('tree');
+            expect(initError.path).toBe('tree');
         }
     });
 
@@ -843,7 +860,7 @@ describe('nested: host', () => {
             } catch (e) {
                 const initError = e as InitError;
                 expect(initError.code).toBe('using_missing');
-                expect(initError.name).toBe('atlas.tree');
+                expect(initError.path).toBe('atlas.tree');
             }
         }
     });

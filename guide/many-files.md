@@ -7,7 +7,7 @@ One program can be several files.
   gives that file its `using` inputs. Its `dynamic` inputs read yours, by the same name.
 
 The files are joined when you compile. The bytecode and the module hold one flat program. The full
-rules are in [the language chapter](../docs/02-language.md), under `import` and `move`.
+rules are in the language chapter of the handbook, under `import` and `move`.
 
 ## The files
 

@@ -6,7 +6,13 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 
 ## Session logs
 
+- [2026-12-07 publish-package complete](session_log_20261207_publish_package_complete.md) — Q8 (b) folded (decision 116): `guide/api/` ships fresh, `prepublishOnly` = build+docs+check; phases 2–4 + verification in one run; D21+D22 closed, 11 controls, PKG-01..11; `implemented`, 4 questions in `D`; the 2026-12-06 T10 stop resolved
+- [2026-12-06 publish-package build](session_log_20261206_publish_package_build.md) — R8 order, stopped at T10 in ph2: npm packs a `files` directory wholesale (`guide/api/`, stale, ships; no ignore reaches inside); ph1 `verified:1` (D21 closed, package test 4/4, four controls red); Q8 (three options) waits on the owner
 - [2026-12-06 math-stackify build](session_log_20261206_math_stackify_build.md) — R8 order, one run: `stackify` in `encodeMath`, 10 tests, digests re-recorded, sample 0 differences on 100.1M inputs per function; `implemented`, 1 question in `D`; D24 + owner question 17 filed
+- [2026-12-02 publish-package queue](session_log_20261202_publish_package_queue.md) — the queue page in the moveby pattern; the owner answered Q1–Q7 in one paste (decisions 90–96), folded; T3 waits
+- [2026-12-02 math-stackify plan](session_log_20261202_math_stackify_plan.md) — module size measured (math lists are SSA; wasm-opt breaks the depth bound); owner picked (c); RFC `math-stackify` `proposed`, OQ1 open; prototype + numbers in the log
+- [2026-12-06 math-stackify OQ1](session_log_20261206_math_stackify_oq1.md) — owner picked the sample (every special, stride 64, ~12 min); folded, OQ = ∅, queue republished, T3 waits
+
 - [2026-10-03 history by feature](session_log_20261003_horizontal_history.md) — rebuilt 5 vertical commits as 17 by feature
 - [2026-10-04 tests per commit](session_log_20261004_tests_per_commit.md) — pinned each commit message's untested claims, then rewrote and force-pushed main
 - [2026-10-04 VS Code on Node 22](session_log_20261004_vscode_node22.md) — the test panel ran Node 18; pinned 22 for the terminal and VS Code
@@ -49,6 +55,7 @@ See `CLAUDE.md` §7.5 for what belongs in a memory leaf, and §7.6 for this inde
 - [2026-12-01 user guide](session_log_20261201_user_guide.md) — `guide/` + `test/guide.test.ts` + TypeDoc, merged and pushed to `main` (`6de2f74`); D1–D5 answered, D6 open; D21–D23 on the board
 - [2026-12-01 retire-runtime built](session_log_20261201_retire_runtime_build.md) — R8, one run: `src/verify.ts` guards toWasm/init/evaluate, module limits (D19), `input_too_short`, crate deleted, docs; `implemented` (T7), 10 questions in `D`, uncommitted
 - [2026-12-01 beat corpus rewrite](session_log_20261201_beats_corpus_rewrite.md) — corpus on the modules-era language: `dynamic`/`using`, real imports (+ new `lib/engine.moveby`), `ride.moveby` as one `move` per scene; oracle reworked on `evaluate.ts` samples; animated-`s` springs carry `anchor + <local>` targets; 27 tests green
+- [2026-12-02 publish-package plan](session_log_20261202_publish_package_plan.md) — plan `proposed`, Q1–Q7 open; `npm pack` today ships 84 `.claude/` files and no `out/`; layout fix measured on Node 22 + bun; uncommitted
 
 ## Feedback
 

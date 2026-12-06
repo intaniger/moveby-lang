@@ -1,7 +1,7 @@
 # Language tour
 
-For people who write programs. Each form is listed once. Its full rules are in
-[the language chapter](../docs/02-language.md), in the section of the same name.
+For people who write programs. Each form is listed once. Its full rules are in the language
+chapter of the handbook, in the source repository, in the section of the same name.
 
 > **Known issue B3.** The front page of the handbook still describes an older language (one number
 > out, no state between calls). The language chapter is current.

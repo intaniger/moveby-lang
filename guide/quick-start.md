@@ -3,8 +3,7 @@
 In five minutes you will write a program, compile it, draw three frames, and run the same program
 as WebAssembly. [Install](installation.md) the language first.
 
-> **Known issue B1.** Where the code says `'moveby-lang'`, write the path of your build, for example
-> `'../moveby-lang/out/src/index.js'`.
+The code blocks import `'moveby-lang'` by name. That works once the package is installed.
 
 ## 1. Write a program
 

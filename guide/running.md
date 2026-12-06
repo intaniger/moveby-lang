@@ -47,7 +47,7 @@ try {
 {"x":6}
 Uint8Array {"x":6}
 {"x":6}
-using_missing | name: speed | path: undefined
+using_missing | name: Error | path: speed
 dynamic_missing | name: Error | path: time
 ```
 

@@ -1363,7 +1363,7 @@ export const POWF: MathFunction = define(['f32', 'f32'], 'f32', (b) => {
     const ix = b.pure('i32.reinterpret_f32', x);
     const iy = b.pure('i32.reinterpret_f32', y);
 
-    // The owner's ruling on question 8 (D16), ahead of the algorithm: ±1 to a NaN or
+    // The language's definition, ahead of the algorithm: ±1 to a NaN or
     // infinite power gives 1. musl's own `powf` gives NaN at exactly those cells.
     const isOne = b.pure(
         'i32.eq',
@@ -1706,7 +1706,7 @@ export function expf(x: number): number {
 }
 
 /**
- * `x^y`, the language's definition — with the owner's ruling on question 8 already in
+ * `x^y`, the language's definition — with the ±1 special case already in
  * the list: ±1 to a NaN or infinite power gives 1.
  */
 export function powf(x: number, y: number): number {

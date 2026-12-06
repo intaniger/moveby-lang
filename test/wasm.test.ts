@@ -525,7 +525,7 @@ describe('wasm: using inputs and objects', () => {
             expect.unreachable();
         } catch (error) {
             expect((error as InitError).code).toBe('using_missing');
-            expect((error as InitError).name).toBe('a');
+            expect((error as InitError).path).toBe('a');
         }
     });
 

@@ -43,15 +43,16 @@ export type DrawResult = Record<string, number | ObjectRecord>;
 
 /**
  * A using value is missing. `code` is stable (`using_missing`) so a host can branch on
- * the fault; `name` is the declared using input that had no number.
+ * the fault; `path` is the declared using input that had no number — the same shape
+ * `DrawError` has. `name` stays the default `Error`.
  *
  * This is a property of the init call — host input, not source — so it throws rather than
  * coming back as a compile diagnostic.
  */
 export class InitError extends Error {
     readonly code = 'using_missing';
-    constructor(readonly name: string) {
-        super(`no value for the declared using input \`${name}\``);
+    constructor(readonly path: string) {
+        super(`no value for the declared using input \`${path}\``);
     }
 }
 
@@ -266,7 +267,7 @@ export function init(bytecode: Bytecode, statics: UsingValues): Instance {
     return {
         draw(values: DrawValues): DrawResult {
             // The plan says which paths to read and which slot each fills. The reads run
-            // before anything is stepped, counted or stored (commitment 8): a missing leaf
+            // before anything is stepped, counted or stored: a missing leaf
             // throws, and a refused frame leaves the instance as it was.
             const record = readInputValues(dynamicPlan, values, (path) => new DrawError(path));
             record.push(...tail);
@@ -330,7 +331,7 @@ export function init(bytecode: Bytecode, statics: UsingValues): Instance {
         },
         snapshots(): SnapshotEntry[] {
             // One shared report helper: the same entries the wasm path gives, with the
-            // block's file index for a key (OQ18), in file order, as a copy.
+            // block's file index for a key, in file order, as a copy.
             return buildSnapshots(bytecode.blocks, (i) => on[i], (slot) => snaps[slot - snapBase]);
         },
         stats(): Stats {
@@ -542,8 +543,8 @@ function runLeaf(
     let pc = entry;
     // No step ceiling. The verifier admits only forward jumps over an acyclic call graph
     // (`src/verify.ts`, Proof A and Proof B), so every run ends. A fixed ceiling cannot hold
-    // anyway: a legal program's work grows with the path count of its call graph, and commitment
-    // 8 permits no error at draw time. That ceiling fired on just such a program (D15).
+    // anyway: a legal program's work grows with the path count of its call graph, and a draw
+    // may throw no error. A ceiling once stood here, and a legal fan-out fired it.
 
     for (;;) {
         const instr: Op = code[pc];
@@ -584,9 +585,9 @@ function runLeaf(
                 pc++;
                 break;
             case 'Pow':
-                // musl's `powf`, which carries the owner's ruling on question 8 (D16):
-                // ±1 to a NaN or infinite power gives 1. The algorithm in `src/math.ts`
-                // tests that first, so every host gets the ruled value.
+                // The language's definition, ahead of the algorithm: ±1 to a NaN or
+                // infinite power gives 1. The algorithm in `src/math.ts`
+                // tests that first, so every host gets that value.
                 bin(stack, powf);
                 pc++;
                 break;

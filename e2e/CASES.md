@@ -1278,7 +1278,7 @@ Requirement.
 | requirement | rows |
 |-------------|------|
 | one record per frame: fields at the top level, objects as records | OUT-01..05, OUT-12 |
-| `init` throws `using_missing`, with the name | IN-05..07, IN-12; the name: NA-02 |
+| `init` throws `using_missing`, with the path | IN-05..07, IN-12; the path: NA-02 |
 | a bare read of a using input, a dynamic input, a field, a zero-parameter `let`; a dotted read | IN-01..03, RD-01, RD-03, RD-11 |
 | a bare kind is refused; a kind argument names a `using` leaf | OBJ-09, DIAG-04 |
 | a bare property name in its block reads the sibling | RD-02, RD-04, RD-05, RD-14 |
@@ -1914,6 +1914,92 @@ has an explicit 30 s limit now.
 of `.gitignore` (the output of the deleted `build:wasm`) un-ignored the extension's bundle,
 `editors/vscode/dist/`; it is ignored by its own path now.
 
+## The npm package (`publish-package.md`)
+
+`publish-package` made the package installable and publishable: the layout points at `out/src/…`,
+the worker ships beside the entry, `guide/` ships beside the README with the generated `guide/api/`
+reference inside it (Q8 (b), decision 116), the manifest names the license, and `prepublishOnly`
+rebuilds before it checks. The suite starts from source and never runs `npm`, so every row here is
+`n/a`: `test/package.test.ts` builds, packs, and unpacks the tarball into a scratch
+`node_modules/@i7r.tech/moveby-lang`, with `langium` symlinked from the repository — no network —
+and reads the package as a user's install would. Expected values come from the plan's phases and
+decisions 90–96 and 116; npm's own rules are Tier 2 (`npm docs`, "package.json", "files",
+`npm publish`).
+
+| id | case | expected | covered by |
+|----|------|----------|------------|
+| PKG-01 | the packed file list | every path is in the allowed set (`README.md`, `LICENSE`, `package.json`, `src/**`, `out/src/**`, `guide/**`), and the three fixed files ship (plan ph2 step 4) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: the file list is the allowed set` |
+| PKG-02 | the manifest a user installs | `name` is `@i7r.tech/moveby-lang`, `license` is `Apache-2.0`, `engines.node` is `>=22.0.0`, `description` is the named-outputs text (decisions 91–93; plan ph2 step 1) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: package.json names a license, the engines and a current description` |
+| PKG-03 | the built package loads by its name on Node | `compileSource` compiles, `init(...).draw({})` gives `{ y: 2 }` (plan ph1 step 4; D21 closed) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: the built package loads by name on node` |
+| PKG-04 | a program nested 60 deep, from the package | compiles — the worker file sits beside `out/src/index.js` (plan ph1; the pre-fix symptom was the missing-module diagnostic) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: a program nested 60 deep compiles from the package` |
+| PKG-05 | every relative link in the packed README | resolves to a file inside the package; absolute URLs are a reader's business (plan ph2 step 2, Q4 b) | n/a: no sentence reads the packed README. `test/package.test.ts`, `package: every relative link in the packed README resolves inside the package` |
+| PKG-06 | no packed file cites a private path | no packed file's text contains `.claude` (plan ph2 step 3, Q7 b: the comments say the rule, not the source) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: no packed file cites a .claude path` |
+| PKG-07 | the public surface, pinned | the built `out/src/index.js` exports exactly the 24 pinned names, none missing, none extra (plan ph3 step 1; a name removed after the first publish is a breaking change) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: the export names are the pinned list` |
+| PKG-08 | the publish guard | `prepublishOnly` runs `npm run build`, then `npm run docs:api`, then `npm run check`, in that order — a stale `out/` or a stale `guide/api/` cannot reach the registry (plan ph4 step 1; Q8 b, decision 116) | n/a: no sentence runs `npm`. `test/package.test.ts`, `package: the publish script rebuilds before it checks` |
+| PKG-09 | the shipped types | resolve for a strict consumer (`skipLibCheck` off, `lib: ES2022`), under `nodenext` and under `bundler` (plan ph1 test gate; the RFC's Context measurement) | n/a: no sentence runs `tsc`. `test/package.test.ts`, `package: the types resolve for a nodenext consumer with skipLibCheck off` |
+| PKG-10 | a missing using value, from the package's `init` | `InitError` with `code: 'using_missing'`, the leaf's path in `path`, and `name` at the default `Error` (decision 95; D22 closed) | n/a: the steps read the code only. `test/compile.test.ts`, `init: a missing using value gives an InitError with path`; `test/wasm.test.ts`, the wasm twin; NA-02 |
+| PKG-11 | `prepublishOnly` actually runs — the whole chain, on a real publish | the publish aborts when any of its three steps fails (plan ph4; Q8 b) | gap P3: the chain is minutes, and no sentence runs `npm`. The owner's checklist step 3 (`npm publish --dry-run`, read the file list) is the human check; `prepublishOnly` runs it for real at publish. PKG-08 holds the script's shape |
+
+Derivation notes, `publish-package`:
+
+- **No sentence was added.** The vocabulary stays at sixteen: the suite drives `src/` through the
+  public API, and every case of this area starts at `npm pack`. A sentence for one area is the
+  thing §04 forbids.
+- **Positive controls.** Each refusal-side test in the area is paired inside the same test file
+  with a passing state: PKG-01's allowed set is read off a tarball that also proves PKG-03 loads;
+  PKG-06's scan runs over the same packing that PKG-01 whitelists; PKG-07's pin asserts both
+  directions (no extra, none missing) beside the loads-by-name control.
+- **`is` vs `is about`.** No frame is drawn in this area; the one numeric expectation (PKG-03's
+  `{"y":2}`) is exact `f32` arithmetic on both backends, so `is` holds.
+- **What the suite keeps owning.** `guide.test.ts` stays the guard of the guide's truth (every
+  `file:` block byte-identical, every `output:` block what the example prints, every relative link
+  resolvable) — the packed-README test (PKG-05) covers the shipped copy, not the repository's.
+
+Traceability, `publish-package` — each phase's test gate maps to its rows:
+
+| the plan says | rows |
+|---------------|------|
+| ph1: the layout, the worker beside `out/src/index.js`, no private path, types resolve | PKG-01, PKG-03..05, PKG-09; D21 closed (board) |
+| ph2: the contents — name, license, description, `guide/` + `guide/api/` ship, links resolve, comments clean | PKG-01, PKG-02, PKG-05, PKG-06; Q4/Q7/Q8 b (decisions 93, 96, 116) |
+| ph3: the public surface — the 24 names pinned, D22 fixed | PKG-07, PKG-10, NA-02; decision 95 |
+| ph4: the publish guard, the §10 test table | PKG-08; the test table in `CLAUDE.md` §10 |
+| D23 (a browser entry point) | non-goal, stays open (board; guide B5) |
+
+Negative controls, run once red and then restored (the fault is named; the test that caught it):
+
+| # | the fault | the test that went red |
+|---|-----------|------------------------|
+| NC1 (ph1) | the build's worker copy pointed back at `out/` | `a program nested 60 deep` — D21's exact symptom; also proves 60 deep engages the worker in plain node |
+| NC2 (ph1) | `exports` default back at `./out/index.js` | `the built package loads by name on node` |
+| NC3 (ph1) | `.claude` added to `files` | `the packed file list holds no private path` (the phase-1 test, since replaced by PKG-01) |
+| NC4 (ph1) | a shipped `.d.ts` naming `WebAssembly`, which does not ship | the consumer check — `Cannot find namespace 'WebAssembly'` with `skipLibCheck` off |
+| NC5 (ph2) | `CLAUDE.md` added to `files` | `the file list is the allowed set` |
+| NC6 (ph2) | the old description restored | `package.json names a license, the engines and a current description` |
+| NC7 (ph2) | a dangling `guide/` link in the README | `every relative link in the packed README resolves` |
+| NC8 (ph2) | a `.claude` citation injected into `src/fold.ts` | `no packed file cites a .claude path` |
+| NC9 (ph3) | a bogus export added to `src/index.ts` | `the export names are the pinned list` (`no export outside the pin`) |
+| NC10 (ph3) | the constructor flipped back to `readonly name` | `init: a missing using value gives an InitError with path` |
+| NC11 (ph4) | `check` moved before `build` in `prepublishOnly` | `the publish script rebuilds before it checks` |
+
+Test-design findings, `publish-package`:
+
+- A wrong `exports["."].types` pointer is masked: TypeScript falls through to the `default`
+  condition's sibling `.d.ts`. PKG-09 therefore pins the shipped `.d.ts` files themselves, not the
+  pointer (found at ph1's NC4 design).
+- A subclass that never sets `name` keeps `'Error'`, not the class name — the D22 test first
+  expected `'InitError'` and went red against correct code. `DrawError` already showed the shape.
+- NC8's injected line survived its restore (the control script backed up two of the three files it
+  touched); the packed-file scan itself caught the residue on the next run. The later controls
+  back up every file they touch.
+
+Gaps, `publish-package`: **PKG-11** (P3), in the table above. No other gap: the suite never
+touches `npm`, so nothing else here can be a scenario.
+
+Disagreements: the handbook (`docs/02-language.md:114`) already said `InitError` carries "the
+leaf's path" while the code carried it in `name` — resolved in the code's favour by decision 95
+(`publish-package` ph3). The guide's `troubleshooting.md` said the opposite (B2); its row is
+corrected and the known-issue entry removed.
+
 ## Not reached by this suite
 
 The vocabulary is sixteen registrations. A case it cannot express stays out of Gherkin.
@@ -1921,7 +2007,7 @@ The vocabulary is sixteen registrations. A case it cannot express stays out of G
 | id | case | covered by |
 |----|------|------------|
 | NA-01 | the content of the manifest | n/a: no sentence reads it. `test/compile.test.ts`, `manifest` |
-| NA-02 | the missing name that `InitError` carries | n/a: only the code is read. `test/compile.test.ts`, `using inputs` |
+| NA-02 | the missing path that `InitError` carries | n/a: the steps read the code only. `test/compile.test.ts`, `init:` — `path` names the leaf, and `name` stays the default `Error` (D22 fixed before the first publish, `publish-package` ph3; decision 95) |
 | NA-03 | `init` ignores a value that the program does not declare | n/a: the input step refuses unknown names. `test/compile.test.ts`, `using inputs` |
 | NA-04 | a record that is too short, through `draw` | n/a: the draw step always sends every field; IN-22 sends a short record to `evaluate`. `test/compile.test.ts`, `draw skips unchanged leaves`: a short record throws, also after a cached frame, and in a `delta` program it leaves the instance as it was (defect D18) |
 | NA-05 | a cycle suppresses the later diagnostics | n/a: no sentence asserts that a message is missing. `test/compile.test.ts`, `no recursion` |
