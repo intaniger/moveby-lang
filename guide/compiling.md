@@ -107,8 +107,5 @@ before you run it, for example "every `image` object has `x` and `z`".
 ## Deeply nested programs
 
 An expression nested about fifty parentheses deep is compiled on a second thread with a larger
-stack.
-
-> **Known issue B1 (second symptom).** The built package cannot find the file for that thread. Such a
-> program gets the error "the expression nests deeper than the compiler can read (Cannot find
-> module …)". Split the expression into `let` functions.
+stack. A program past even that stack gets the error "the expression nests deeper than the
+compiler can read". Split the expression into `let` functions.

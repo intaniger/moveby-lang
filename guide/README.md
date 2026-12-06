@@ -3,7 +3,7 @@
 moveby-lang is a small language over numbers. You write a program, give it inputs every frame, and
 get one record of numbers back. This guide is for the code that runs such programs.
 
-If you want to change the language itself, read the [handbook](../docs/README.md) instead.
+If you want to change the language itself, read the handbook in the source repository instead.
 
 ## Start
 
@@ -28,13 +28,13 @@ If you want to change the language itself, read the [handbook](../docs/README.md
 
 ## Reference
 
-- API reference: run `npm run docs:api` in the repository, then open `guide/api/index.html`.
+- API reference: the package ships the built pages under `guide/api/`, so `guide/api/index.html`
+  opens straight from an install. In the repository, `npm run docs:api` rebuilds them.
 - [Errors and troubleshooting](troubleshooting.md), with the list of [known issues](troubleshooting.md#known-issues).
 - [Glossary](glossary.md)
 
 ## The samples
 
 Each sample is a file in [`examples/`](examples/), and the test suite runs it and compares what it
-prints with what the page shows. The samples import `'moveby-lang'`. That name does not resolve
-yet ([known issue B1](troubleshooting.md#known-issues)): to run a sample yourself, change the import
-to the path of your checkout, as [Installation](installation.md) shows.
+prints with what the page shows. The samples import `'moveby-lang'`. To run a sample yourself,
+install the package into your project, as [Installation](installation.md) shows.

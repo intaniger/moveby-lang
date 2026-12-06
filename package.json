@@ -1,24 +1,30 @@
 {
-    "name": "moveby-lang",
+    "name": "@i7r.tech/moveby-lang",
     "version": "0.1.0",
-    "description": "A small pure functional language: a STATE record of numbers in, one number out",
+    "description": "A small pure functional language over numbers: dynamic inputs in, named outputs out, one record per frame",
     "type": "module",
     "private": true,
     "engines": {
         "node": ">=22.0.0"
     },
-    "main": "./out/index.js",
+    "license": "Apache-2.0",
+    "files": [
+        "src",
+        "out/src",
+        "guide"
+    ],
+    "main": "./out/src/index.js",
     "exports": {
         ".": {
-            "types": "./out/index.d.ts",
+            "types": "./out/src/index.d.ts",
             "bun": "./src/index.ts",
-            "default": "./out/index.js"
+            "default": "./out/src/index.js"
         }
     },
     "scripts": {
         "langium:generate": "langium generate",
         "langium:watch": "langium generate --watch",
-        "build": "npm run langium:generate && tsc && cp src/parse-worker.mjs out/",
+        "build": "npm run clean && npm run langium:generate && tsc && cp src/parse-worker.mjs out/src/",
         "clean": "rm -rf out *.tsbuildinfo",
         "test": "vitest run",
         "test:watch": "vitest",
@@ -29,6 +35,7 @@
         "vocabulary": "node e2e/scripts/vocabulary.mjs --write",
         "vocabulary:check": "node e2e/scripts/vocabulary.mjs --check",
         "docs:api": "typedoc",
+        "prepublishOnly": "npm run build && npm run docs:api && npm run check",
         "check": "tsc --noEmit && npm run test && npm run test:e2e && npm run test:e2e:wasm && npm run vocabulary:check && npm run cases:check && npm run test:expected-failures"
     },
     "dependencies": {

@@ -76,8 +76,8 @@ export class LoadError extends Error {}
  * - `bad_branch_shape`: a jump outside the shape the compiler writes for an `if`: the
  *   condition, `JumpIfFalse` to the second arm, the first arm, `Jump` to the join, the
  *   second arm. A module has no jump, only blocks, so `toWasm` translates that shape alone.
- * - `depth`: the costliest call path costs more than the stack budget measured on Node
- *   (OQ12, OQ17). The message gives the path's cost in bytes, and the bound.
+ * - `depth`: the costliest call path costs more than the stack budget measured on Node.
+ *   The message gives the path's cost in bytes, and the bound.
  * - `too_many_params`: a function of the module takes more than 1,000 parameters.
  * - `too_many_locals`: a function of the module has more than 50,000 locals, its
  *   parameters included.
@@ -85,7 +85,7 @@ export class LoadError extends Error {}
  *
  * The three limits are the engine's [WebAssembly JavaScript Interface, §8,
  * "Implementation-defined Limits"]. Over them, `loadWasm` would throw a `CompileError`
- * with no stable code (defect D19).
+ * with no stable code.
  */
 export type WasmDiagnostic = Diagnostic &
     (
@@ -615,8 +615,8 @@ const LOWERED = new Set<string>([
  * with 20.0 bytes of overhead per frame — the two frame widths agree on both numbers, so
  * the model `20 + 4·(locals + height)` bytes fits the whole range.
  *
- * The bound is half the budget (OQ12): the half above it is the JavaScript the host runs
- * beside the module. The budget is Node's alone (OQ17): a browser engine with a smaller
+ * The bound is half the budget: the half above it is the JavaScript the host runs
+ * beside the module. The budget is Node's alone: a browser engine with a smaller
  * stack, often JavaScriptCore, can trap during a frame on a program this accepts. The
  * host contract in `README.md` names that risk.
  */
@@ -1741,7 +1741,7 @@ export function toWasm(bytecode: Bytecode, options: WasmOptions = {}): ToWasmRes
     fillBody.pop();
     const fill: Emitted = finishEmitted(fillBody, 0);
 
-    // ── the depth bound (OQ12, OQ17) ─────────────────────────────────────────
+    // ── the depth bound ─────────────────────────────────────────
     // The nodes are the program functions, `$init`, `$fill`, `$reset` and the math
     // functions; a program function's edges include the math functions it calls. `$fill`
     // is a root, and so is `$init` when it computes a kind argument. A legal program can
@@ -1988,7 +1988,7 @@ function forEachLeaf(
 /**
  * The call graph over the linked code, re-checked: a cycle would run for ever, and Proof
  * B's premise would be false for this module. The compiler rejects one; this is the second
- * check (`CLAUDE.md` §10, commitment 5). Returns each function's callees, by index, and
+ * check. Returns each function's callees, by index, and
  * the function index of every entry point.
  */
 function callGraph(bytecode: Bytecode): {
@@ -2741,7 +2741,7 @@ function initInstance(
     const instanceApi: WasmInstance = {
         draw(values: DrawValues): DrawResult {
             // The same plan the interpreter's `draw` follows: one read per declared leaf,
-            // before `$fill` writes the record (commitment 8). A missing leaf throws.
+            // before `$fill` writes the record. A missing leaf throws.
             const dynamics = readInputValues(dynamicPlan, values, (path) => new DrawError(path));
             exports.$fill(...dynamics);
             return buildFrame(outputs, words, (leaf) => words[outBase + leaf]);

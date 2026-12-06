@@ -50,20 +50,20 @@ to animate something evaluates it per frame and does the animating itself.
 **[`guide/`](guide/README.md) is the user guide**: installation, a quick start, how to run a
 program and read its frames, and the API reference (`npm run docs:api`).
 
-**[`docs/`](docs/README.md) is the handbook** — nine parts that take a reader with no context to
-the point of contributing safely. Start at [`docs/README.md`](docs/README.md).
+**[`docs/`](https://github.com/intaniger/moveby-lang/blob/main/docs/README.md) is the handbook** — nine parts that take a reader with no context to
+the point of contributing safely. Start at [`docs/README.md`](https://github.com/intaniger/moveby-lang/blob/main/docs/README.md).
 
 | Part | For |
 |------|-----|
-| [1 Overview](docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
-| [2 Language](docs/02-language.md) | declarations, outputs, objects, `WHEN`, `delta`, `interpolate`, grammar, precedence, the twelve builtins |
-| [3 Compiler](docs/03-compiler.md) | the stages, the exact fold, frame layout, the diagnostic contract |
-| [4 Bytecode](docs/04-bytecode.md) | all 32 instructions, the block table, and their stack effects |
-| [5 Verification](docs/05-verification.md) | Proof A, Proof B, the tables, the fields, the twenty-seven codes |
-| [6 Runtime](docs/06-runtime.md) | the module: `$init`, `$fill`, the memory, the module rules; the snapshot step; the leaf cache |
-| [7 Testing](docs/07-testing.md) | the gate, the hostile suite, the two paths compared |
-| [8 Recipes](docs/08-recipes.md) | add an instruction, end to end |
-| [9 Roadmap](docs/09-roadmap.md) | done, missing, and the order to build it in |
+| [1 Overview](https://github.com/intaniger/moveby-lang/blob/main/docs/01-overview.md) | the map, the three lifecycle bands, the drift-risk table |
+| [2 Language](https://github.com/intaniger/moveby-lang/blob/main/docs/02-language.md) | declarations, outputs, objects, `WHEN`, `delta`, `interpolate`, grammar, precedence, the twelve builtins |
+| [3 Compiler](https://github.com/intaniger/moveby-lang/blob/main/docs/03-compiler.md) | the stages, the exact fold, frame layout, the diagnostic contract |
+| [4 Bytecode](https://github.com/intaniger/moveby-lang/blob/main/docs/04-bytecode.md) | all 32 instructions, the block table, and their stack effects |
+| [5 Verification](https://github.com/intaniger/moveby-lang/blob/main/docs/05-verification.md) | Proof A, Proof B, the tables, the fields, the twenty-seven codes |
+| [6 Runtime](https://github.com/intaniger/moveby-lang/blob/main/docs/06-runtime.md) | the module: `$init`, `$fill`, the memory, the module rules; the snapshot step; the leaf cache |
+| [7 Testing](https://github.com/intaniger/moveby-lang/blob/main/docs/07-testing.md) | the gate, the hostile suite, the two paths compared |
+| [8 Recipes](https://github.com/intaniger/moveby-lang/blob/main/docs/08-recipes.md) | add an instruction, end to end |
+| [9 Roadmap](https://github.com/intaniger/moveby-lang/blob/main/docs/09-roadmap.md) | done, missing, and the order to build it in |
 
 ## Why it looks like this
 
@@ -161,8 +161,8 @@ Scenario: a constant output
   Then in frame "f", total is 14
 ```
 
-The sentences are a closed set, listed in [`e2e/VOCABULARY.md`](e2e/VOCABULARY.md). To
-add a case, add a row to [`e2e/CASES.md`](e2e/CASES.md) and a scenario tagged with the
+The sentences are a closed set, listed in [`e2e/VOCABULARY.md`](https://github.com/intaniger/moveby-lang/blob/main/e2e/VOCABULARY.md). To
+add a case, add a row to [`e2e/CASES.md`](https://github.com/intaniger/moveby-lang/blob/main/e2e/CASES.md) and a scenario tagged with the
 row's id. `is` is exact in `f32`. `is about 404.175` allows half a unit of the last written digit,
 for `sin`, `cos`, `exp`, `pow` and `sqrt`. After a change to a step registration, run
 `npm run vocabulary`. The suite drives `src/` directly, so it needs no build, but a grammar edit

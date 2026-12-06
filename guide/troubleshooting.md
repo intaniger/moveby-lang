@@ -5,15 +5,15 @@
 | When | What you see | Meaning and fix |
 |---|---|---|
 | import or build | `TypeError: Object.groupBy is not a function` | Node is too old (18 or 20). Use 22 or newer. |
-| import | `ERR_MODULE_NOT_FOUND` for `moveby-lang` | Known issue B1. Import by path. |
+| import | `ERR_MODULE_NOT_FOUND` for `moveby-lang` | The package is not installed in this project. Install it: [installation](installation.md). |
 | compile | `ok: false` with `errors` | A mistake in the program. Read `message`. The compiler does not throw for this. |
 | compile | "names a file, and this compile reads none" | Pass [`resolve`](many-files.md). |
-| compile | "nests deeper than the compiler can read" | Known issue B1. Split the expression. |
+| compile | "nests deeper than the compiler can read" | The program outgrows even the deep-stack thread. Split the expression. |
 | `toWasm` | `ok: false`, `diagnostic.kind === 'depth'` | The chain of calls is too deep for a module. The program still runs on `init`. |
 | `toWasm` | `ok: false`, `diagnostic.kind` is `'too_many_params'`, `'too_many_locals'` or `'body_too_long'` | The program is over a limit of the WebAssembly engine: more than 1,000 inputs of one kind or parameters of one `let`, or more than 50,000 locals in one function. The program still runs on `init`. |
 | `toWasm` | `ok: false`, `diagnostic.kind === 'verify'`, with `diagnostic.code` | The bytecode breaks a rule of the verifier. The compiler never writes such bytecode. Read `code`. |
 | `init`, `evaluate` | `VerifyError`, with `error.code` | The same refusal of the verifier, from the interpreter. |
-| `init` | `InitError`, `code: 'using_missing'` | A `using` input is missing or not a number. The path is in `error.name` (known issue B2). |
+| `init` | `InitError`, `code: 'using_missing'` | A `using` input is missing or not a number. The path is in `error.path`. |
 | `draw` | `DrawError`, `code: 'dynamic_missing'` | A `dynamic` input is missing or not a number. The path is in `error.path`. |
 | `evaluate` | `EvaluateError`, `code: 'input_too_short'` | The flat array is too short. See [`evaluate`](running.md#evaluate). |
 | `loadWasm` | `LoadError` | Not a moveby-lang module, or one from a different version of the compiler. |
@@ -37,7 +37,5 @@ Test `error.code` where there is one, not the message.
 
 | Id | Issue | What to do |
 |---|---|---|
-| B1 | The built package does not resolve by name: its manifest points at `out/index.js`, and the build writes `out/src/index.js`. The helper file for deeply nested programs is copied to the wrong folder too. | Import `<checkout>/out/src/index.js`. Keep expressions shallow. |
-| B2 | `InitError` puts the missing path in `name`, not in `path`. `String(error)` starts with the path. `DrawError` uses `path`. | Read `error.name` for `using_missing`, and `error.path` for `dynamic_missing`. |
-| B3 | The front pages of the handbook describe an older version of the language. | Trust this guide and [the language chapter](../docs/02-language.md). |
+| B3 | The front pages of the handbook describe an older version of the language. | Trust this guide and [the language tour](language-tour.md). |
 | B5 | There is no entry point for a browser that leaves out the compiler. | See [In a browser](loading-the-module.md#in-a-browser). |

@@ -85,7 +85,7 @@ function directivesOf(ast: AstProgram): Directive[] {
 
 /**
  * Join the files by their directives, and reject what makes them no program: a path that
- * names no file, and a cycle of files (owner, OQ7). `unread` says why the front end could
+ * names no file, and a cycle of files. `unread` says why the front end could
  * not read a uri.
  */
 export function fileGraph(
@@ -252,7 +252,7 @@ export function exportsOf(
 
 /**
  * Every output and `WHEN` block under `instance`, with the instance that declares it, in
- * output order: a moved file's items take the place of its `move` line (owner, OQ4).
+ * output order: a moved file's items take the place of its `move` line.
  */
 export function* itemsUnder(
     instance: Instance,

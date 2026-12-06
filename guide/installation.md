@@ -21,28 +21,32 @@ npm install
 npm run build
 ```
 
-The build writes the JavaScript and the type declarations to `out/src/`.
+The build writes the JavaScript and the type declarations to `out/src/`. It cleans `out/` first, so
+no file from an older build survives.
+
+## Install it into your project
+
+moveby-lang is not published to a package registry. Build a checkout as above, then install that
+folder into your project:
+
+```bash
+npm install ../moveby-lang
+```
 
 ## Import it
 
-> **Known issue B1: the package name does not resolve.** `import ... from 'moveby-lang'` fails with
-> `ERR_MODULE_NOT_FOUND`, also after `npm install ../moveby-lang`. Import the built file by its path.
-
-From a project beside the checkout:
-
 ```js
-import { compileSource, init } from '../moveby-lang/out/src/index.js';
+import { compileSource, init } from 'moveby-lang';
 ```
 
-The pages of this guide write `'moveby-lang'`. Read it as that path.
+The pages of this guide import `'moveby-lang'` by name. That works once it is installed as above.
 
 ## Check the install
 
-Run this from the folder that holds your `moveby-lang` checkout. That folder is outside the
-checkout, so check `node -v` there first:
+Run this from your project, the folder you installed the package into. Check `node -v` there first:
 
 ```bash
-node -e "import('./moveby-lang/out/src/index.js').then(async (m) => {
+node -e "import('moveby-lang').then(async (m) => {
   const r = await m.compileSource('out field y = 1 + 1');
   console.log(m.init(r.bytecode, {}).draw({}));
 })"

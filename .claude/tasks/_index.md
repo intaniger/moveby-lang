@@ -22,6 +22,105 @@ Surface ids are defined in `CLAUDE.md` §10 under **Surfaces**.
 | [nested-inputs](nested-inputs.md) | `implemented` | 11 | 3 of 3 | inputs-rename (met) | ph1 `G` `g` `C` `T` `A` `S` (outline); ph2 `G` `g` `C` `F` `W` `T` `A` + `docs/02-language.md` + `README.md` + `CLAUDE.md` §10 (kinds as calls); ph3 `F` `W` `T` `A` (support + steps) + docs + `README.md` + `CLAUDE.md` §10 | ph1: `dynamic { time, camera { x, y } }` — which slot does `camera.y` get, and what is its name in the bytecode? · ph2: a program has `object s = text("T")`, and the owner adds `object a = image(p)` above it — which number does each `$kind` hold now, and what does the host read to find out? · ph3: the host calls `draw({ camera: { x: 5 } })` on `dynamic { camera { x, y } }` — what does the call give, and what names the fault? |
 | [modules](modules.md) | `implemented` | 12 | 5 of 5 | inputs-rename, nested-inputs (both met) | `G` `g` `C` (+ new `src/modules.ts`) `F` `W` `A` `T` `S` (cross-file links) + `src/parse-worker.mjs` + docs + `CLAUDE.md` §10 (`D` removed: retired by `retire-runtime`) | ph1: `lib.moveby` has `let helper x = x+1` and `let f x = helper(x)`; the root imports `f` and declares `let helper x = x+100`. What is `f(1) + helper(1)`, and which map gives each call its target? · ph2: the root holds `object a`, `move "./p.moveby"`, `object z`; `p` holds `move "./q.moveby"` then `object p`; `q` holds `object q`. What is the key order of a frame, and which function decides it? · ph3: the root has `move "./a.moveby" as x`; `a` has `move "./b.moveby"`; `b` has `move "./c.moveby" as y`; `c` has `out field v = 1`. What is the key, and why does `b` add nothing to it? · ph4: the root has `move "./act.moveby" with { k = s + 1, s = 10 }`, and `act` has `move "./part.moveby" with { k = s }`. Which value does `part`'s `k` hold, and which line gives it? · ph5: `scene.moveby` has `import { ramp as lane } from "./lib.moveby"` and calls `lane(1)`. Go-to-definition on `lane` opens which file and position, and which field of the link says so? |
 
+`publish-package`: **Executive order 2026-12-06 (R8):** "build publish-package.md. Do EVERY phase in
+one continuous run. Then do the VERIFICATION STAGE." T3+T4 compressed, standing deferral over every
+phase (T5 waiver, comprehension only), then the verification stage. Pre-flight: OQ = ∅ passes
+(Q1–Q7 answered and folded 2026-12-02); no live collision (`instance-memory` is `proposed`, no plan
+mid-phase); baseline `npm run check` green on Node 24.11.1 before any edit (1734 scenarios ×2
+backends + 540 rows (412 covered) + 43 expected failures + 16 vocabulary). `proposed →
+in-progress:1`. `test ✓` at every boundary; each comprehension question booked into `D`. The agent
+never publishes; `"private": true` stays until the owner's checklist.
+Phase 1 built 2026-12-06: `main`/`exports` → `out/src/…`, `build` = clean + generate + tsc + copy
+the worker to `out/src/`, `files: ["src", "out/src"]`; `test/package.test.ts` (build + `npm pack` +
+unpack into a scratch `node_modules/moveby-lang` + symlink `langium`, no network) with the four
+named tests; the `vitest.config.ts` comment rewritten (the alias stays: samples run from `src/` so
+a test run needs no build); B1 closed in the guide (troubleshooting row and Known-issues entry gone;
+the three pages that cited B1 — README, quick-start, compiling — reworded in the same change);
+installation.md imports by name after `npm install ../moveby-lang`, build line states the clean.
+Negative controls, each red then restored: the build copy pointed back at `out/` → the 60-deep test
+red with D21's exact symptom (and it proves 60 deep engages the worker in plain node); `exports`
+default back at `./out/index.js` → loads-by-name red; `.claude` added to `files` → private-path red
+(`expected 'package/.claude/tasks/_index.md' to be undefined`); a shipped `.d.ts` naming
+`WebAssembly` (which does not ship) → the consumer check red with `Cannot find namespace
+'WebAssembly'`. Test-design finding: a wrong `exports["."].types` pointer is masked — TypeScript
+falls through to the `default` condition's sibling `.d.ts` — so the types test pins the shipped
+`.d.ts` files themselves, not the pointer; recorded for the verification stage. Gate: vitest
+package 4/4, then `npm run check` green on Node 24.11.1. `verified:1` on the test gate alone
+(deferral), the question booked in `D`, then `in-progress:2`.
+Phase 2 stopped at its step 2 (T10, 2026-12-06): a **design flaw in the plan.** Measured on npm
+11.6.2: a `files` entry under a directory packs the directory wholesale — `guide`, `guide/*.md`,
+`guide/examples`, even `guide/README.md` alone each pack all 107 guide files including the 77 of
+`guide/api/`, the git-ignored TypeDoc output; `.npmignore` and `!`-negated patterns do not
+exclude it; the `.gitignore` lines remove nothing from a `files` entry (`out/src` ships). The
+tarball's contents would depend on whether `docs:api` had run on the publishing machine, and the
+copy on disk (2026-12-01 18:48) is stale — its pages do not mention `verify`/`VERIFY_CODES`,
+exported today. The plan's "a test pins the list of packed files" cannot hold as written.
+**`proposed` (T10); Q8 written into the RFC with the three options and their costs; the build
+waits on the owner.** Phase 1's work stands. The four phase-2 link fixes (Q4 (b),
+owner-decided, correct under every Q8 option) are in the tree: `language-tour`, `many-files` and
+troubleshooting's B3 no longer link `../docs/`, `guide/README.md` names the repository, and
+`loading-the-module.md`'s `../README.md` link resolves inside the package and stays. Nothing of
+phase 2's steps 1, 3, 4 built: no LICENSE, no name, no description, no comment rewording, no
+exact-list test. The four `../docs/` links the RFC counted as five: the fifth is
+`loading-the-module.md` → `../README.md`, which resolves inside the package.
+**Q8 answered 2026-12-06 (T1): (b) — decision 116.** Folded (T2): `guide/api/` ships,
+`prepublishOnly` runs `build`, then `docs:api`, then `check`; the allowed list admits all of
+`guide/**`. OQ = ∅. The standing R8 order compressed T3 with T4 again on the owner's menu pick,
+and the build resumed at phase 2 the same session.
+Phase 2 built 2026-12-07: `name` → `@i7r.tech/moveby-lang`, `license` + `LICENSE` (Apache-2.0),
+`description` rewritten to the named-outputs form, `files` gains `guide` (`guide/api/**` ships
+inside it, Q8 b); `README.md`'s 13 `docs/`+`e2e/` links made absolute to the public clone URL,
+`guide/` links stay relative; `guide/README.md`'s API line now points at the shipped `guide/api/`;
+the private comments reworded to state the rule (the two `.claude/` paths, ~20 `OQ`/`D` ids, the
+owner citations, and the `CLAUDE.md §10`/`commitment N` citations — the same source-not-rule
+class, folded into Q7's sweep); `test/package.test.ts` unpacks to
+`node_modules/@i7r.tech/moveby-lang`, probes import the scoped name, and gains the four named
+tests (the allowed set replaces the phase-1 private-path test). Gate: vitest package 7/7, then
+`npm run check` green on Node 24.11.1. Negative controls, each red then restored: `CLAUDE.md`
+added to `files` → allowed-set red; the old description restored → license/description red; a
+dangling `guide/` link in README → packed-README-links red; a `.claude` citation in
+`src/fold.ts` → the scan red. `verified:2` on the test gate alone (deferral), the question
+booked in `D`, then `in-progress:3`.
+Phase 3 built 2026-12-07: the export pin (`the export names are the pinned list`) reads the
+packed `out/src/index.js` itself and matches the RFC's 24 names both ways; D22 fixed — `InitError`
+carries `path` and leaves `name` at the default `Error` (decision 95), the wasm twin and three
+`name` assertions moved to `path`, the named test `init: a missing using value gives an
+InitError with path` added, `NA-02` amended (`path` names the leaf; the handbook `docs/02` already
+stated the path), `engines.mjs`'s expected output on `guide/running.md` updated, guide B2
+removed, the stale `guide/api/` regenerated by `docs:api`. One T5' self-loop, both halves test
+faults: the new test first expected `name` to be `'InitError'` — a subclass that never sets it
+keeps `'Error'`, as `DrawError` already shows — and the C4 control's injected `.claude` line had
+survived its restore (the backup covered only two of the three files), which the packed-file scan
+itself caught. Gate: the four touched vitest files 402/402, then `npm run check` green. Negative
+controls: a bogus export → pin red (`no export outside the pin`); the constructor flipped back to
+`name` → the D22 test red. `verified:3` on the test gate alone (deferral), the question booked in
+`D`, then `in-progress:4`.
+Phase 4 built 2026-12-07: `prepublishOnly` = `npm run build && npm run docs:api && npm run check`
+(Q8 b — a stale `out/` and a stale `guide/api/` cannot reach the registry);
+`the publish script rebuilds before it checks` pins the three steps in order from the packed
+manifest; the §10 test table gains the package command. Gate: package 9/9, then `npm run check`
+green. Negative control: `check` moved before `build` → red (`expected [ 'npm run check', …(2) ]
+to deeply equal [ 'npm run build', …(2) ]`), restored. `verified:4` on the test gate alone
+(deferral), the question booked in `D`.
+**Verification stage, 2026-12-07 (T7):** the METHODOLOGY §1→§7 walk, rows first. No language form,
+so §2.1 and §3.12 have no card; the §3 matrix walk found the host-input rows already held
+(IN-05..07, IN-12, NEST-15 for the missing using value; GAP-04 closed) and the property rows not
+expressible (NA-02). New area **"The npm package"**: PKG-01..10 `n/a` naming their vitest tests,
+PKG-11 gap P3 (no test runs the whole `prepublishOnly` chain — the owner's dry-run step is the
+human check); no new sentence, the vocabulary holds at 16. The catalogue's requirement map and
+NA-02 amended to the fixed shape. Traceability table maps each phase's gate to its rows. No new
+defect; D21 (ph1) and D22 (ph3) closed; D23 stays open (non-goal, guide B5). Disagreement
+recorded: `docs/02` already said "the leaf's path" while the code carried it in `name` — resolved
+in the code's favour by decision 95. Eleven negative controls (NC1..11), each red where it had to
+be and restored; three test-design findings recorded (the masked `types` pointer, `name` stays
+`'Error'` on a subclass, and NC8's restore miss that the scan itself caught). One catalogue-count
+finding: a `PKG-GAP-01`-style id is invisible to `cases:check` (GAP-06's quirk), so the gap row is
+`PKG-11`. Final gate on the final tree: 532 vitest + 1734 scenarios ×2 backends + 551 rows (412
+covered) + 43 expected failures + 16 vocabulary. **`implemented` (T7). T8, then T9, wait on the
+owner: four questions in `D`, none answered.** No commit ordered. The owner's checklist (after
+review): scope check, remove `"private": true`, `npm publish --dry-run --access public`, publish,
+tag `v0.1.0`, update `guide/installation.md` to `npm install`, tell moveby.
+
 `modules`: written 2026-12-01 from the owner's decisions on the decision page
 (RzNkFnKyZ2Ej6VWmMCZN1a, mirrored in memory leaf `project_modules_import_move.md`). OQ1–15
 answered and folded; OQ = ∅. **Executive order 2026-12-01 (R8):** T3+T4 compressed, standing
@@ -82,6 +181,7 @@ reviewer first read it as an open fork (T10). `$args`'s value is settled by the 
 value bound at init") and `nested-inputs`, so the build went on; the manifest shape and the host
 table's `0x02` reach are CASES owner questions 14 and 15, reported to the owner in the thread.
 | [retire-runtime](retire-runtime.md) | `implemented` | 13 | 10 of 10 | nested-inputs (met: `7ae59ae`); wasm-backend (rewrites its §10 text) | ph1–3 `P` (new `src/verify.ts`; id added to §10 at ph9) `T`, ph1 also `package.json`; ph4 `W` `T` `A` (new step + scenarios); ph5 `P` `W` `F` (`src/evaluate.ts`, `src/index.ts`) `T`; ph6 `F` `A` `T`; ph7 `A` `T`; ph8 deletes `R` `V` `E` `D` + `package.json` `.gitignore` + comments in `F` `C` `W` `T` `A`; ph9 `CLAUDE.md` §10 + `wasm-backend.md` `fold.md` `modules.md` `nested-inputs.md` `instance-memory.md` + their board write-sets + memory; ph10 `docs/**` + `README.md` | ph1: in `branch()` of `test/verify.test.ts`, the scan meets `Push 2` at index 4 right after `Jump 5` — where does the height it continues with come from, and what would one running total carry into index 5? · ph2: block 0's condition calls a helper that reads the snapshot slot of block 1 — which functions does the order check read for block 0, and which line of `checkBlocks` refuses? · ph3: in `dynamic { a, b }`, `y = a + b` states `reads: [1]` and leaves out slot 0 (`a`) — in a run of `draw` where only `a` changes, which frame shows the stale `y`, and which rule of the verifier now refuses it? · ph4: a program has `dynamic { a0 … a1000 }` — which function of the module takes those 1,001 values as parameters, which diagnostic does `toWasm` give, and what does `init` of `src/evaluate.ts` give for the same bytecode? · ph5: a host calls `init` on a program whose function 0 ends `Push 1; Jump 0; Ret` — what did the call give before this phase, what does it give now, and which line of `src/evaluate.ts` decides? · ph6: after this phase, which public call can still meet a flat record that is too short, and what does `draw` give when the host leaves one dynamic value out? · ph7: the map drops `rejects_a_stack_overflow` — which error did Rust give for 33 live values, and which scenario of the suite would the same limit refuse today? · ph8: after this phase, a new instruction is added to `Op` in `src/compile.ts` and to no other file — which command of `npm run check` fails first, and on which line? · ph9: a new instruction `Floor` arrives — name the four surfaces it touches, and the check of `npm run check` that tells you first when `src/verify.ts` misses it. · ph10: a reader asks why a `.wasm` file from an unknown source is not safe to run, although the repository has a verifier — name the section of the handbook that answers, and the one sentence of it that does. |
+| [publish-package](publish-package.md) | `implemented` | 14 | 4 of 4 | retire-runtime (`implemented`; it wrote `package.json`) | `package.json` (name, paths, `files`, `build`, `prepublishOnly`, license, description) · `test/package.test.ts` (new) · `LICENSE` (new) · `README.md` · `vitest.config.ts` (one comment) · `guide/{installation,troubleshooting}.md` + `guide/**` ships (Q4 b) · `src/**` comments reworded (Q7 b) · `F` `src/evaluate.ts` + `guide/examples/engines.mjs` (Q6 a) · ph4 `CLAUDE.md` §10 (test table). Closes D21; closes D22; D23 stays open (non-goal) | ph1: `compileSource` builds the worker's URL with `new URL('./parse-worker.mjs', import.meta.url)` — beside which file does that land in the built package, and which line of `scripts.build` puts the file there? · ph2: npm adds three files to the tarball with no `files` entry — name them; and which packed file does the `.gitignore` line `out/` remove? · ph3: which single line, added to `src/index.ts`, turns `the export names are the pinned list` red — and which assertion of the test catches it? · ph4: you run `npm publish` — name the three commands `prepublishOnly` runs, in order, and the one thing that stops the publish |
 | [math-stackify](math-stackify.md) | `implemented` | 15 | 1 of 1 | — | `W` (`src/wasm.ts`: new `stackify`, the `encodeMath` call + its comment) `T` (`test/wasm.test.ts` `wasm: stackify`; `test/fixtures/example-module-digests.json` re-recorded, 5 of 6 change; the comments at `test/compile.test.ts:533`, `:624`; `test/proofs/math-exhaustive.mts` sample mode + its result file replaced) `A` (`e2e/CASES.md` MATH-04 amended, MATH-10 new, MATH-08 states the sample) · `CLAUDE.md` §10 Numbers. `src/math.ts` does not change | ph1: a list writes `t` from an expression that reads `v`, then writes `v` a second time, then reads `t` once — which condition keeps `t` in a local, and what does the module return for `t` if the pass moves it anyway? |
 
 `math-stackify`: **Executive order 2026-12-06 (R8):** "build math-stackify.md. Do EVERY phase in
@@ -702,6 +802,9 @@ run used 22.23.5). The script's header states the requirement. No `@bug` scenari
 vitest test runs the proof driver. A repair is a driver change (workers that resolve under any
 Node ≥ 22, or bytes passed in), not a language change.
 
+**D21 closed 2026-12-06 by `publish-package` ph1** — `package.json` names `out/src/…`, the build
+copies the worker beside it, and `test/package.test.ts` holds the built layout (loads by name,
+60 deep, no private path, types resolve). The report as filed:
 **D21, found 2026-12-01 by the user-guide work; the package layout.** `import('moveby-lang')`
 fails with `ERR_MODULE_NOT_FOUND`: `package.json` `main` and `exports` name `out/index.js`, and
 `tsc` writes `out/src/index.js` (`tsconfig.json` `rootDir: "."`). The build copies
@@ -712,6 +815,11 @@ find module …)". The tests run on `src/`, so the gate stays green. `vitest.con
 fix. `guide/troubleshooting.md` lists this as B1. **No `@bug` scenario yet:** no step reads the
 built layout.
 
+**D22 closed 2026-12-07 by `publish-package` ph3** — `InitError` carries `path` and leaves `name`
+at the default `Error`, the shape `DrawError` has; `test/compile.test.ts` (`init: a missing using
+value gives an InitError with path`) holds it, the wasm twin and the three old `name` assertions
+moved to `path`, `NA-02` amended, `engines.mjs`'s expected output updated, guide B2 removed. The
+report as filed:
 **D22, found 2026-12-01 by the user-guide work; `F`.** `InitError` declares the missing path as
 `name` (`src/evaluate.ts`), so it overwrites `Error.prototype.name` and gives no `path`:
 `init` on `using { k }` with no value throws with `name: "k"`, `path: undefined`. `DrawError`
@@ -966,3 +1074,10 @@ https://claude.ai/artifact/VQqEjLXvrnE2vxmrGG3mSE. Priority 13 is the agent's pr
 `nested-inputs` landed (`7ae59ae`); the plan's citations are of that commit. Collides with:
 `instance-memory` (`F` `T`; ph9 removes its ph2) · `modules` (`C` `D`; ph9) · `wasm-backend`
 (`implemented`, T8/T9 pending; ph9 rewrites §10 lines it amended). Not committed.
+
+`publish-package`: written 2026-12-02 from the owner's request ("write a plan for setup before publishing `ride` package"). Measured in scratch copies, nothing changed in this tree: `npm pack --dry-run` today lists 418 files (84 under `.claude/`) and no `out/`; a corrected package (50 files) loads by name on Node 22 and bun, and compiles a program 60 deep. OQ Q1–Q7 answered 2026-12-02 in one paste (T1, folded T2): publish (56 amended) · `@i7r.tech/moveby-lang` (the name passes npm's `validate-npm-package-name`; the owner owns the `@i7r.tech` scope) · Apache-2.0 · README + `guide/` · the `bun` line stays · fix D22 before the first publish · reword the comments. Decisions 90–96. **T3 waits on the owner.** Priority 14 is the agent's proposal. Collides with: `instance-memory` (`F`), active since Q6 = (a). Overlaps `package.json` with `retire-runtime` (`implemented`, T8/T9 pending; its ph1 and ph8 wrote that file). The agent never publishes. Consumer: `~/works/moveby` row 11, Q54. Queue page: `publish-package-queue.md` (this harness publishes no claude.ai artifact) — now the record of round 1; its picks block holds only T3. Not committed.
+
+`math-stackify`: written 2026-12-02 from the owner's pick of option (c) ("(c) sounds good. Let's write an RFC") after two questions in the thread: can LLVM shrink the module, and can `wasm-opt` join the pipeline. Measured at `d694e20`, Node 22.23, nothing changed in this tree: `sinf`/`cosf` are 11,359 bytes each and SSA (`cosf`: 1,002 of 1,205 `local.set` read once); `wasm-opt -Oz` takes ramp 12,521 → 4,616 but merges full.beat4's 805 functions into 26 (the depth bound then describes another module); with inlining off, 4,751. The prototype pass (in the session log) halves `sinf`/`cosf`/`powf`, frame cost `sinf` 7,248 → 1,292, 0 bit differences on 200,000 random inputs per function. One phase. OQ1 answered 2026-12-06 and folded ((c): the sample run — every special pattern,
+every 64th pattern of the rest, about 12 minutes on 6 workers; Decision 5, Phase 1,
+Requirements, Non-goals); decision page `math-stackify-queue.md` records round 1 answered,
+T3 left. **T3 waits on the owner.** Priority 15 is the agent's proposal. Collides with `publish-package` (`proposed`) on the `src/**` comments (its Q7) and `CLAUDE.md` §10, and with `instance-memory` + `publish-package` on `T`; not live. Not committed.

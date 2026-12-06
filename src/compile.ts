@@ -16,9 +16,9 @@
 //
 // Stages 2 and 4 run inside one pass over every unit; the order of the reports is stage 3
 // first, then the rest. Stage 5b changes code only into code that gives the same bits for every
-// input (commitment 7): it computes in `f32`, one instruction at a time, with the arithmetic of
+// input: it computes in `f32`, one instruction at a time, with the arithmetic of
 // `src/evaluate.ts`, and it never reassociates. The shape the author wrote is no longer the
-// shape that runs; `.claude/tasks/fold.md` states the rules, and `src/fold.ts` applies them.
+// shape that runs; `src/fold.ts` states the rules of the fold and applies them.
 
 import type {
     DynamicDecl,
@@ -423,7 +423,7 @@ const ARITHMETIC: Record<string, Nullary> = {
 /**
  * The named constants: `pi`, the `f32` value nearest π — bits `0x40490FDB` — and `tau`, the
  * `f32` value nearest 2π — bits `0x40C90FDB`. A bare name resolves here before every other
- * name, and no declaration may take either name (OQ1 (a), owner, 2026-11-30), so nothing can
+ * name, and no declaration may take either name, so nothing can
  * shadow a constant. There is no instruction and no call: emit is one `Push`.
  */
 const CONSTANTS: Record<string, number> = {
@@ -486,7 +486,7 @@ interface ProgramWhen {
 /**
  * Collect the blocks that use `delta`, in the order of the combined program, and hand out
  * their snapshot slots. A block's index is its position among all the program's `WHEN`s, a
- * moved file's in place of its `move` line (owner, OQ6). `base` is the first free slot of
+ * moved file's in place of its `move` line. `base` is the first free slot of
  * the record — directly after the using inputs — so a program with no `delta` gains no slot
  * and its record keeps its old width.
  */
@@ -693,7 +693,7 @@ interface View {
     spans: DeclSpans;
     /**
      * The view of a file that is only imported from. Its inputs and outputs do not exist in
-     * the program, so a read of one is recorded and the import is refused (owner, OQ1).
+     * the program, so a read of one is recorded and the import is refused.
      */
     imported: boolean;
 }
@@ -778,7 +778,7 @@ interface ResolvedUnit {
 
 /** What the rules about a unit's reads need to know, each the first the body names. */
 interface DirectReads {
-    /** Any input of the unit's own file: an imported function reads none (OQ1). */
+    /** Any input of the unit's own file: an imported function reads none. */
     input?: string;
     /** A dynamic input: a `with` value reads none. */
     dynamic?: string;
@@ -1067,7 +1067,7 @@ function collectFacts(
             const own = fields.some((f) => f.name === t.name) || objects.some((o) => o.name === t.name);
             const source = moved.get(t.name);
             if (!own && source !== undefined) {
-                // A parent reads a child's output and cannot override it (owner, OQ3).
+                // A parent reads a child's output and cannot override it.
                 const path = t.property === undefined ? t.name : `${t.name}.${t.property}`;
                 const what = source.move
                     ? `\`${path}\` is under \`${t.name}\`, a move of \`${source.label}\`. `
@@ -1305,7 +1305,7 @@ function libUnitName(file: number, name: string): string {
  * `compileProgram`, with every file it names.
  *
  * `fold` turns stage 5b off. Only the tests pass it: they compare both paths over every
- * example, bit for bit, which is the gate commitment 7 names. A host gets no option, and
+ * example, bit for bit, which is the exact-fold gate. A host gets no option, and
  * `compileSource` does not pass it.
  */
 export function compile(ast: AstProgram, options: { fold?: boolean } = {}): CompileResult {
@@ -1499,7 +1499,7 @@ export function compileProgram(
 
     /**
      * The `using` inputs of one moved instance, each from the `with` of its own `move` and
-     * from nothing else (owner, OQ13). The faults sit in the parent's file.
+     * from nothing else. The faults sit in the parent's file.
      */
     const givenInputs = (instance: Instance): Map<string, Binding> => {
         const parent = instance.parent!;
@@ -1992,7 +1992,7 @@ export function compileProgram(
         return undefined;
     };
 
-    // OQ8: a `with` value is known at init, so it reads no value of the frame — no dynamic
+    // A `with` value is known at init, so it reads no value of the frame — no dynamic
     // input and no output, directly or through a call.
     for (const unit of givenUnits) {
         const hit = reach(unit.name, (reads) =>
@@ -2015,7 +2015,7 @@ export function compileProgram(
         errors.push(...inFile(labelOf(unit.name), [fault]));
     }
 
-    // OQ1 (a): an imported function reads no input and no output, directly or through a call.
+    // An imported function reads no input and no output, directly or through a call.
     imports.forEach((brought, file) => {
         for (const entry of brought.values()) {
             const found = reach(libUnitName(entry.file, entry.name), (reads) =>
@@ -2628,7 +2628,7 @@ function resolveUnit(
         }
 
         if (isLetIn(e)) {
-            // OQ1 (a): no declaration site may take a constant's name, a local binding
+            // No declaration site may take a constant's name, a local binding
             // included. The bare reads inside the body still resolve to the constant.
             rejectConstantName(errors, e.name, 'a local binding');
             resolveExpr(e.value, s);

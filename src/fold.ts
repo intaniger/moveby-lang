@@ -1,7 +1,7 @@
 // Stage 5b: the fold. One pass over the emitted code of each function, between emit and link.
 //
-// The fold changes code only into code that gives the same bits for every input (CLAUDE.md §10,
-// commitment 7). It computes in `f32`, one instruction at a time, with the arithmetic of
+// The fold changes code only into code that gives the same bits for every input. It computes
+// in `f32`, one instruction at a time, with the arithmetic of
 // `src/evaluate.ts`. It never reassociates, distributes or cancels.
 //
 // Two passes over the code of one function:
@@ -12,8 +12,8 @@
 //   synthesis  walks the reachable instructions again and writes shorter code. The constants it
 //              has not pushed yet sit in `pending`, on top of the stack.
 //
-// The rules of the synthesis are numbered in `.claude/tasks/fold.md`, Architecture. The rules
-// that this file applies are in `rewrite`; each one names its number.
+// The rules of the synthesis are numbered, and the rules that this file applies are in
+// `rewrite`; each one names its number.
 
 import type { Nullary, Op } from './compile.js';
 
@@ -29,9 +29,9 @@ const f32 = Math.fround;
 // ── the table ─────────────────────────────────────────────────────────────────
 
 /**
- * The operations the fold computes. Each one is bit-exact between `evaluate` and the module
- * (`CLAUDE.md` §10, Numbers). The five transcendentals are not here: commitment 7 keeps
- * `sin`, `cos`, `sqrt`, `exp` and `^` out of the fold (owner, 2026-11-30). They stay
+ * The operations the fold computes. Each one is bit-exact between `evaluate` and the module:
+ * both run the same `f32` operations in the same order. The five transcendentals are not
+ * here: the fold is exact-only, so it never replaces them. They stay
  * instructions.
  */
 type FoldOp =
@@ -411,7 +411,8 @@ function rewrite(code: Op[], a: Analysis, call: (callee: number, args: number[])
  *
  * A `Call` with only known arguments runs its callee through the analysis, with those arguments
  * in the callee's frame, on the code as emit wrote it. The callee can call another function the
- * same way. The call graph is acyclic (commitment 5), so the runs end. One result is kept per
+ * same way. The language forbids recursion, so the call graph is acyclic and the runs end.
+ * One result is kept per
  * callee and per argument values: a chain of functions that two readers call is a diamond, and
  * without the table each level would run twice.
  */

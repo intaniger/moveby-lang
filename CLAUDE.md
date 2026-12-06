@@ -672,6 +672,7 @@ to animate something evaluates it once per frame and does the animating itself.
 
 ```
 Test (front end):   npm test                 # vitest, test/
+Test (package):     npx vitest run test/package.test.ts   # builds, packs, and reads the tarball as a user
 Test (behaviour):   npm run test:e2e         # Cucumber, e2e/, on evaluate
 Test (on wasm):     npm run test:e2e:wasm    # the same scenarios on the toWasm module
 Test (defects):     npm run test:expected-failures  # every @bug and @must-fail scenario fails
